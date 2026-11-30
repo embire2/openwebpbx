@@ -825,7 +825,10 @@
 		echo "			case 'ogg': mime_type = 'audio/ogg'; break;\n";
 		echo "		}\n";
 		echo "		if (mime_type != '' && (audio_type == 'recordings' || audio_type == 'sounds')) {\n";
-		echo "			if (audio_type == 'recordings') {\n";
+		echo "			const preview = document.getElementById(id)?.selectedOptions?.[0]?.dataset.promptPreview;\n";
+		echo "			if (preview) {\n";
+		echo "				$('#recording_audio_' + id).attr('src', preview);\n";
+		echo "			} else if (audio_type == 'recordings') {\n";
 		echo "				if (audio_selected.includes('/')) {\n";
 		echo "					audio_selected = audio_selected.split('/').pop()\n";
 		echo "				}\n";
@@ -1033,7 +1036,7 @@
 	echo "<td class='vtable' align='left'>\n";
 	echo "<select name='".$instance_id."' id='".$instance_id."' class='formfld searchable_select' onchange=\"".(permission_exists('recording_play') || permission_exists('recording_download') ? "recording_reset('".$instance_id."'); set_playable('".$instance_id."', this.value, this.options[this.selectedIndex].parentNode.getAttribute('data-type'));" : null)." if (this.options[this.selectedIndex].getAttribute('data-tts') == 'new') {document.querySelectorAll('.".$instance_label."_tts').forEach(el => { el.classList.add('animate-in'); });} else {document.querySelectorAll('.".$instance_label."_tts').forEach(el => { el.classList.remove('animate-in'); });}\">\n";
 	echo "	<option value=''></option>\n";
-	if ($speech_enabled && !empty($speech_engine)) {
+	if ($speech_enabled && !empty($speech_engine) && !pbx_prompt_link::available()) {
 		echo "<optgroup label='".$text['label-text_to_speech']."'>\n";
 		echo "	<option value='new' data-tts='new'>".$text['label-new']."</option>\n";
 		echo "</optgroup>\n";
@@ -1047,10 +1050,10 @@
 					if (
 						!empty($instance_value) &&
 						($instance_value == $row["value"] || $instance_value == $settings->get('switch', 'recordings')."/".$_SESSION['domain_name'].'/'.$row["value"]) &&
-						file_exists($settings->get('switch', 'recordings')."/".$_SESSION['domain_name'].'/'.pathinfo($row["value"], PATHINFO_BASENAME))
+						(isset($row['preview']) || file_exists($settings->get('switch', 'recordings')."/".$_SESSION['domain_name'].'/'.pathinfo($row["value"], PATHINFO_BASENAME)))
 						) {
 						$selected = "selected='selected'";
-						$playable = '../recordings/recordings.php?action=download&type=rec&filename='.pathinfo($row["value"], PATHINFO_BASENAME);
+						$playable = $row['preview'] ?? ('../recordings/recordings.php?action=download&type=rec&filename='.pathinfo($row["value"], PATHINFO_BASENAME));
 						$found = true;
 					}
 					else {
@@ -1080,7 +1083,7 @@
 				else {
 					unset($selected);
 				}
-				echo "	<option value='".escape($row["value"])."' ".($selected ?? '').">".escape($row["name"])."</option>\n";
+				echo "	<option value='".escape($row["value"])."' ".($selected ?? '').(isset($row['preview']) ? " data-prompt-preview='".escape($row['preview'])."'" : '').">".escape($row["name"])."</option>\n";
 			}
 			echo "</optgroup>\n";
 		}
@@ -1094,7 +1097,7 @@
 		echo "<input type='button' id='btn_select_to_input_".$instance_id."' class='btn' name='' alt='back' onclick='toggle_select_input(document.getElementById(\"".$instance_id."\"), \"".$instance_id."\"); this.style.visibility=\"hidden\";' value='&#9665;'>";
 	}
 	if ((permission_exists('recording_play') || permission_exists('recording_download')) && (!empty($playable) || empty($instance_value))) {
-		switch (pathinfo($playable, PATHINFO_EXTENSION)) {
+		switch (str_contains((string) $playable, '/pbx_greetings/media.php?') ? 'wav' : pathinfo((string) $playable, PATHINFO_EXTENSION)) {
 			case 'wav' : $mime_type = 'audio/wav'; break;
 			case 'mp3' : $mime_type = 'audio/mpeg'; break;
 			case 'ogg' : $mime_type = 'audio/ogg'; break;
@@ -1104,7 +1107,7 @@
 		unset($playable, $mime_type);
 	}
 	echo "<br />\n";
-	if ($speech_enabled && !empty($speech_engine)) {
+	if ($speech_enabled && !empty($speech_engine) && !pbx_prompt_link::available()) {
 		echo "<div class='".$instance_label."_tts'>\n";
 
 		echo "	<strong>".$text['label-recording_name']."</strong><br />\n";
@@ -1187,6 +1190,7 @@
 		echo "</div>\n";
 	}
 	echo $text['description-'.$instance_label]."\n";
+	echo pbx_prompt_link::render('receptionist', '', 'Type a welcome prompt');
 	echo "</td>\n";
 	echo "</tr>\n";
 
@@ -1203,7 +1207,7 @@
 	echo "<td class='vtable' align='left'>\n";
 	echo "<select name='".$instance_id."' id='".$instance_id."' class='formfld searchable_select' onchange=\"".(permission_exists('recording_play') || permission_exists('recording_download') ? "recording_reset('".$instance_id."'); set_playable('".$instance_id."', this.value, this.options[this.selectedIndex].parentNode.getAttribute('data-type'));" : null)." if (this.options[this.selectedIndex].getAttribute('data-tts') == 'new') {document.querySelectorAll('.".$instance_label."_tts').forEach(el => { el.classList.add('animate-in'); });} else {document.querySelectorAll('.".$instance_label."_tts').forEach(el => { el.classList.remove('animate-in'); });}\">\n";
 	echo "	<option value=''></option>\n";
-	if ($speech_enabled && !empty($speech_engine)) {
+	if ($speech_enabled && !empty($speech_engine) && !pbx_prompt_link::available()) {
 		echo "<optgroup label='".$text['label-text_to_speech']."'>\n";
 		echo "	<option value='new' data-tts='new'>".$text['label-new']."</option>\n";
 		echo "</optgroup>\n";
@@ -1217,10 +1221,10 @@
 					if (
 						!empty($instance_value) &&
 						($instance_value == $row["value"] || $instance_value == $settings->get('switch', 'recordings')."/".$_SESSION['domain_name'].'/'.$row["value"]) &&
-						file_exists($settings->get('switch', 'recordings')."/".$_SESSION['domain_name'].'/'.pathinfo($row["value"], PATHINFO_BASENAME))
+						(isset($row['preview']) || file_exists($settings->get('switch', 'recordings')."/".$_SESSION['domain_name'].'/'.pathinfo($row["value"], PATHINFO_BASENAME)))
 						) {
 						$selected = "selected='selected'";
-						$playable = '../recordings/recordings.php?action=download&type=rec&filename='.pathinfo($row["value"], PATHINFO_BASENAME);
+						$playable = $row['preview'] ?? ('../recordings/recordings.php?action=download&type=rec&filename='.pathinfo($row["value"], PATHINFO_BASENAME));
 						$found = true;
 					}
 					else {
@@ -1250,7 +1254,7 @@
 				else {
 					unset($selected);
 				}
-				echo "	<option value='".escape($row["value"])."' ".($selected ?? '').">".escape($row["name"])."</option>\n";
+				echo "	<option value='".escape($row["value"])."' ".($selected ?? '').(isset($row['preview']) ? " data-prompt-preview='".escape($row['preview'])."'" : '').">".escape($row["name"])."</option>\n";
 			}
 			echo "</optgroup>\n";
 		}
@@ -1264,7 +1268,7 @@
 		echo "<input type='button' id='btn_select_to_input_".$instance_id."' class='btn' name='' alt='back' onclick='toggle_select_input(document.getElementById(\"".$instance_id."\"), \"".$instance_id."\"); this.style.visibility=\"hidden\";' value='&#9665;'>";
 	}
 	if ((permission_exists('recording_play') || permission_exists('recording_download')) && (!empty($playable) || empty($instance_value))) {
-		switch (pathinfo($playable, PATHINFO_EXTENSION)) {
+		switch (str_contains((string) $playable, '/pbx_greetings/media.php?') ? 'wav' : pathinfo((string) $playable, PATHINFO_EXTENSION)) {
 			case 'wav' : $mime_type = 'audio/wav'; break;
 			case 'mp3' : $mime_type = 'audio/mpeg'; break;
 			case 'ogg' : $mime_type = 'audio/ogg'; break;
@@ -1274,7 +1278,7 @@
 		unset($playable, $mime_type);
 	}
 	echo "<br />\n";
-	if ($speech_enabled && !empty($speech_engine)) {
+	if ($speech_enabled && !empty($speech_engine) && !pbx_prompt_link::available()) {
 		echo "<div class='".$instance_label."_tts'>\n";
 
 		echo "	<strong>".$text['label-recording_name']."</strong><br />\n";
@@ -1357,6 +1361,7 @@
 		echo "</div>\n";
 	}
 	echo $text['description-'.$instance_label]."\n";
+	echo pbx_prompt_link::render('receptionist', '', 'Type a short prompt');
 	echo "</td>\n";
 	echo "</tr>\n";
 
@@ -1598,10 +1603,10 @@
 					if (
 						!empty($instance_value) &&
 						($instance_value == $row["value"] || $instance_value == $settings->get('switch', 'recordings')."/".$_SESSION['domain_name'].'/'.$row["value"]) &&
-						file_exists($settings->get('switch', 'recordings')."/".$_SESSION['domain_name'].'/'.pathinfo($row["value"], PATHINFO_BASENAME))
+						(isset($row['preview']) || file_exists($settings->get('switch', 'recordings')."/".$_SESSION['domain_name'].'/'.pathinfo($row["value"], PATHINFO_BASENAME)))
 						) {
 						$selected = "selected='selected'";
-						$playable = '../recordings/recordings.php?action=download&type=rec&filename='.pathinfo($row["value"], PATHINFO_BASENAME);
+						$playable = $row['preview'] ?? ('../recordings/recordings.php?action=download&type=rec&filename='.pathinfo($row["value"], PATHINFO_BASENAME));
 						$found = true;
 					}
 					else {
@@ -1621,7 +1626,7 @@
 				else {
 					unset($selected);
 				}
-				echo "			<option value='".escape($row["value"])."' ".($selected ?? '').">".escape($row["name"])."</option>\n";
+				echo "			<option value='".escape($row["value"])."' ".($selected ?? '').(isset($row['preview']) ? " data-prompt-preview='".escape($row['preview'])."'" : '').">".escape($row["name"])."</option>\n";
 			}
 			echo "		</optgroup>\n";
 		}
@@ -1635,7 +1640,7 @@
 		echo "		<input type='button' id='btn_select_to_input_".$instance_id."' class='btn' name='' alt='back' onclick='toggle_select_input(document.getElementById(\"".$instance_id."\"), \"".$instance_id."\"); this.style.visibility=\"hidden\";' value='&#9665;'>";
 	}
 	if ((permission_exists('recording_play') || permission_exists('recording_download')) && (!empty($playable) || empty($instance_value))) {
-		switch (pathinfo($playable, PATHINFO_EXTENSION)) {
+		switch (str_contains((string) $playable, '/pbx_greetings/media.php?') ? 'wav' : pathinfo((string) $playable, PATHINFO_EXTENSION)) {
 			case 'wav' : $mime_type = 'audio/wav'; break;
 			case 'mp3' : $mime_type = 'audio/mpeg'; break;
 			case 'ogg' : $mime_type = 'audio/ogg'; break;
@@ -1646,6 +1651,7 @@
 	}
 	echo "		<br />\n";
 	echo $text['description-'.$instance_label]."\n";
+	echo pbx_prompt_link::render('announcement', '', 'Type an invalid-entry prompt');
 	echo "	</td>\n";
 	echo "</tr>\n";
 
@@ -1671,10 +1677,10 @@
 					if (
 						!empty($instance_value) &&
 						($instance_value == $row["value"] || $instance_value == $settings->get('switch', 'recordings')."/".$_SESSION['domain_name'].'/'.$row["value"]) &&
-						file_exists($settings->get('switch', 'recordings')."/".$_SESSION['domain_name'].'/'.pathinfo($row["value"], PATHINFO_BASENAME))
+						(isset($row['preview']) || file_exists($settings->get('switch', 'recordings')."/".$_SESSION['domain_name'].'/'.pathinfo($row["value"], PATHINFO_BASENAME)))
 						) {
 						$selected = "selected='selected'";
-						$playable = '../recordings/recordings.php?action=download&type=rec&filename='.pathinfo($row["value"], PATHINFO_BASENAME);
+						$playable = $row['preview'] ?? ('../recordings/recordings.php?action=download&type=rec&filename='.pathinfo($row["value"], PATHINFO_BASENAME));
 						$found = true;
 					}
 					else {
@@ -1694,7 +1700,7 @@
 				else {
 					unset($selected);
 				}
-				echo "		<option value='".escape($row["value"])."' ".($selected ?? '').">".escape($row["name"])."</option>\n";
+				echo "		<option value='".escape($row["value"])."' ".($selected ?? '').(isset($row['preview']) ? " data-prompt-preview='".escape($row['preview'])."'" : '').">".escape($row["name"])."</option>\n";
 			}
 			echo "		</optgroup>\n";
 		}
@@ -1708,7 +1714,7 @@
 		echo "		<input type='button' id='btn_select_to_input_".$instance_id."' class='btn' name='' alt='back' onclick='toggle_select_input(document.getElementById(\"".$instance_id."\"), \"".$instance_id."\"); this.style.visibility=\"hidden\";' value='&#9665;'>";
 	}
 	if ((permission_exists('recording_play') || permission_exists('recording_download')) && (!empty($playable) || empty($instance_value))) {
-		switch (pathinfo($playable, PATHINFO_EXTENSION)) {
+		switch (str_contains((string) $playable, '/pbx_greetings/media.php?') ? 'wav' : pathinfo((string) $playable, PATHINFO_EXTENSION)) {
 			case 'wav' : $mime_type = 'audio/wav'; break;
 			case 'mp3' : $mime_type = 'audio/mpeg'; break;
 			case 'ogg' : $mime_type = 'audio/ogg'; break;
@@ -1719,6 +1725,7 @@
 	}
 	echo "		<br />\n";
 	echo "		".$text['description-'.$instance_label]."\n";
+	echo pbx_prompt_link::render('announcement', '', 'Type an exit prompt');
 	echo "	</td>\n";
 	echo "</tr>\n";
 

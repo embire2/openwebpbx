@@ -757,6 +757,28 @@ def apply_voicemail_policy(settings):
     query(settings, policy.read_text(encoding='utf-8'))
 
 
+def apply_narration_schema(settings):
+    # A full backup supplies its original schema. Keep existing audio and
+    # selections while making legacy greeting rows usable by the current worker.
+    query(settings, """
+        BEGIN;
+        ALTER TABLE IF EXISTS public.v_pbx_greetings ADD COLUMN IF NOT EXISTS voice_key text NOT NULL DEFAULT 'keoma';
+        ALTER TABLE IF EXISTS public.v_pbx_greetings DROP CONSTRAINT IF EXISTS v_pbx_greetings_script_check;
+        ALTER TABLE IF EXISTS public.v_pbx_cmb_scripts DROP CONSTRAINT IF EXISTS v_pbx_cmb_scripts_script_text_check;
+        COMMIT;
+        """)
+
+
+def reconcile_team_admin(settings):
+    # Older full backups already contain the base reseller schema. Install the
+    # new table and keep approved history without replaying unapproved requests.
+    if query(settings, "select to_regclass('v_pbx_resource_plans') is not null") != 't':
+        return
+    schema = ordinary(WEB_VERSION.parent / 'app/pbx_reseller/resources/team_admin.sql')
+    query(settings, schema.read_text(encoding='utf-8'))
+    query(settings, "update v_pbx_team_admin_orders set status='cancelled',cancelled_at=now() where status='pending'")
+
+
 def meeting_transport_files(manifest):
     pair={'runtime-config/meet-ca.pem','freeswitch-config/tls/openweb-meet/wss.pem'}
     present=pair.intersection(manifest['files'])
@@ -1052,6 +1074,8 @@ def _restore(source, password, settings, *, dry_run=False, confirm_database=None
                 # the current PHP/C# location with the identical VAPID bytes.
                 atomic_copy(extracted / 'mobile-push/file', notification_fallback, mode=0o600)
             apply_voicemail_policy(settings)
+            apply_narration_schema(settings)
+            reconcile_team_admin(settings)
             restore_meeting(settings)
             if meeting_proxy:
                 reload_meeting_proxy()

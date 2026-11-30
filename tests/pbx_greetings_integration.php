@@ -17,7 +17,7 @@ class pbx_paths {
  public static function voicemail(): string{return self::$root.'/voicemail';}
  public static function contains(string $root,string $path): bool{$r=realpath($root);$p=realpath($path);return $r!==false&&$p!==false&&str_starts_with($p,rtrim($r,'/').'/');}
 }
-foreach(['pbx_tenants','pbx_setup','pbx_staff_access','pbx_admin','pbx_greetings']as$class)require dirname(__DIR__).'/resources/classes/'.$class.'.php';
+foreach(['pbx_tenants','pbx_setup','pbx_staff_access','pbx_admin','pbx_prompt_voices','pbx_greetings','pbx_cmb_scripts']as$class)require dirname(__DIR__).'/resources/classes/'.$class.'.php';
 $db=new PDO($dsn,getenv('OPENWEB_GREETINGS_TEST_USER')?:'postgres',getenv('OPENWEB_GREETINGS_TEST_PASSWORD')?:null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);database::$fixture=$db;
 $schema='greetings_'.bin2hex(random_bytes(6));$work=sys_get_temp_dir().'/'.$schema;mkdir($work,0700);pbx_paths::$root=$work;
 $checks=0;$prior=$_SESSION??[];
@@ -27,7 +27,9 @@ $deny=static function(callable $action,$message)use($ok){try{$action();}catch(Do
 try{
  $db->exec('create schema '.$schema.';set search_path to '.$schema);
  $db->exec('create table v_domains(domain_uuid uuid primary key,domain_name text,domain_enabled boolean);create table v_users(user_uuid uuid primary key,domain_uuid uuid,user_enabled boolean);create table v_pbx_tenants(tenant_uuid uuid primary key,owner_user_uuid uuid,home_domain_uuid uuid,tenant_name text,enabled boolean);create table v_pbx_services(tenant_uuid uuid,domain_uuid uuid,service_name text);create table v_pbx_restore(domain_uuid uuid primary key,config jsonb);create table v_pbx_media(media_uuid uuid primary key,domain_uuid uuid,category text,file_path text,title text,source_path text,owner_number text,created_at timestamptz);create table v_recordings(recording_uuid uuid primary key,domain_uuid uuid,recording_filename text,recording_name text);create table v_extensions(extension_uuid uuid primary key,domain_uuid uuid,hold_music text,enabled boolean);create table v_voicemails(voicemail_uuid uuid primary key,domain_uuid uuid,greeting_id integer);create table v_voicemail_greetings(voicemail_greeting_uuid uuid primary key,domain_uuid uuid,voicemail_id text,greeting_id integer,greeting_filename text,greeting_description text,greeting_name text);create table v_ivr_menus(ivr_menu_uuid uuid primary key,domain_uuid uuid,ivr_menu_greet_long text,ivr_menu_greet_short text);create table v_call_center_queues(call_center_queue_uuid uuid primary key,domain_uuid uuid,queue_greeting text,queue_moh_sound text)');
- $migration=file_get_contents(dirname(__DIR__).'/app/pbx_greetings/resources/install.sql');$db->exec($migration);$db->exec($migration);
+ $migration=file_get_contents(dirname(__DIR__).'/app/pbx_greetings/resources/install.sql');$db->exec($migration);
+ $db->exec('alter table v_pbx_greetings drop column voice_key;alter table v_pbx_greetings add constraint v_pbx_greetings_script_check check(length(script)<=3000)');
+ $db->exec($migration);$db->exec($migration);
  $a=uuid();$b=uuid();$owner=uuid();$foreign=uuid();$ta=uuid();$tb=uuid();$ext=uuid();$vm=uuid();$ivr=uuid();$queue=uuid();
  foreach([$a,$b] as $d)$q('insert into v_domains values(?,?,true)',[$d,$d.'.invalid']);
  $q('insert into v_users values(?,?,true),(?,?,true)',[$owner,$a,$foreign,$b]);
@@ -43,11 +45,18 @@ try{
  $q('insert into v_pbx_greeting_status values(1,false,now())');$deny(fn()=>$admin->create($input),'No provider configuration refuses creation');
  $q('update v_pbx_greeting_status set provider_configured=true');$ok($admin->readiness()['ready'],'Configured recent worker is ready');
  $id=$admin->create($input);$id2=$admin->create($input);$all=$admin->all();$ok(count($all)===2&&$all[0]['name']!==$all[1]['name'],'Blank names produce unique suitable names');
- foreach([['category'=>'invalid'],['source'=>'unknown'],['target_number'=>'not-a-number'],['caller_extension'=>'9999'],['company_name'=>''],['source'=>'text','script'=>''],['source'=>'text','script'=>str_repeat('x',3001)],['name'=>['bad']]]as$bad)$deny(fn()=>$admin->create(array_replace($input,$bad)),'Invalid greeting request refused');
+ foreach([['category'=>'invalid'],['source'=>'unknown'],['target_number'=>'not-a-number'],['caller_extension'=>'9999'],['company_name'=>''],['source'=>'text','script'=>''],['source'=>'text','script'=>'Hello','voice_key'=>'unknown'],['name'=>['bad']]]as$bad)$deny(fn()=>$admin->create(array_replace($input,$bad)),'Invalid greeting request refused');
  $outside=$admin->create(array_replace($input,['target_number'=>'+27110000001']));$ok(is_uuid($outside),'Outside number is queued without dialling from HTTP');
  $script="Hello.\r\nWelcome to our company.\nPlease hold\twhile we connect you.";
  $multiline=$admin->create(array_replace($input,['source'=>'text','script'=>$script]));
  $ok($q('select script from v_pbx_greetings where greeting_uuid=?',[$multiline])->fetchColumn()===$script,'Multiline text greeting preserves CRLF, LF and ordinary tab characters');
+ $voices=pbx_prompt_voices::all();$alt=array_key_first(array_diff_key($voices,['keoma'=>true]));
+ $long=str_repeat("Thank you for calling.\n",5000);
+ $longId=$admin->create(array_replace($input,['source'=>'text','script'=>$long,'voice_key'=>$alt]));
+ $savedLong=$q('select script,voice_key from v_pbx_greetings where greeting_uuid=?',[$longId])->fetch(PDO::FETCH_ASSOC);
+ $ok(count($voices)===9&&$savedLong===['script'=>trim($long),'voice_key'=>$alt],'All nine voices are available and a script above the provider request limit persists intact');
+ $ok($q('select voice_key from v_pbx_greetings where greeting_uuid=?',[$multiline])->fetchColumn()==='keoma','Existing forms retain Keoma as the default');
+ $ok(pbx_cmb_scripts::render($long.'Welcome to {companyname}.','Fixture Company')===$long.'Welcome to Fixture Company.','Callback scripts support long text and retain the company placeholder');
  foreach(["\0","\x0b","\x0c","\x1b","\x7f"] as $control)$deny(fn()=>$admin->create(array_replace($input,['source'=>'text','script'=>'Hello'.$control.'caller.'])),'Forbidden controls remain rejected in multiline greeting text');
  foreach(['name'=>"Office\nGreeting",'company_name'=>"Company\rName",'target_number'=>"1000\n",'caller_extension'=>"1000\t"] as $field=>$value)$deny(fn()=>$admin->create(array_replace($input,[$field=>$value])),'Non-script greeting fields remain single-line');
  $dir=pbx_paths::media().'/'.$a.'/greetings/'.$id;mkdir($dir,0700,true);$path=$dir.'/audio.wav';file_put_contents($path,str_repeat('x',2000));

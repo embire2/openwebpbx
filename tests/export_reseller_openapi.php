@@ -4,12 +4,20 @@ if(PHP_SAPI!=='cli'){http_response_code(404);exit;}
 require_once dirname(__DIR__).'/resources/classes/pbx_tenants.php';require_once dirname(__DIR__).'/resources/classes/pbx_setup.php';require_once dirname(__DIR__).'/resources/classes/pbx_reseller_api.php';
 require_once dirname(__DIR__).'/resources/classes/pbx_staff_access.php';require_once dirname(__DIR__).'/resources/classes/pbx_account_api.php';require_once dirname(__DIR__).'/resources/classes/pbx_access_keys.php';
 $schemas=['Input'=>['type'=>'object','additionalProperties'=>true],'Result'=>['type'=>'object','required'=>['data','request_id'],'properties'=>['data'=>new stdClass,'request_id'=>['type'=>'string']]],'Error'=>['type'=>'object','required'=>['error','request_id'],'properties'=>['error'=>['type'=>'object','properties'=>['code'=>['type'=>'string'],'message'=>['type'=>'string']]],'request_id'=>['type'=>'string']]]];
-$spec=['openapi'=>'3.1.0','info'=>['title'=>'OpenWeb PBX Administration and Reseller API','version'=>'2.1.0','description'=>'Debian 1.0.26. Personal, department, PBX, tenant and instance scoped keys, tenant services, calling, templates, resources and recovery. Registration and domain authority remain in API v1. Prices are manual billing quotations; no payment gateway is configured.'],'servers'=>[['url'=>'https://openwebpbx.com/api/v2','description'=>'Hosted public API gateway.'],['url'=>'https://call.openweb.co.za/api/v2','description'=>'Hosted installation; self-hosted users substitute their installation hostname.']],'security'=>[['apiKey'=>[]]],'paths'=>new stdClass,'components'=>['securitySchemes'=>['apiKey'=>['type'=>'http','scheme'=>'bearer','bearerFormat'=>'owpbx_<id>_<secret>','description'=>'Create in API Keys. Never use a phone password or v1 registration token.']],'schemas'=>$schemas]];
+$spec=['openapi'=>'3.1.0','info'=>['title'=>'OpenWeb PBX Administration and Reseller API','version'=>'2.1.0','description'=>'Debian 1.0.31. Personal, department, PBX, tenant and instance scoped keys, tenant services, calling, templates, resources and recovery. Registration and domain authority remain in API v1. Prices are manual billing quotations; no payment gateway is configured.'],'servers'=>[['url'=>'https://openwebpbx.com/api/v2','description'=>'Hosted public API gateway.'],['url'=>'https://call.openweb.co.za/api/v2','description'=>'Hosted installation; self-hosted users substitute their installation hostname.']],'security'=>[['apiKey'=>[]]],'paths'=>new stdClass,'components'=>['securitySchemes'=>['apiKey'=>['type'=>'http','scheme'=>'bearer','bearerFormat'=>'owpbx_<id>_<secret>','description'=>'Create in API Keys. Never use a phone password or v1 registration token.']],'schemas'=>$schemas]];
 $paths=[];$domain=['name'=>'domain_uuid','in'=>'path','required'=>true,'schema'=>['type'=>'string','format'=>'uuid']];$id=['name'=>'id','in'=>'path','required'=>true,'schema'=>['type'=>'string','maxLength'=>200]];
 $add=function(string $path,string $verb,string $scope,string $summary,array $params=[],?array $body=null)use(&$paths){$op=['summary'=>$summary,'operationId'=>strtolower($verb).'_'.trim(preg_replace('/[^a-zA-Z0-9]+/','_',$path),'_'),'description'=>'Required key scope: '.$scope.'. Current account ownership, role and tenant availability are checked on every request.','x-required-scope'=>$scope,'responses'=>['200'=>['description'=>'Completed read or accepted command; poll queued jobs for completion.','content'=>['application/json'=>['schema'=>['$ref'=>'#/components/schemas/Result']]]]]];foreach(['400'=>'Invalid input','401'=>'Missing key','403'=>'Scope or account refused','404'=>'Unavailable item','409'=>'Conflict or capacity reached','429'=>'120 requests per minute exceeded','503'=>'Service temporarily unavailable'] as $status=>$description)$op['responses'][$status]=['description'=>$description,'content'=>['application/json'=>['schema'=>['$ref'=>'#/components/schemas/Error']]]];if($params)$op['parameters']=$params;if($verb==='POST'||$verb==='DELETE')$op['requestBody']=['required'=>$verb==='POST','content'=>['application/json'=>['schema'=>$body??['$ref'=>'#/components/schemas/Input']]]];$paths[$path][strtolower($verb)]=$op;};
 $add('/','GET','any','Inspect implemented resources, actions and key scope');
 foreach(pbx_reseller_api::RESOURCES as $resource=>[$collection,$type]){$base='/pbx/{domain_uuid}/'.$resource;$add($base,'GET','pbx:read','List '.$resource,[$domain]);$add($base.'/{id}','GET','pbx:read','Read '.$resource.' item',[$domain,$id]);if(!in_array($resource,['scripts','office-hours'],true))$add($base,'POST','pbx:write','Create '.$resource,[$domain]);$add($base.'/{id}','POST','pbx:write','Edit '.$resource.' item',[$domain,$id]);if(in_array($resource,['users','queues','ring-groups','receptionists','outgoing-rules'],true))$add($base.'/{id}','DELETE','pbx:write','Delete an unreferenced '.$resource.' item',[$domain,$id],['type'=>'object','required'=>['confirm_delete'],'properties'=>['confirm_delete'=>['const'=>true]]]);}
 foreach(pbx_reseller_api::OPERATIONS as $name=>[$method,$scope,$description]){$params=[$domain];if($method==='GET')foreach(['page','category','kind','days'] as $query)$params[]=['name'=>$query,'in'=>'query','required'=>false,'schema'=>['type'=>'string']];$add('/pbx/{domain_uuid}/actions/'.$name,$method,$scope,$description,$params);}
+$number=['name'=>'number','in'=>'path','required'=>true,'schema'=>['type'=>'string','pattern'=>'^[0-9]{2,10}$']];
+foreach(pbx_reseller_api::EXTENSION_SETTINGS as $resource) {
+    $path='/pbx/{domain_uuid}/'.$resource.'/{number}';
+    $setting=str_replace('-',' ',substr($resource,10));
+    $add($path,'GET','pbx:read','Read extension '.$setting,[$domain,$number]);
+    $add($path,'POST','pbx:write','Change selected extension '.$setting.' settings',[$domain,$number]);
+    $paths[$path]['post']['description'].=' Omitted settings retain their current values.';
+}
 foreach(['audio','greeting-audio'] as $r)$add('/pbx/{domain_uuid}/'.$r.'/{id}','GET','pbx:read','Download authorised audio',[$domain,$id]);
 foreach([
  ['/services','GET','templates:read','List permitted PBX services'],['/services','POST','templates:write','Create a service from a permitted template'],['/tenants','GET','templates:read','List own tenants and assigned reseller clients'],['/tenants','POST','reseller:manage or system:manage','Invite a customer tenant'],['/templates','GET','templates:read','List permitted templates'],['/templates','POST','templates:write','Save an encrypted PBX template'],['/templates/{id}','GET','templates:read','Read a template without private passwords'],['/plans/ceiling','GET','templates:read','View operator-approved reseller capacity'],['/plans','GET','templates:read','List available packages'],['/plans','POST','reseller:manage','Save an owned resource package'],['/plans/assign','POST','reseller:manage','Assign a package to an authorised PBX'],['/plans/assign-tenant','POST','reseller:manage','Assign the default package for an authorised tenant'],['/resellers','POST','system:manage','Delegate or revoke reseller management'],['/orders/{id}/approve','POST','reseller:manage','Approve a billed resource order once'],['/orders/{id}/cancel','POST','reseller:manage','Cancel a pending resource order'],['/keys','GET','keys:manage','List keys within this key boundary'],['/keys','POST','keys:manage','Create a same-boundary subset-permission key'],['/keys/{id}','DELETE','keys:manage','Revoke a same-boundary key'],['/keys/{id}/rotate','POST','keys:manage','Replace a same-boundary secret'],
@@ -26,6 +34,48 @@ foreach($paths as $path=>&$methods)foreach($methods as $verb=>&$op){if(str_conta
 require_once __DIR__.'/reseller_openapi_schemas.php';[$typedSchemas,$contracts]=reseller_openapi_contracts();$spec['components']['schemas']=array_merge($spec['components']['schemas'],$typedSchemas);
 foreach($contracts as [$path,$input,$output,$example]){if(!isset($paths[$path]['post']))throw new RuntimeException('Missing implemented POST contract '.$path);$op=&$paths[$path]['post'];$op['requestBody']=['required'=>true,'content'=>['application/json'=>['schema'=>['$ref'=>'#/components/schemas/'.$input],'example'=>$example]]];$op['responses']['200']['content']['application/json']['schema']=['type'=>'object','required'=>['data','request_id'],'properties'=>['data'=>['$ref'=>'#/components/schemas/'.$output],'request_id'=>['type'=>'string']]];unset($op);}
 $paths['/plans/assign-tenant']['post']['description'].=' Sets the default package for future services; assign each existing PBX separately with /plans/assign.';
+$spec['components']['schemas']['PlanSave']['properties']['team_tier']=[
+    'type'=>['string','null'],'enum'=>['standard','premium',null],
+    'description'=>'Instance operator only. Marks allocated seats as eligible for the hosted Team Admin add-on. Omit to retain the current tier.',
+];
+$actions='/pbx/{domain_uuid}/actions/';
+$paths[$actions.'team-admin']['get']['description'].=' Shows eligible allocated Standard or Premium Team seats, USD 10 per month plus seats (1000 cents), billing permissions and the latest enrollment state.';
+$paths[$actions.'team-admin-request']['post']['description'].=' Requires a hosted PBX with at least two eligible seats and a tenant billing owner. Reuse the same idempotency key for retries. Billing is arranged with the provider.';
+$paths[$actions.'team-admin-cancel']['post']['description'].=' The requester can withdraw a pending order. An instance billing operator can cancel an approved order.';
+$paths[$actions.'team-admin-decision']['post']['description'].=' The instance billing operator must confirm external billing arrangements before approval.';
+$body=function(string $path,array $fields,array $required,array $example)use(&$paths){
+    $paths[$path]['post']['requestBody']=['required'=>true,'content'=>['application/json'=>[
+        'schema'=>['type'=>'object','additionalProperties'=>false,'properties'=>$fields,'required'=>$required],
+        'example'=>$example,
+    ]]];
+};
+$requestId=['type'=>'string','format'=>'uuid'];
+$exampleOrder='11111111-1111-4111-8111-111111111111';
+$body($actions.'team-admin-request',['idempotency_key'=>['type'=>'string','pattern'=>'^[A-Za-z0-9_-]{8,100}$']],['idempotency_key'],['idempotency_key'=>'team-admin-request-01']);
+$body($actions.'team-admin-cancel',['request_uuid'=>$requestId],['request_uuid'],['request_uuid'=>$exampleOrder]);
+$body($actions.'team-admin-decision',['request_uuid'=>$requestId,'decision'=>['enum'=>['approve','cancel']],'billing_arranged'=>['type'=>'boolean']],['request_uuid','decision'],['request_uuid'=>$exampleOrder,'decision'=>'approve','billing_arranged'=>true]);
+$paths[$actions.'history']['get']['parameters'][]=['name'=>'owner_number','in'=>'query','required'=>false,'schema'=>['type'=>'string','pattern'=>'^\\+?[0-9]{1,32}$'],'description'=>'Filter to an extension in the key’s authorized PBX.'];
+$extensionPath='/pbx/{domain_uuid}/extension-';
+$paths[$extensionPath.'forwarding/{number}']['get']['parameters'][]=['name'=>'profile','in'=>'query','required'=>false,'schema'=>['type'=>'string','maxLength'=>40]];
+$route=['type'=>'object','required'=>['type'],'additionalProperties'=>false,'properties'=>[
+    'type'=>['type'=>'string'],'number'=>['type'=>'string'],'external'=>['type'=>'string'],
+]];
+$routeOrDefault=['anyOf'=>[$route,['type'=>'null']]];
+$bool=['type'=>'boolean'];
+$body($extensionPath.'forwarding/{number}',[
+    'profile'=>['type'=>'string','maxLength'=>40],'timeout'=>['type'=>'integer','minimum'=>1,'maximum'=>600],
+    'ring_mobile'=>$bool,'internal_after_hours'=>$bool,'auto_status'=>$bool,
+    'routes'=>['type'=>'object','minProperties'=>1,'additionalProperties'=>['type'=>'object',
+        'minProperties'=>1,'additionalProperties'=>false,'properties'=>['all'=>$route,'internal'=>$routeOrDefault,'outside'=>$routeOrDefault]]],
+],[],['profile'=>'Available','timeout'=>25]);
+$body($extensionPath.'voicemail/{number}',[
+    'enabled'=>$bool,'email_mode'=>['enum'=>['None','Notification','Attachment','AttachmentAndDelete']],
+    'greeting_id'=>['type'=>'string','maxLength'=>10,'description'=>'Choose a greeting from the extension or use an empty string for the system greeting.'],
+],[],['enabled'=>true,'email_mode'=>'Attachment']);
+$body($extensionPath.'recording/{number}',['mode'=>['enum'=>['off','external','all']]],['mode'],['mode'=>'external']);
+$body($extensionPath.'office-routing/{number}',[
+    'enabled'=>$bool,'in_office'=>$routeOrDefault,'out_of_office'=>$routeOrDefault,
+],[],['enabled'=>true,'out_of_office'=>['type'=>'VoiceMail','number'=>'1000']]);
 $paths['/orders/{id}/approve']['post']['description'].=' Approve only after completing your billing process. Repeating approval is idempotent; this does not collect payment.';
 $paths['/templates']['post']['description'].=' Default provider credentials are encrypted. Keep api_enabled omitted/false for provider-bearing templates; v1 public starter templates remain provider-free.';
 $paths['/services']['post']['description'].=' request_uuid is the idempotency key. Retrieve /services after creation; managed domain registration/readiness remains in onboarding API v1. A trunk without required credentials stays disabled.';

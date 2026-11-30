@@ -368,9 +368,10 @@
 	echo "<div class='action_bar' id='action_bar'>\n";
 	echo "	<div class='heading'><b>".$text['title']."</b><div class='count'>".number_format($num_rows)."</div></div>\n";
 	echo "	<div class='actions'>\n";
+	echo pbx_prompt_link::render('voicemail', (string) $voicemail_id, 'Type a voicemail greeting');
 	echo button::create(['type'=>'button','label'=>$text['button-back'],'icon'=>$settings->get('theme', 'button_icon_back'),'id'=>'btn_back','link'=>$_SESSION['back'][$_SERVER['PHP_SELF']]]);
 	$margin_left = false;
-	if (permission_exists('voicemail_greeting_add') && is_array($greetings) && $speech_enabled == 'true') {
+	if (permission_exists('voicemail_greeting_add') && is_array($greetings) && $speech_enabled == 'true' && !pbx_prompt_link::available()) {
 		echo button::create(['type'=>'button','label'=>$text['button-add'],'icon'=>$settings->get('theme', 'button_icon_add'),'id'=>'btn_add','style'=>'margin-left: 15px;','link'=>'voicemail_greeting_edit.php?voicemail_id='.urlencode($voicemail_id)]);
 		$margin_left = true;
 	}

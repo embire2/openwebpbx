@@ -25,7 +25,7 @@ class MeetHostRaceFixture extends MeetFixture {
 }
 $db=$database->db;$db->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);$schema='meet_check_'.bin2hex(random_bytes(6));$n=0;
 $check=static function($v,$why)use(&$n){if(!$v)throw new RuntimeException($why);$n++;};
-$refuse=static function($fn,$why)use($check){try{$fn();}catch(DomainException|OutOfBoundsException|InvalidArgumentException){$check(true,$why);return;}$check(false,$why);};
+$refuse=static function($fn,$why)use($check){try{$fn();}catch(DomainException|OutOfBoundsException|InvalidArgumentException|pbx_staff_denied){$check(true,$why);return;}$check(false,$why);};
 try{
  $db->exec('create schema '.$schema.';set search_path to '.$schema);
  $db->exec('create table v_domains(domain_uuid uuid primary key,domain_name text,domain_enabled text);create table v_users(user_uuid uuid primary key);create table v_extensions(domain_uuid uuid,extension text,number_alias text);create table v_dialplans(domain_uuid uuid,dialplan_number text);create table v_pbx_tenants(tenant_uuid uuid primary key,enabled boolean);create table v_pbx_services(domain_uuid uuid,tenant_uuid uuid)');
@@ -43,12 +43,16 @@ try{
  $check($meet->status($guest['token'])['people']===[],'Waiting guest cannot enumerate other waiting guests');
  $refuse(fn()=>$meet->action($guest['token'],['action'=>'end']),'Guest cannot end meeting');
  $host=$meet->host($room['id']);$status=$meet->status($host['token']);$check($status['role']==='host'&&$status['started'],'Host starts room');$check(count($status['people'])===2,'Host can see lobby and admitted people');
- $meet->action($host['token'],['action'=>'admit','member'=>$guest['member']]);$check($meet->status($guest['token'])['state']==='admitted','Host admits guest');
+ $check($meet->managedStatus($host['token'],$room['id'])['role']==='host','Managed status works for this meeting and host');
+ $refuse(fn()=>$meet->managedStatus($host['token'],uuid()),'A token from another meeting cannot satisfy the selected meeting ID');
+ $refuse(fn()=>$meet->managedAction($guest['token'],['action'=>'leave'],$room['id']),'Managed actions require a host token');
+ $meet->managedAction($host['token'],['action'=>'admit','member'=>$guest['member']],$room['id']);$check($meet->status($guest['token'])['state']==='admitted','Host admits guest through management');
  $meet->action($host['token'],['action'=>'mute','member'=>$guest['member']]);$check($meet->status($guest['token'])['people'][0]['muted'],'Host mutes guest');
  $meet->action($host['token'],['action'=>'unmute','member'=>$guest['member']]);$check(!$meet->status($guest['token'])['people'][0]['muted'],'Host permits microphone again');
  $meet->action($host['token'],['action'=>'lock']);$refuse(fn()=>$meet->join(['invite'=>$secret,'name'=>'Late guest']),'Lock refuses new guests');$meet->action($host['token'],['action'=>'unlock']);
  $new=$meet->invite($room['id']);$refuse(fn()=>$meet->join(['invite'=>$secret,'name'=>'Old link']),'Old invite invalid after renewal');$check($meet->status($guest['token'])['state']==='admitted','Renewing invite preserves admitted participant');
  $ics=$meet->calendar($room['id'],$new['url']);$check(str_contains($ics,'BEGIN:VEVENT')&&str_contains(str_replace("\r\n ",'',$ics),$new['url']),'Calendar has meeting and private join URL');
+ $refuse(fn()=>$meet->calendar($room['id'],$room['url']),'A replaced invitation cannot be exported');
  $check(max(array_map('strlen',explode("\r\n",$ics)))<=75,'Calendar lines use RFC5545 folding');
  $refuse(fn()=>$meet->calendar($room['id'],"https://other.invalid\r\nX:injected"),'Calendar rejects injected URL');
  $refuse(fn()=>$meet->calendar($room['id'],pbx_paths::url().'/app/pbx_meet/join.php#'."\r\nATTENDEE:x#".str_repeat('a',64)),'Calendar rejects injection after the legitimate origin');
@@ -58,7 +62,11 @@ try{
  $refuse(fn()=>$meet->emailInvitations($room['id'],$new['url'],"one@example.invalid\r\nBcc: injected@example.invalid"),'Email header injection refused');
  $refuse(fn()=>$meet->emailInvitations($room['id'],$room['url'],'one@example.invalid'),'Stale invitation cannot be emailed');
  $_SESSION['domain_uuid']=$other;$foreign=new MeetFixture($db);$check($foreign->meetings()===[],'Other tenant cannot list meeting');$refuse(fn()=>$foreign->host($room['id']),'Other tenant cannot host meeting');$refuse(fn()=>$foreign->invite($room['id']),'Other tenant cannot renew invite');
+ $refuse(fn()=>$foreign->managedStatus($host['token']),'Other tenant cannot poll a leaked meeting token');
+ $refuse(fn()=>$foreign->managedAction($host['token'],['action'=>'lock']),'Other tenant cannot use a leaked host token');
  $_SESSION['domain_uuid']=$domain;$_SESSION['user_uuid']=$second;$staff=new MeetFixture($db);$staff->staff->isOwner=false;$check($staff->meetings()===[],'Staff sees only owned meetings');$refuse(fn()=>$staff->host($room['id']),'Other staff cannot take host role');
+ $refuse(fn()=>$staff->managedStatus($host['token']),'Staff cannot poll a leaked token from a meeting in their PBX');
+ $refuse(fn()=>$staff->managedAction($host['token'],['action'=>'lock']),'Staff cannot control a meeting owned by a different user');
  $staff->staff->isActive=false;$refuse(fn()=>$staff->create(['subject'=>'Denied']),'Inactive staff denied');
  $_SESSION['user_uuid']=$actor;
  $another=$meet->create(['subject'=>'Second meeting','minutes'=>15,'open_join'=>1,'audio_only'=>1]);$otherHost=$meet->host($another['id']);

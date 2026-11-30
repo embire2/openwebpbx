@@ -16,11 +16,20 @@ try {
     $domains=[];$users=[];foreach(['root','alpha','beta','desk'] as $name){$domains[$name]=uuid();$users[$name]=uuid();$q("insert into v_domains(domain_uuid,domain_name,domain_enabled) values(?,?,true)",[$domains[$name],$name.'.fixture.invalid']);$q("insert into v_users(user_uuid,domain_uuid,username,user_enabled) values(?,?,?,true)",[$users[$name],$domains[$name],$name.'@fixture.invalid']);$role=$name==='root'?'superadmin':($name==='desk'?'admin':'tenant_admin');$q('insert into v_user_groups(user_group_uuid,user_uuid,domain_uuid,group_uuid,group_name) values(?,?,?,?,?)',[uuid(),$users[$name],$domains[$name],$groups[$role],$role]);}
     $tenants=[];$services=[];
     foreach(['alpha','beta'] as $name){$tenants[$name]=uuid();$services[$name]=uuid();$q('insert into v_pbx_tenants(tenant_uuid,tenant_name,slug,home_domain_uuid,owner_user_uuid,invite_email) values(?,?,?,?,?,?)',[$tenants[$name],ucfirst($name),$name,$domains[$name],$users[$name],$name.'@fixture.invalid']);$q('insert into v_pbx_services(service_uuid,tenant_uuid,domain_uuid,service_name,template_name,template_version,request_uuid,created_by) values(?,?,?,?,?,?,?,?)',[$services[$name],$tenants[$name],$domains[$name],$name,'Fixture',1,uuid(),$users[$name]]);}
-    foreach(['root','alpha','beta','desk'] as $name){$c=['realm'=>$name.'.fixture.invalid','timezone'=>'UTC','users'=>['1000'=>['number'=>'1000','name'=>$name,'password'=>'must-stay-private','auth_id'=>'private-auth','extension_uuid'=>uuid()]],'trunks'=>['1'=>['id'=>'1','name'=>'Fixture trunk','password'=>'provider-private','options'=>['password'=>'nested-private']]],'queues'=>[],'ring_groups'=>[],'receptionists'=>[],'departments'=>[],'inbound_rules'=>[],'outbound_rules'=>[],'scripts'=>[]];$q("insert into v_pbx_restore(domain_uuid,source_version,config,report) values(?,'fixture',?::jsonb,'{}')",[$domains[$name],json_encode($c)]);}
+    foreach(['root','alpha','beta','desk'] as $name){$c=['realm'=>$name.'.fixture.invalid','timezone'=>'UTC','users'=>['1000'=>['number'=>'1000','name'=>$name,'password'=>'must-stay-private','auth_id'=>'private-auth','extension_uuid'=>uuid(),'voicemail_enabled'=>true]],'trunks'=>['1'=>['id'=>'1','name'=>'Fixture trunk','password'=>'provider-private','options'=>['password'=>'nested-private']]],'queues'=>[],'ring_groups'=>[],'receptionists'=>[],'departments'=>[],'inbound_rules'=>[],'outbound_rules'=>[],'scripts'=>[]];$q("insert into v_pbx_restore(domain_uuid,source_version,config,report) values(?,'fixture',?::jsonb,'{}')",[$domains[$name],json_encode($c)]);}
     $keys=new pbx_access_keys($pdo);$api=new pbx_reseller_api($pdo);
     $as($users['alpha'],$domains['alpha']);$key=$keys->create(['name'=>'Fixture integration','tenant_uuid'=>$tenants['alpha'],'scopes'=>['pbx:read','templates:read','keys:manage']]);
     $hash=$q('select token_hash from v_pbx_access_keys where key_uuid=?',[$key['key_uuid']])->fetchColumn();$ok($hash===hash('sha256',$key['token'])&&$hash!==$key['token'],'API secret was not hashed');$ok(!str_contains(json_encode($keys->listing()),$key['token']),'Listing disclosed API secret');
     $auth='Bearer '.$key['token'];$read=$api->handle('GET','/pbx/'.$domains['alpha'].'/users',[],$auth,'192.0.2.1');$ok($read['1000']['name']==='alpha'&&!str_contains(json_encode($read),'must-stay-private')&&!str_contains(json_encode($read),'private-auth'),'User API exposed credentials');
+    $ownPbxRoute='/pbx/'.$domains['alpha'];
+    $foreignPbxRoute='/pbx/'.$domains['beta'];
+    $rec=$api->handle('GET',$ownPbxRoute.'/extension-recording/1000',[],$auth,'192.0.2.1');
+    $ok($rec===['number'=>'1000','mode'=>'off'],'Extension settings did not read scoped recording defaults.');
+    $dest=$api->handle('GET',$ownPbxRoute.'/actions/routing-destinations',[],$auth,'192.0.2.1');
+    $ok(isset($dest['Extension:1000'],$dest['VoiceMail:1000'])&&str_contains($dest['Extension:1000'],'alpha')&&!str_contains(json_encode($dest),'private-auth'),'Routing choices exposed credentials or resolved the wrong PBX.');
+    $denied(fn()=>$api->handle('GET',$foreignPbxRoute.'/extension-recording/1000',[],$auth,'192.0.2.1'),'Extension settings escaped the key tenant.');
+    $denied(fn()=>$api->handle('POST',$ownPbxRoute.'/extension-recording/1000',['mode'=>'all'],$auth,'192.0.2.1'),'A read token could save extension settings.');
+    $denied(fn()=>$api->handle('GET',$ownPbxRoute.'/extension-recording/9999',[],$auth,'192.0.2.1'),'A nonexistent extension returned settings.');
     $trunks=$api->handle('GET','/pbx/'.$domains['alpha'].'/trunks',[],$auth,'192.0.2.1');$ok(!str_contains(json_encode($trunks),'provider-private')&&!str_contains(json_encode($trunks),'nested-private'),'Nested credentials leaked');
     $denied(fn()=>$api->handle('GET','/pbx/'.$domains['beta'].'/users',[],$auth,'192.0.2.1'),'Cross-tenant PBX access accepted');
     $denied(fn()=>$api->handle('POST','/pbx/'.$domains['alpha'].'/actions/credentials',['number'=>'1000'],$auth,'192.0.2.1'),'Read key obtained phone credentials');
@@ -67,5 +76,34 @@ try {
     $as($users['root'],$domains['root']);$workspaceKey=$keys->create(['name'=>'Empty platform workspace','domain_uuid'=>$domains['root'],'scopes'=>['pbx:read']]);$workspaceAuth='Bearer '.$workspaceKey['token'];$q('delete from v_pbx_restore where domain_uuid=?',[$domains['root']]);
     foreach(['/users','/departments','/actions/overview','/actions/next-extension'] as $path){try{$api->handle('GET','/pbx/'.$domains['root'].$path,[],$workspaceAuth,'192.0.2.15');$ok(false,'Unconfigured workspace was treated as a calling service');}catch(pbx_service_not_configured $e){$ok($e instanceof RuntimeException,'Unconfigured PBX lost compatibility with existing UI handlers');}}
     $denied(fn()=>$api->handle('GET','/pbx/'.$domains['beta'].'/users',[],$workspaceAuth,'192.0.2.15'),'Empty workspace key escaped its boundary');
+    foreach(['v_dialplans','v_pbx_call_history'] as $table)$pdo->exec('create table '.$table.' (like public.'.$table.' including all)');
+    $pdo->exec(file_get_contents(dirname(__DIR__).'/app/pbx_meet/resources/install.sql'));
+    $q('insert into v_user_groups(user_group_uuid,user_uuid,domain_uuid,group_uuid,group_name) values(?,?,?,?,?)',[uuid(),$users['desk'],$domains['desk'],$groups['admin'],'admin']);
+    $as($users['desk'],$domains['desk']);
+    $team=$keys->create(['name'=>'PBX Team workflow','domain_uuid'=>$domains['desk'],'scopes'=>['pbx:read','pbx:write','calls:control','credentials:read']]);
+    $deskPath='/pbx/'.$domains['desk'];$teamBearer='Bearer '.$team['token'];$oldDeskBearer='Bearer '.$desk['token'];
+    $teamApi=static fn($method,$path,$body=[])=>$api->handle($method,$deskPath.$path,$body,$teamBearer,'192.0.2.16');
+    $contact=$teamApi('POST','/contacts',['first_name'=>'Private contact','phone'=>'0123456789','owner'=>'1000']);
+    $teamApi('POST','/contacts/'.$contact['id'],['first_name'=>'Updated private contact','phone'=>'0123456790']);
+    $ok($teamApi('GET','/contacts/'.$contact['id'])['owner']==='1000','PBX contact item route lost its existing owner');
+    $denied(fn()=>$api->handle('DELETE',$deskPath.'/contacts/'.$contact['id'],['confirm_delete'=>true],$oldDeskBearer,'192.0.2.16'),'Read key was able to delete a contact');
+    $ok($teamApi('DELETE','/contacts/'.$contact['id'],['confirm_delete'=>true])['deleted'],'Confirmed contact deletion failed');
+    $id=uuid();$q('insert into v_pbx_call_history(history_uuid,domain_uuid,owner_number,source_id,answer_time) values(?,?,?,?,now())',[$id,$domains['desk'],'1000','fixture/'.$id]);
+    $history=$teamApi('GET','/actions/history',['owner_number'=>'1000']);
+    $ok(array_column($history,'history_uuid')===[$id]&&$history[0]['answer_time']!==null&&$teamApi('GET','/actions/history',['owner_number'=>'1001'])===[],'Admin history lost its filter or stable row identity');
+    $meeting=$teamApi('POST','/actions/meeting-create',['subject'=>'PBX Team conference']);
+    $invite=$teamApi('POST','/actions/meeting-calendar',['id'=>$meeting['id'],'url'=>$meeting['url']]);
+    $ok(str_contains($invite['calendar'],'BEGIN:VCALENDAR'),'Admin calendar export failed');
+    $host=$teamApi('POST','/actions/meeting-host',['id'=>$meeting['id']]);
+    $status=['id'=>$meeting['id'],'member_token'=>$host['token']];
+    $ok($teamApi('POST','/actions/meeting-status',$status)['role']==='host','Managed status lost the host session');
+    $denied(fn()=>$api->handle('POST',$deskPath.'/actions/meeting-control',$status+['action'=>'lock'],$oldDeskBearer,'192.0.2.16'),'Admin read key controlled a meeting');
+    $denied(fn()=>$teamApi('POST','/actions/meeting-status',array_replace($status,['id'=>uuid()])),'Admin meeting ID and participant token were not checked together');
+    $ok($teamApi('POST','/actions/meeting-control',$status+['action'=>'lock'])['ok'],'Admin host could not lock their meeting');
+    $as($users['alpha'],$domains['alpha']);
+    $alphaConferenceKey=$keys->create(['name'=>'Separate PBX conference read','tenant_uuid'=>$tenants['alpha'],'scopes'=>['pbx:read']]);
+    $alphaBearer='Bearer '.$alphaConferenceKey['token'];$alphaPath='/pbx/'.$domains['alpha'].'/actions/';
+    $ok($api->handle('GET',$alphaPath.'meetings',[],$alphaBearer,'192.0.2.17')===[],'Fixture read key was unavailable to its own PBX');
+    $denied(fn()=>$api->handle('POST',$alphaPath.'meeting-status',$status,$alphaBearer,'192.0.2.17'),'Foreign tenant key used a known participant token');
     echo 'PASS '.$checks." actual PostgreSQL API controls; no customer rows or calls changed.\n";
 } finally {if($pdo->inTransaction())$pdo->rollBack();$pdo->exec('set search_path to public');$pdo->exec('drop schema if exists '.$schema.' cascade');}

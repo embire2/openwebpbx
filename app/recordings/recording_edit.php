@@ -135,10 +135,10 @@
 		$recording_model = $_POST["recording_model"];
 		//$recording_language = $_POST["recording_language"];
 		//$translate = $_POST["translate"];
-		$recording_voice = $_POST["recording_voice"];
+		$recording_voice = $_POST["recording_voice"] ?? null;
 		$recording_speed_allowed = array_keys($speed_options ?? []);
 		$recording_speed = (!empty($recording_speed_allowed) && in_array($_POST["recording_speed"] ?? '', $recording_speed_allowed)) ? $_POST["recording_speed"] : '1.0';
-		$recording_message = $_POST["recording_message"];
+		$recording_message = $_POST["recording_message"] ?? null;
 		$recording_description = $_POST["recording_description"];
 
 		//sanitize: recording_filename
@@ -319,7 +319,7 @@
 					&& file_exists($recording_path.'/'.$recording_filename)) {
 					$array['recordings'][0]['recording_base64'] = base64_encode(file_get_contents($recording_path.'/'.$recording_filename));
 				}
-				if ($speech_enabled || $transcribe_enabled) {
+				if (($speech_enabled || $transcribe_enabled) && !pbx_prompt_link::available()) {
 					$array['recordings'][0]['recording_voice'] = $recording_voice;
 					if ($speed_enabled) {
 						$array['recordings'][0]['recording_speed'] = $recording_speed;
@@ -414,6 +414,7 @@
 	echo "    <input class='formfld' type='text' name='recording_name' maxlength='255' value=\"".escape($recording_name)."\">\n";
 	echo "<br />\n";
 	echo $text['description-recording']."\n";
+	echo pbx_prompt_link::render('announcement', '', 'Create a narrated recording');
 	echo "</td>\n";
 	echo "</tr>\n";
 
@@ -431,7 +432,7 @@
 		echo "</tr>\n";
 	}
 
-	if ($speech_enabled || $transcribe_enabled) {
+	if (($speech_enabled || $transcribe_enabled) && !pbx_prompt_link::available()) {
 		//models
 		if (!empty($models)) {
 			echo "<tr>\n";

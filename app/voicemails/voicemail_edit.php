@@ -670,6 +670,7 @@
 	}
 	echo "<br />\n";
 	echo $text['description-greeting']."\n";
+	echo pbx_prompt_link::render('voicemail', (string) ($voicemail_id ?? ''), 'Type a voicemail greeting');
 	echo "</td>\n";
 	echo "</tr>\n";
 

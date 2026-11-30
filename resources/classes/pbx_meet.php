@@ -20,7 +20,7 @@ class pbx_meet {
     }
     private function id(string $id): void {if(!is_uuid($id))throw new OutOfBoundsException('Meeting unavailable.');}
     public function meetings(): array {
-        [$d,$u,$owner]=$this->actor();return $this->q('select meeting_uuid,subject,notes,starts_at,ends_at,dial_number,video_enabled,lobby_required,locked,started_at,ended_at from v_pbx_meetings where domain_uuid=?'.($owner?'':' and owner_uuid=?').' order by starts_at desc limit 100',$owner?[$d]:[$d,$u])->fetchAll(PDO::FETCH_ASSOC);
+        [$d,$u,$owner]=$this->actor();return $this->q('select meeting_uuid,subject,notes,starts_at,ends_at,dial_number,video_enabled,lobby_required,locked,started_at,ended_at from v_pbx_meetings where domain_uuid=?'.($owner?'':' and owner_uuid=?').' order by starts_at desc,meeting_uuid limit 100',$owner?[$d]:[$d,$u])->fetchAll(PDO::FETCH_ASSOC);
     }
     private function owned(string $id,bool $lock=false): array {
         $this->id($id);[$d,$u,$owner]=$this->actor();$r=$this->q('select * from v_pbx_meetings where meeting_uuid=? and domain_uuid=?'.($owner?'':' and owner_uuid=?').($lock?' for update':''),$owner?[$id,$d]:[$id,$d,$u])->fetch(PDO::FETCH_ASSOC);
@@ -49,8 +49,7 @@ class pbx_meet {
         return ['id'=>$id,'url'=>pbx_paths::url().'/app/pbx_meet/join.php#'.$secret,'dial_number'=>$m['dial_number']];
     }
     public function emailInvitations(string $id,string $url,string $addresses): int {
-        $m=$this->owned($id);$this->calendar($id,$url);$secret=explode('#',$url)[1];
-        if(!hash_equals($m['invite_hash'],hash('sha256',$secret)))throw new InvalidArgumentException('Use the latest invitation link.');
+        $m=$this->owned($id);$this->currentInvitation($m,$url);
         $emails=array_values(array_unique(array_filter(array_map('trim',explode(',',$addresses)))));
         if(!$emails||count($emails)>20)throw new InvalidArgumentException('Enter up to 20 email addresses, separated by commas.');
         foreach($emails as$email)if(strlen($email)>254||!filter_var($email,FILTER_VALIDATE_EMAIL)||preg_match('/[\r\n]/',$email))throw new InvalidArgumentException('Check the email addresses.');
@@ -61,10 +60,15 @@ class pbx_meet {
         $this->owned($id);$this->endMeeting($id);
     }
     public function calendar(string $id,string $url): string {
-        $m=$this->owned($id);if(!preg_match('~^'.preg_quote(pbx_paths::url().'/app/pbx_meet/join.php#','~').'[a-f0-9]{64}$~D',$url))throw new InvalidArgumentException('Use the current meeting link.');
+        $m=$this->owned($id);$this->currentInvitation($m,$url);
         $escape=static fn($v)=>str_replace(["\\","\r","\n",',',';'],['\\\\','', '\\n','\\,','\\;'],$v);
         $calendar="BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//OpenWebPBX//Meet//EN\r\nBEGIN:VEVENT\r\nUID:".$id."@openwebpbx\r\nDTSTAMP:".gmdate('Ymd\THis\Z')."\r\nDTSTART:".gmdate('Ymd\THis\Z',strtotime($m['starts_at']))."\r\nDTEND:".gmdate('Ymd\THis\Z',strtotime($m['ends_at']))."\r\nSUMMARY:".$escape($m['subject'])."\r\nDESCRIPTION:".$escape($m['notes']."\nJoin: ".$url."\nPBX meeting number: ".$m['dial_number'])."\r\nURL:".$url."\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
         $lines=[];foreach(explode("\r\n",$calendar)as$line){$width=75;while(strlen($line)>$width){$part=mb_strcut($line,0,$width,'UTF-8');$lines[]=$part;$line=' '.substr($line,strlen($part));$width=75;}$lines[]=$line;}return implode("\r\n",$lines);
+    }
+    private function currentInvitation(array $meeting,string $url): void {
+        $prefix=pbx_paths::url().'/app/pbx_meet/join.php#';
+        if(!preg_match('~^'.preg_quote($prefix,'~').'([a-f0-9]{64})$~D',$url,$match)
+            ||!hash_equals($meeting['invite_hash'],hash('sha256',$match[1])))throw new InvalidArgumentException('Use the current meeting link.');
     }
     private function available(array $m): void {
         if($m['ended_at']||time()<strtotime($m['starts_at'])-900||time()>strtotime($m['ends_at']))throw new OutOfBoundsException('This meeting has not opened yet or has ended.');
@@ -91,19 +95,43 @@ class pbx_meet {
             if(!$m)throw new OutOfBoundsException('Meeting unavailable.');$r=$this->member($m,$name,false);$this->db->commit();return $r;
         }catch(Throwable $e){if($this->db->inTransaction())$this->db->rollBack();throw $e;}
     }
-    private function authenticated(string $token): array {
+    private function authenticated(string $token,?array $actor=null,string $id=''): array {
         if(!preg_match('/^[a-f0-9]{64}$/D',$token))throw new DomainException('Rejoin using your meeting invitation.');
-        $r=$this->q("select m.*,p.domain_uuid,p.subject,p.starts_at,p.ends_at,p.started_at,p.ended_at,p.locked,p.video_enabled from v_pbx_meeting_members m join v_pbx_meetings p using(meeting_uuid) join v_domains d on d.domain_uuid=p.domain_uuid where token_hash=? and d.domain_enabled='true' and not exists(select 1 from v_pbx_services s join v_pbx_tenants t using(tenant_uuid) where s.domain_uuid=d.domain_uuid and not t.enabled)",[hash('sha256',$token)])->fetch(PDO::FETCH_ASSOC);
-        if(!$r||in_array($r['state'],['left','removed'],true))throw new DomainException('You have left this meeting.');$this->available($r);return $r;
+        $sql="select m.*,p.domain_uuid,p.subject,p.starts_at,p.ends_at,p.started_at,p.ended_at,p.locked,p.video_enabled from v_pbx_meeting_members m join v_pbx_meetings p using(meeting_uuid) join v_domains d on d.domain_uuid=p.domain_uuid where token_hash=? and d.domain_enabled='true' and not exists(select 1 from v_pbx_services s join v_pbx_tenants t using(tenant_uuid) where s.domain_uuid=d.domain_uuid and not t.enabled)";
+        $params=[hash('sha256',$token)];
+        if($actor!==null){
+            [$domain,$user,$owner]=$actor;
+            $sql.=' and p.domain_uuid=?';$params[]=$domain;
+            if(!$owner){$sql.=' and p.owner_uuid=?';$params[]=$user;}
+        }
+        if($id!==''){$this->id($id);$sql.=' and p.meeting_uuid=?';$params[]=$id;}
+        $r=$this->q($sql,$params)->fetch(PDO::FETCH_ASSOC);
+        if(!$r&&$actor!==null)throw new OutOfBoundsException('Meeting session unavailable.');
+        if(!$r||in_array($r['state'],['left','removed'],true))throw new DomainException('You have left this meeting.');
+        $this->available($r);return $r;
     }
     public function status(string $token): array {
-        $m=$this->authenticated($token);$this->q('update v_pbx_meeting_members set seen_at=now() where member_uuid=?',[$m['member_uuid']]);
+        return $this->memberStatus($this->authenticated($token));
+    }
+    public function managedStatus(string $token,string $id=''): array {
+        return $this->memberStatus($this->authenticated($token,$this->actor(),$id));
+    }
+    private function memberStatus(array $m): array {
+        $this->q('update v_pbx_meeting_members set seen_at=now() where member_uuid=?',[$m['member_uuid']]);
         $fields=$m['role']==='host'?"('waiting','admitted')":"('admitted')";
         $people=$this->q('select member_uuid,member_name,role,state,muted,call_uuid is not null as connected from v_pbx_meeting_members where meeting_uuid=? and state in '.$fields.' order by created_at',[$m['meeting_uuid']])->fetchAll(PDO::FETCH_ASSOC);
         return ['subject'=>$m['subject'],'state'=>$m['state'],'role'=>$m['role'],'started'=>(bool)$m['started_at'],'locked'=>(bool)$m['locked'],'video'=>(bool)$m['video_enabled'],'people'=>$people,'ends_at'=>$m['ends_at']];
     }
     public function action(string $token,array $in): array {
-        $m=$this->authenticated($token);$action=$this->text($in,'action',20);
+        return $this->memberAction($this->authenticated($token),$in);
+    }
+    public function managedAction(string $token,array $in,string $id=''): array {
+        $member=$this->authenticated($token,$this->actor(),$id);
+        if($member['role']!=='host'||$member['state']!=='admitted')throw new pbx_staff_denied('Only the meeting host can control this session.');
+        return $this->memberAction($member,$in);
+    }
+    private function memberAction(array $m,array $in): array {
+        $action=$this->text($in,'action',20);
         if($action==='leave'){$current=$this->q("update v_pbx_meeting_members set state='left' where member_uuid=? returning *",[$m['member_uuid']])->fetch(PDO::FETCH_ASSOC);if($current)$this->disconnect($current);return ['ok'=>true];}
         if($m['role']!=='host'||$m['state']!=='admitted')throw new DomainException('Only the host can do that.');
         if(in_array($action,['lock','unlock','end'],true)){

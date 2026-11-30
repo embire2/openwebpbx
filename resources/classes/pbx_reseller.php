@@ -36,7 +36,27 @@ class pbx_reseller {
     public function savePlan(array $in): string {
         $actor=$this->manage();$existing=!empty($in['plan_uuid'])?$this->plan($in['plan_uuid'],true):null;$id=$existing['plan_uuid']??uuid();$name=$in['plan_name']??'';if(!is_string($name)||trim($name)===''||mb_strlen($name)>100||preg_match('/[\x00-\x1f]/',$name))throw new InvalidArgumentException('Enter a package name.');$currency=$in['currency']??'ZAR';if(!is_string($currency)||!preg_match('/^[A-Z]{3}$/D',$currency))throw new InvalidArgumentException('Enter a three letter currency code.');$enabled=filter_var($in['enabled']??true,FILTER_VALIDATE_BOOLEAN,FILTER_NULL_ON_FAILURE);if($enabled===null)throw new InvalidArgumentException('Choose whether the package is enabled.');
         $values=[trim($name),$this->integer($in,'extension_limit',1,10000,10),$this->integer($in,'concurrent_calls',1,10000,5),$this->integer($in,'extension_price_cents',0,100000000),$this->integer($in,'call_price_cents',0,100000000),$currency,$enabled];
-        $this->withinCeiling($values[1],$values[2]);$this->db->beginTransaction();try{if($existing)$this->q('update v_pbx_resource_plans set plan_name=?,extension_limit=?,concurrent_calls=?,extension_price_cents=?,call_price_cents=?,currency=?,enabled=? where plan_uuid=?',[...$values,$id]);else $this->q('insert into v_pbx_resource_plans(plan_name,extension_limit,concurrent_calls,extension_price_cents,call_price_cents,currency,enabled,plan_uuid,owner_user_uuid) values(?,?,?,?,?,?,?,?,?)',[...$values,$id,$actor]);$this->audit('package_saved',['plan_uuid'=>$id]);$this->db->commit();}catch(Throwable $e){if($this->db->inTransaction())$this->db->rollBack();throw $e;}return $id;
+        $changesTier = array_key_exists('team_tier', $in);
+        $tier = ($in['team_tier'] ?? '') === '' ? null : $in['team_tier'];
+        if ($changesTier && !$this->platform()) throw new DomainException('Only the instance administrator can classify Team seat packages.');
+        if ($changesTier && !in_array($tier, [null, 'standard', 'premium'], true)) throw new InvalidArgumentException('Choose Standard Team, Premium Team or no Team seats.');
+        $this->withinCeiling($values[1],$values[2]);
+        $this->db->beginTransaction();
+        try {
+            if ($existing) $this->q('update v_pbx_resource_plans set plan_name=?,extension_limit=?,concurrent_calls=?,extension_price_cents=?,call_price_cents=?,currency=?,enabled=? where plan_uuid=?',[...$values,$id]);
+            else $this->q('insert into v_pbx_resource_plans(plan_name,extension_limit,concurrent_calls,extension_price_cents,call_price_cents,currency,enabled,plan_uuid,owner_user_uuid) values(?,?,?,?,?,?,?,?,?)',[...$values,$id,$actor]);
+            $audit = ['plan_uuid' => $id];
+            if ($changesTier) {
+                $this->q('update v_pbx_resource_plans set team_tier=? where plan_uuid=?', [$tier,$id]);
+                $audit['team_tier'] = $tier;
+            }
+            $this->audit('package_saved',$audit);
+            $this->db->commit();
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            throw $e;
+        }
+        return $id;
     }
     public function assignTenant(array $in): void {$this->manage();$t=$this->tenant($in['tenant_uuid']??'');$p=$this->plan($in['plan_uuid']??'',true);if(!$p['enabled'])throw new InvalidArgumentException('Choose an enabled package.');if(!$this->platform()&&$t['owner_user_uuid']===($_SESSION['user_uuid']??''))throw new DomainException('Your wholesale package is managed by the instance administrator.');$this->withinCeiling((int)$p['extension_limit'],(int)$p['concurrent_calls']);$this->db->beginTransaction();try{$this->q('select tenant_uuid from v_pbx_tenants where tenant_uuid=? for update',[$t['tenant_uuid']]);if($this->q('select 1 from v_pbx_service_entitlements e join v_pbx_services s using(domain_uuid) where s.tenant_uuid=? and e.restore_hold limit 1',[$t['tenant_uuid']])->fetchColumn())throw new DomainException('A backup restore is in progress. Try again when it finishes.');$this->q('update v_pbx_tenants set resource_plan_uuid=?,resource_plan_assigned_by=? where tenant_uuid=?',[$p['plan_uuid'],$_SESSION['user_uuid'],$t['tenant_uuid']]);$this->audit('tenant_package_assigned',['plan_uuid'=>$p['plan_uuid']],null,$t['tenant_uuid']);$this->db->commit();}catch(Throwable $e){if($this->db->inTransaction())$this->db->rollBack();throw $e;}}
     public function assign(array $in): void {

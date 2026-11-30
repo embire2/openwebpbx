@@ -266,7 +266,9 @@
 				$announcement_recording_filename = $database->select($sql, $parameters, 'column');
 				unset($sql, $parameters);
 				if (!empty($announcement_recording_filename)) {
-					$dialplan_xml .= "		<action application=\"set\" data=\"recording_filename=".xml::sanitize($settings->get('switch', 'recordings').'/'.$domain_name.'/'.$announcement_recording_filename)."\"/>\n";
+					$recording_path = sounds::greetingPreview($domain_uuid, $announcement_recording_filename) !== null
+						? $announcement_recording_filename : $settings->get('switch', 'recordings').'/'.$domain_name.'/'.$announcement_recording_filename;
+					$dialplan_xml .= "		<action application=\"set\" data=\"recording_filename=".xml::sanitize($recording_path)."\"/>\n";
 				}
 			}
 			$dialplan_xml .= "		<action application=\"lua\" data=\"page.lua\" />\n";
@@ -468,7 +470,11 @@
 		echo "			case 'ogg': mime_type = 'audio/ogg'; break;\n";
 		echo "			case 'oga': mime_type = 'audio/ogg'; break;\n";
 		echo "		}\n";
-		echo "		if (audio_type == 'recordings') {\n";
+		echo "		const preview = document.getElementById('paging_group_announcement_recording_uuid').selectedOptions[0]?.dataset.promptPreview;\n";
+		echo "		if (audio_type == 'recordings' && preview) {\n";
+		echo "			$('#recording_audio_' + id).attr('src', preview).attr('type', 'audio/wav');\n";
+		echo "			$('#recording_button_' + id).show();\n";
+		echo "		} else if (audio_type == 'recordings') {\n";
 		echo "			if (audio_selected.includes('/')) { audio_selected = audio_selected.split('/').pop(); }\n";
 		echo "			if (mime_type != '') {\n";
 		echo "				$('#recording_audio_' + id).attr('src', '../recordings/recordings.php?action=download&type=rec&filename=' + audio_selected);\n";
@@ -732,6 +738,7 @@
 	echo "	</select>\n";
 	echo "<br />\n";
 	echo $text['description-announcement_source']."\n";
+	echo pbx_prompt_link::render('announcement', '', 'Type a paging announcement');
 	echo "</td>\n";
 	echo "</tr>\n";
 
@@ -790,21 +797,22 @@
 			$recording_uuid = $recording['recording_uuid'];
 			$recording_name = $recording['recording_name'];
 			$recording_filename = $recording['recording_filename'];
+			$preview = sounds::greetingPreview($domain_uuid, $recording_filename);
 			if ($paging_group_announcement_recording_uuid == $recording_uuid) {
 				$selected = "selected='selected'";
-				$playable = '../recordings/recordings.php?action=download&type=rec&filename='.$recording_filename;
+				$playable = $preview ?? ('../recordings/recordings.php?action=download&type=rec&filename='.$recording_filename);
 			}
 			else {
 				$selected = null;
 			}
-			echo "		<option value='".escape($recording_uuid)."' data-filename='".escape($recording_filename)."' ".$selected.">".escape($recording_name)."</option>\n";
+			echo "		<option value='".escape($recording_uuid)."' data-filename='".escape($recording_filename)."' ".($preview !== null ? "data-prompt-preview='".escape($preview)."' " : '').$selected.">".escape($recording_name)."</option>\n";
 		}
 	}
 	else {
 		echo $text['description-no_recordings']."\n";
 	}
 	if ((permission_exists('recording_play') || permission_exists('recording_download')) && !empty($playable)) {
-		$ext = pathinfo($playable, PATHINFO_EXTENSION);
+		$ext = str_contains($playable, '/pbx_greetings/media.php?') ? 'wav' : pathinfo($playable, PATHINFO_EXTENSION);
 		switch ($ext) {
 			case 'wav' : $mime_type = 'audio/wav'; break;
 			case 'mp3' : $mime_type = 'audio/mpeg'; break;

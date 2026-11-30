@@ -1,6 +1,4 @@
-using System.Net.Http.Json;
 using System.Security.Cryptography;
-using System.Text;
 using Npgsql;
 
 namespace OpenWebPbx.Server;
@@ -9,7 +7,7 @@ namespace OpenWebPbx.Server;
 public sealed class CallMeBackPromptWorker(NpgsqlDataSource data, IHttpClientFactory clients,
     IConfiguration settings, ILogger<CallMeBackPromptWorker> log) : BackgroundService
 {
-    internal const string Voice = "i8SlcaZfyeP1st7wHsjM";
+    private readonly PromptNarrator narrator = new(clients, settings, "CallMeBack:ProviderTimeoutSeconds");
     internal static string Greeting(string tenant) => $"Hello, this is {tenant} calling you back. You may now authenticate by entering your South African ID Number and press hash.";
     internal string PromptRoot => settings["CallMeBack:PromptRoot"] ?? (OperatingSystem.IsWindows()
         ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "OpenWebPBX", "storage", "openwebpbx", "call-me-back")
@@ -87,28 +85,17 @@ public sealed class CallMeBackPromptWorker(NpgsqlDataSource data, IHttpClientFac
 
     private async Task<byte[]> Synthesize(string text,CancellationToken ct)
     {
-        var value=settings["CallMeBack:ProviderTimeoutSeconds"];
-        if(value is not null&&(!int.TryParse(value,out var parsed)||parsed is <1 or >90))throw new InvalidDataException("The narrator request deadline is invalid.");
-        using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);
-        deadline.CancelAfter(TimeSpan.FromSeconds(value is null?90:int.Parse(value)));
-        var token=deadline.Token;
-        using var request=new HttpRequestMessage(HttpMethod.Post,$"https://api.elevenlabs.io/v1/text-to-speech/{Voice}?output_format=pcm_16000");
-        request.Headers.Add("xi-api-key",settings["ElevenLabs:ApiKey"]);
-        request.Content=JsonContent.Create(new{text,model_id="eleven_multilingual_v2",voice_settings=new{stability=0.7,similarity_boost=0.85}});
-        using var response=await clients.CreateClient("voice").SendAsync(request,HttpCompletionOption.ResponseHeadersRead,token);
-        if(!response.IsSuccessStatusCode)throw new IOException("Voice generation unavailable.");
-        await using var source=await response.Content.ReadAsStreamAsync(token);
-        using var pcm=new MemoryStream();var buffer=new byte[16384];int count;
-        while((count=await source.ReadAsync(buffer,token))>0){if(pcm.Length+count>16000*2*120)throw new IOException("Voice response exceeds limit.");pcm.Write(buffer,0,count);}
-        if(pcm.Length<3200||pcm.Length%2!=0)throw new IOException("Voice response is incomplete.");
-        token.ThrowIfCancellationRequested();return Wave(pcm.ToArray());
+        using var wave = new MemoryStream();
+        await narrator.WriteWave(text, narrator.Voice(PromptNarrator.DefaultVoice), wave,
+            PromptNarrator.SampleRate * 2 * 120, _ => Task.CompletedTask, ct);
+        return wave.ToArray();
     }
 
     internal static byte[] Wave(byte[] pcm)
     {
-        using var output = new MemoryStream(); using var writer = new BinaryWriter(output, Encoding.ASCII, true);
-        writer.Write("RIFF"u8); writer.Write(36 + pcm.Length); writer.Write("WAVEfmt "u8); writer.Write(16);
-        writer.Write((short)1); writer.Write((short)1); writer.Write(16000); writer.Write(32000); writer.Write((short)2); writer.Write((short)16);
-        writer.Write("data"u8); writer.Write(pcm.Length); writer.Write(pcm); return output.ToArray();
+        using var output = new MemoryStream();
+        PromptNarrator.WriteHeader(output, (uint)pcm.Length);
+        output.Write(pcm);
+        return output.ToArray();
     }
 }

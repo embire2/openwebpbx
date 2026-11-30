@@ -146,9 +146,10 @@ CREATE TABLE IF NOT EXISTS v_pbx_cmb_speed_dials (
 CREATE TABLE IF NOT EXISTS v_pbx_cmb_scripts (
  domain_uuid uuid NOT NULL,service_uuid uuid NOT NULL,
  step text NOT NULL CHECK(step IN ('incoming-new','incoming-known','callback-authenticate','authenticated','enter-number','invalid-id','unavailable','invalid-number','quota-exhausted')),
- script_text text NOT NULL CHECK(length(script_text) BETWEEN 1 AND 1500),
+ script_text text NOT NULL,
  greeting_uuid uuid NOT NULL,active_greeting_uuid uuid,
  updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(domain_uuid,service_uuid,step),
  FOREIGN KEY(domain_uuid,service_uuid) REFERENCES v_pbx_cmb_services(domain_uuid,service_uuid) ON DELETE CASCADE
 );
+ALTER TABLE v_pbx_cmb_scripts DROP CONSTRAINT IF EXISTS v_pbx_cmb_scripts_script_text_check;
 COMMIT;

@@ -7,7 +7,8 @@ CREATE TABLE IF NOT EXISTS v_pbx_greetings (
  category text NOT NULL CHECK(category IN ('voicemail','receptionist','queue_intro','queue_wait','hold_music','announcement')),
  source text NOT NULL CHECK(source IN ('phone','text')),
  company_name text NOT NULL CHECK(length(company_name) BETWEEN 1 AND 120),
- script text NOT NULL DEFAULT '' CHECK(length(script)<=3000),
+ script text NOT NULL DEFAULT '',
+ voice_key text NOT NULL DEFAULT 'keoma',
  target_number text NOT NULL DEFAULT '', caller_extension text NOT NULL DEFAULT '',
  state text NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','preparing','ready_to_call','calling','ready','failed','cancelled','archived')),
  call_uuid uuid, media_uuid uuid UNIQUE,
@@ -16,6 +17,8 @@ CREATE TABLE IF NOT EXISTS v_pbx_greetings (
  lease_until timestamptz,
  attempts integer NOT NULL DEFAULT 0 CHECK(attempts BETWEEN 0 AND 3)
 );
+ALTER TABLE v_pbx_greetings ADD COLUMN IF NOT EXISTS voice_key text NOT NULL DEFAULT 'keoma';
+ALTER TABLE v_pbx_greetings DROP CONSTRAINT IF EXISTS v_pbx_greetings_script_check;
 CREATE INDEX IF NOT EXISTS openweb_greetings_domain ON v_pbx_greetings(domain_uuid,created_at DESC);
 CREATE INDEX IF NOT EXISTS openweb_greetings_pending ON v_pbx_greetings(created_at) WHERE state IN ('pending','ready_to_call');
 CREATE TABLE IF NOT EXISTS v_pbx_greeting_status (

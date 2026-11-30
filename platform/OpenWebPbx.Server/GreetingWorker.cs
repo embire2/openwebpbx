@@ -1,5 +1,3 @@
-using System.Net.Http.Json;
-using System.Text;
 using Npgsql;
 
 namespace OpenWebPbx.Server;
@@ -8,7 +6,8 @@ namespace OpenWebPbx.Server;
 public sealed class GreetingWorker(NpgsqlDataSource data, IHttpClientFactory clients, IConfiguration settings,
     SwitchClient engine, ILogger<GreetingWorker> log, OnboardingGate? onboarding = null) : BackgroundService
 {
-    public const string Voice = "i8SlcaZfyeP1st7wHsjM";
+    public const string Voice = PromptNarrator.KeomaId;
+    private readonly PromptNarrator narrator = new(clients, settings, "Greetings:ProviderTimeoutSeconds");
     public static string Introduction(string company, string category) =>
         $"You are about to create {Category(category)} for {company} - leave your message after the tone then press hash.";
     public static string Category(string category) => category switch {
@@ -19,15 +18,6 @@ public sealed class GreetingWorker(NpgsqlDataSource data, IHttpClientFactory cli
     private string Root => settings["Greetings:MediaRoot"] ?? (OperatingSystem.IsWindows()
         ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "OpenWebPBX", "storage", "greetings")
         : "/var/lib/freeswitch/storage/openwebpbx");
-    private CancellationTokenSource ProviderDeadline(CancellationToken ct)
-    {
-        var configured=settings["Greetings:ProviderTimeoutSeconds"];
-        if (configured is not null && (!int.TryParse(configured,out var value) || value is <1 or >90))
-            throw new InvalidDataException("The greeting provider deadline must be between one and ninety seconds.");
-        var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(TimeSpan.FromSeconds(configured is null?90:int.Parse(configured)));
-        return timeout;
-    }
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
@@ -58,7 +48,7 @@ public sealed class GreetingWorker(NpgsqlDataSource data, IHttpClientFactory cli
     private async Task Prepare(NpgsqlConnection db, CancellationToken ct)
     {
         var access = onboarding is null ? null : await onboarding.Read(db, ct);
-        Guid id, domain; string source, company, category, script, name;
+        Guid id, domain; string source, company, category, script, voiceKey;
         await using (var claim = new NpgsqlCommand("""
             with chosen as(select g.greeting_uuid from v_pbx_greetings g join v_domains d using(domain_uuid)
              join v_users u on u.user_uuid=g.created_by where g.state='pending' and g.attempts<3 and d.domain_enabled='true' and u.user_enabled='true'
@@ -66,12 +56,12 @@ public sealed class GreetingWorker(NpgsqlDataSource data, IHttpClientFactory cli
              and (not $1 or g.domain_uuid=any($2))
              order by g.created_at for update of g skip locked limit 1)
             update v_pbx_greetings g set state='preparing',attempts=attempts+1,lease_until=now()+interval '10 minutes',updated_at=now()
-             from chosen where g.greeting_uuid=chosen.greeting_uuid returning g.greeting_uuid,g.domain_uuid,g.source,g.company_name,g.category,g.script,g.name
+             from chosen where g.greeting_uuid=chosen.greeting_uuid returning g.greeting_uuid,g.domain_uuid,g.source,g.company_name,g.category,g.script,g.voice_key
             """,db)) {
         claim.Parameters.AddWithValue(access?.Required ?? false);claim.Parameters.AddWithValue(access?.Identifiers ?? Array.Empty<Guid>());
         await using (var reader=await claim.ExecuteReaderAsync(ct)) {
             if (!await reader.ReadAsync(ct)) return;
-            id=reader.GetGuid(0);domain=reader.GetGuid(1);source=reader.GetString(2);company=reader.GetString(3);category=reader.GetString(4);script=reader.GetString(5);name=reader.GetString(6);
+            id=reader.GetGuid(0);domain=reader.GetGuid(1);source=reader.GetString(2);company=reader.GetString(3);category=reader.GetString(4);script=reader.GetString(5);voiceKey=reader.GetString(6);
         }
         }
         if(onboarding is not null && !(await onboarding.Read(db,ct)).Allows(domain))return;
@@ -81,16 +71,13 @@ public sealed class GreetingWorker(NpgsqlDataSource data, IHttpClientFactory cli
             for (var item=new DirectoryInfo(directory); item is not null && item.FullName.StartsWith(Path.GetFullPath(Root),StringComparison.OrdinalIgnoreCase); item=item.Parent)
                 if ((item.Attributes & FileAttributes.ReparsePoint)!=0) throw new IOException("Greeting storage contains a link.");
             if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(directory,UnixFileMode.UserRead|UnixFileMode.UserWrite|UnixFileMode.UserExecute|UnixFileMode.GroupRead|UnixFileMode.GroupExecute);
-            using (var voice=new HttpRequestMessage(HttpMethod.Get,$"https://api.elevenlabs.io/v1/voices/{Voice}")) {
-                using var deadline=ProviderDeadline(ct);
-                voice.Headers.Add("xi-api-key",settings["ElevenLabs:ApiKey"]);
-                using var reply=await clients.CreateClient("voice").SendAsync(voice,deadline.Token);
-                if (!reply.IsSuccessStatusCode) throw new IOException("Keoma voice is unavailable on this instance's provider account.");
-                var metadata=await reply.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(deadline.Token);
-                if (!metadata.TryGetProperty("name",out var voiceName)||voiceName.GetString()!="Keoma") throw new IOException("The configured Keoma voice needs review.");
-            }
+            var selected = source == "text" ? voiceKey : PromptNarrator.DefaultVoice;
+            var voice = narrator.Voice(selected);
+            if (selected == PromptNarrator.DefaultVoice) await narrator.CheckKeoma(voice, ct);
+            Task Heartbeat(CancellationToken token) => RenewPreparation(db, id, domain, token);
             if (source=="text") {
-                var path=Path.Combine(directory,"audio.wav");await Generate(script,path,ct);
+                var path=Path.Combine(directory,"audio.wav");
+                await narrator.SaveWave(script, voice, path, long.MaxValue, Heartbeat, ct);
                 await using var transaction=await db.BeginTransactionAsync(ct);
                 await using var guard=new NpgsqlCommand("select name from v_pbx_greetings where greeting_uuid=$1 and domain_uuid=$2 and state='preparing' for update",db,transaction);
                 guard.Parameters.AddWithValue(id);guard.Parameters.AddWithValue(domain);
@@ -100,46 +87,37 @@ public sealed class GreetingWorker(NpgsqlDataSource data, IHttpClientFactory cli
                 media.Parameters.AddWithValue(id);media.Parameters.AddWithValue(domain);media.Parameters.AddWithValue("greetings/"+id.ToString("D"));media.Parameters.AddWithValue(path.Replace('\\','/'));media.Parameters.AddWithValue(currentName);await media.ExecuteNonQueryAsync(ct);
                 await using var recording=new NpgsqlCommand("insert into v_recordings(recording_uuid,domain_uuid,recording_filename,recording_name) values($1,$2,$3,$4)",db,transaction);
                 recording.Parameters.AddWithValue(Guid.NewGuid());recording.Parameters.AddWithValue(domain);recording.Parameters.AddWithValue(path.Replace('\\','/'));recording.Parameters.AddWithValue(currentName);await recording.ExecuteNonQueryAsync(ct);
-                await using var ready=new NpgsqlCommand("update v_pbx_greetings set state='ready',media_uuid=$1,lease_until=null,last_result='Recorded by Keoma',updated_at=now() where greeting_uuid=$1 and domain_uuid=$2",db,transaction);
-                ready.Parameters.AddWithValue(id);ready.Parameters.AddWithValue(domain);await ready.ExecuteNonQueryAsync(ct);await transaction.CommitAsync(ct);
+                await using var ready=new NpgsqlCommand("update v_pbx_greetings set state='ready',media_uuid=$1,lease_until=null,last_result=$3,updated_at=now() where greeting_uuid=$1 and domain_uuid=$2",db,transaction);
+                ready.Parameters.AddWithValue(id);ready.Parameters.AddWithValue(domain);ready.Parameters.AddWithValue("Narration ready · " + voice.Name);await ready.ExecuteNonQueryAsync(ct);await transaction.CommitAsync(ct);
             } else {
-                await Generate(Introduction(company,category),Path.Combine(directory,"instruction.wav"),ct);
-                await Generate("Here is your greeting.",Path.Combine(directory,"replay.wav"),ct);
-                await Generate("Your greeting has been saved. Goodbye.",Path.Combine(directory,"saved.wav"),ct);
+                const int instructionLimit = PromptNarrator.SampleRate * 2 * 180;
+                await narrator.SaveWave(Introduction(company,category),voice,Path.Combine(directory,"instruction.wav"),instructionLimit,Heartbeat,ct);
+                await narrator.SaveWave("Here is your greeting.",voice,Path.Combine(directory,"replay.wav"),instructionLimit,Heartbeat,ct);
+                await narrator.SaveWave("Your greeting has been saved. Goodbye.",voice,Path.Combine(directory,"saved.wav"),instructionLimit,Heartbeat,ct);
                 await using var ready=new NpgsqlCommand("update v_pbx_greetings set state='ready_to_call',lease_until=null,last_result='Ready to call the recording phone',updated_at=now() where greeting_uuid=$1 and domain_uuid=$2 and state='preparing'",db);
                 ready.Parameters.AddWithValue(id);ready.Parameters.AddWithValue(domain);await ready.ExecuteNonQueryAsync(ct);
             }
         } catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex) {
-            await using var failed=new NpgsqlCommand("update v_pbx_greetings set state='failed',last_result='Keoma could not prepare this greeting. Check the instance voice service and choose Retry.',lease_until=null,updated_at=now() where greeting_uuid=$1 and domain_uuid=$2 and state='preparing'",db);
+            await using var failed=new NpgsqlCommand("update v_pbx_greetings set state='failed',last_result='The voice service could not prepare this greeting. Check the ElevenLabs connection and selected voice, then choose Retry.',lease_until=null,updated_at=now() where greeting_uuid=$1 and domain_uuid=$2 and state='preparing'",db);
             failed.Parameters.AddWithValue(id);failed.Parameters.AddWithValue(domain);await failed.ExecuteNonQueryAsync(ct);
             log.LogWarning("Greeting voice preparation failed ({ErrorType}).",ex.GetType().Name);
         }
     }
-    private async Task Generate(string text,string path,CancellationToken ct)
+    private static async Task RenewPreparation(NpgsqlConnection db,Guid id,Guid domain,CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(text)||text.Length>3000) throw new InvalidDataException("Greeting text is invalid.");
-        using var deadline=ProviderDeadline(ct);
-        var token=deadline.Token;
-        // A bounded provider request can take 90 seconds. Renew readiness between
-        // phone instructions so a healthy worker is not reported offline mid-job.
-        await using (var heartbeat=data.CreateCommand("update v_pbx_greeting_status set checked_at=now() where singleton=1")) await heartbeat.ExecuteNonQueryAsync(token);
-        using var request=new HttpRequestMessage(HttpMethod.Post,$"https://api.elevenlabs.io/v1/text-to-speech/{Voice}?output_format=pcm_16000");
-        request.Headers.Add("xi-api-key",settings["ElevenLabs:ApiKey"]);
-        request.Content=JsonContent.Create(new{text,model_id="eleven_multilingual_v2",voice_settings=new{stability=0.7,similarity_boost=0.85}});
-        using var response=await clients.CreateClient("voice").SendAsync(request,HttpCompletionOption.ResponseHeadersRead,token);
-        if(!response.IsSuccessStatusCode)throw new IOException("The voice provider could not prepare the greeting.");
-        await using var source=await response.Content.ReadAsStreamAsync(token);
-        using var pcm=new MemoryStream();var buffer=new byte[16384];int length;
-        while((length=await source.ReadAsync(buffer,token))>0){if(pcm.Length+length>16000*2*180)throw new IOException("The greeting exceeds three minutes.");pcm.Write(buffer,0,length);}
-        if(pcm.Length<3200||pcm.Length%2!=0)throw new IOException("The voice response is incomplete.");
-        var wave=CallMeBackPromptWorker.Wave(pcm.ToArray());var temporary=path+"."+Guid.NewGuid().ToString("N")+".tmp";
-        try {
-            await File.WriteAllBytesAsync(temporary,wave,token);
-            if(!OperatingSystem.IsWindows())File.SetUnixFileMode(temporary,UnixFileMode.UserRead|UnixFileMode.UserWrite|UnixFileMode.GroupRead);
-            token.ThrowIfCancellationRequested();
-            File.Move(temporary,path,true);
-        } finally {File.Delete(temporary);}
+        await using var renewal = new NpgsqlCommand("""
+            with owned as(update v_pbx_greetings g set lease_until=now()+interval '10 minutes'
+              from v_domains d, v_users u where g.greeting_uuid=$1 and g.domain_uuid=$2 and g.state='preparing'
+              and d.domain_uuid=g.domain_uuid and u.user_uuid=g.created_by and d.domain_enabled='true' and u.user_enabled='true'
+              and not exists(select 1 from v_pbx_services s join v_pbx_tenants t using(tenant_uuid) where s.domain_uuid=g.domain_uuid and not t.enabled)
+              returning 1)
+            update v_pbx_greeting_status set checked_at=now() where singleton=1 and exists(select 1 from owned)
+            """,db);
+        renewal.Parameters.AddWithValue(id);
+        renewal.Parameters.AddWithValue(domain);
+        if (await renewal.ExecuteNonQueryAsync(ct) != 1)
+            throw new InvalidOperationException("The greeting request is no longer active.");
     }
     private async Task Dispatch(NpgsqlConnection db,CancellationToken ct)
     {

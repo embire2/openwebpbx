@@ -115,6 +115,165 @@ class pbx_admin {
     private function destination(array $in,string $key,array $config,array $fallback=['type'=>'None','number'=>'','external'=>'']): array {
         if(!isset($in[$key]))return $fallback;$value=$this->text($in,$key,50);$choices=$this->destinations($config);if(!isset($choices[$value]))throw new InvalidArgumentException('Choose a call destination.');[$type,$number]=explode(':',$value,2);$external='';if($type==='External')$external=$this->number($in,$key.'_external');return ['type'=>$type,'number'=>$number,'external'=>$external];
     }
+    public function routingDestinations(): array {
+        $config=$this->config();
+        return $this->destinations($this->scope?$this->scope->filtered($config):$config);
+    }
+    /** Update only the requested extension feature, keeping the full user form and its side effects separate. */
+    public function extensionSettings(string $section,string $number,array $in,bool $write): array {
+        if(!preg_match('/^[0-9]{2,10}$/D',$number))throw new InvalidArgumentException('Choose an extension in this PBX.');
+        $fields=match($section){
+            'forwarding'=>['profile','timeout','ring_mobile','auto_status','internal_after_hours','routes'],
+            'voicemail'=>['enabled','email_mode','greeting_id'],
+            'recording'=>['mode'],
+            'office-routing'=>['enabled','in_office','out_of_office'],
+            default=>throw new InvalidArgumentException('Choose an extension setting.'),
+        };
+        $allowed=$write?$fields:($section==='forwarding'?['profile']:[]);
+        if(array_diff(array_keys($in),$allowed)||($write&&!array_diff(array_keys($in),['profile'])))
+            throw new InvalidArgumentException('Choose fields for this extension setting.');
+        if($write)$this->db->beginTransaction();
+        try{
+            $config=$this->config($write);
+            if(!isset($config['users'][$number]))throw new OutOfBoundsException('This extension is unavailable.');
+            if($write)$this->scope?->validateEdit('user',$number,[],$config);
+            elseif($this->scope)$this->scope->requireNumber('users',$number,$config,true);
+            $user=&$config['users'][$number];
+            $result=match($section){
+                'forwarding'=>$this->extensionForwarding($user,$config,$number,$in,$write),
+                'voicemail'=>$this->extensionVoicemail($user,$number,$in),
+                'recording'=>$this->extensionRecording($user,$in),
+                'office-routing'=>$this->extensionOfficeRouting($user,$config,$number,$in),
+            };
+            if($write){
+                $this->scope?->audit('extension_'.$section,$number);
+                $this->saveConfig($config);
+                $this->db->commit();
+            }
+        }catch(Throwable $e){
+            if($write&&$this->db->inTransaction())$this->db->rollBack();
+            throw $e;
+        }
+        if($write)$this->changed();
+        return ['number'=>$number]+$result;
+    }
+    private function extensionBoolean(array $in,string $field): bool {
+        if(!is_bool($in[$field]))throw new InvalidArgumentException('Send true or false for '.$field.'.');
+        return $in[$field];
+    }
+    private function extensionDestination(mixed $route,array $config,string $number): array {
+        if(!is_array($route)||array_diff(array_keys($route),['type','number','external'])||!isset($route['type']))
+            throw new InvalidArgumentException('Choose a call destination.');
+        $type=$this->text($route,'type',24);$target=$this->text($route,'number',32);$external=$this->text($route,'external',32);
+        if(($type==='Extension'&&$target===$number)||($type!=='External'&&$external!==''))
+            throw new InvalidArgumentException('Choose another call destination.');
+        if($this->scope&&$target!==''&&!$this->scope->visible($target,$config))
+            throw new pbx_staff_denied('Choose a visible call destination.');
+        return $this->destination(['route'=>$type.':'.$target,'route_external'=>$external],'route',$config);
+    }
+    private function extensionForwarding(array &$user,array $config,string $number,array $in,bool $write): array {
+        $active=(string)($user['profile']??'Available');
+        $profile=$this->text($in,'profile',40,$active);
+        if(!isset($user['profiles'][$profile]))throw new InvalidArgumentException('Choose a saved forwarding status.');
+        $rules=&$user['profiles'][$profile];
+        $away=!empty($rules['away']);
+        $kind=$away?'away':'available';
+        $reasons=$away?['Internal','External']:['NoAnswer','Busy','NotRegistered'];
+        $exception=$away?'outside':'internal';
+        if($write){
+            if(array_key_exists('timeout',$in)){
+                if($away||$in['timeout']===null)throw new InvalidArgumentException('Choose a ring time for a status that rings.');
+                $rules['timeout']=$this->integer($in,'timeout',1,600);
+                if($profile===$active)$this->query('update v_extensions set call_timeout=:t where domain_uuid=:d and extension_uuid=:id',['t'=>$rules['timeout'],'d'=>$this->domain,'id'=>$user['extension_uuid']]);
+            }
+            if(array_key_exists('ring_mobile',$in))$rules['ring_mobile']=$this->extensionBoolean($in,'ring_mobile');
+            if(array_key_exists('internal_after_hours',$in))$user['internal_after_hours']=$this->extensionBoolean($in,'internal_after_hours');
+            if(array_key_exists('auto_status',$in)){
+                $auto=$this->extensionBoolean($in,'auto_status');
+                $user['auto_status']=(string)(((int)($user['auto_status']??0)&~1)|($auto?1:0));
+            }
+            if(array_key_exists('routes',$in)){
+                if(!is_array($in['routes'])||!$in['routes']||array_diff(array_keys($in['routes']),$reasons))
+                    throw new InvalidArgumentException('Choose forwarding reasons for this status.');
+                $end=['type'=>'None','number'=>'','external'=>''];
+                foreach($in['routes'] as $reason=>$change){
+                    if(!is_array($change)||!$change||array_diff(array_keys($change),['all',$exception]))
+                        throw new InvalidArgumentException('Choose an all-calls destination or a supported exception.');
+                    $rule=$rules[$kind][$reason]??['all'=>$end,$exception=>$end,$exception.'_inactive'=>true];
+                    if(array_key_exists('all',$change))$rule['all']=$this->extensionDestination($change['all'],$config,$number);
+                    if(array_key_exists($exception,$change)){
+                        $rule[$exception.'_inactive']=$change[$exception]===null;
+                        if($change[$exception]!==null)$rule[$exception]=$this->extensionDestination($change[$exception],$config,$number);
+                    }
+                    $rules[$kind][$reason]=$rule;
+                }
+            }
+        }
+        $routes=[];
+        foreach($reasons as $reason){
+            $rule=$rules[$kind][$reason]??[];
+            $routes[$reason]=['all'=>$rule['all']??['type'=>'None','number'=>'','external'=>''],
+                $exception=>!empty($rule[$exception.'_inactive'])?null:($rule[$exception]??null)];
+        }
+        return ['active_profile'=>$active,'profile'=>$profile,'profiles'=>array_keys($user['profiles']),
+            'route_kind'=>$kind,'routes'=>$routes,'timeout'=>(int)($rules['timeout']??20),'ring_mobile'=>!empty($rules['ring_mobile']),
+            'internal_after_hours'=>($user['internal_after_hours']??false)===true,'auto_status'=>((int)($user['auto_status']??0)&1)===1];
+    }
+    private function extensionVoicemail(array &$user,string $number,array $in): array {
+        $where=['d'=>$this->domain,'id'=>$user['voicemail_uuid']??null];
+        $mailbox=$this->query('select voicemail_mail_to,greeting_id from v_voicemails where domain_uuid=:d and voicemail_uuid=:id'.($in?' for update':''),$where)->fetch(PDO::FETCH_ASSOC);
+        if(!$mailbox)throw new OutOfBoundsException('This extension has no voicemail mailbox.');
+        $greetings=$this->query('select greeting_id,greeting_name from v_voicemail_greetings where domain_uuid=:d and voicemail_id=:n order by greeting_id',['d'=>$this->domain,'n'=>$number])->fetchAll(PDO::FETCH_ASSOC);
+        $mode=$user['voicemail_email']??'None';$recipient=(string)$mailbox['voicemail_mail_to'];
+        $enabled=($user['voicemail_enabled']??false)===true;$greeting=(string)$mailbox['greeting_id'];
+        if(array_key_exists('enabled',$in)){
+            $enabled=$user['voicemail_enabled']=$this->extensionBoolean($in,'enabled');
+            $this->query('update v_voicemails set voicemail_enabled=:on where domain_uuid=:d and voicemail_uuid=:id',['on'=>$enabled]+$where);
+        }
+        if(array_key_exists('email_mode',$in)){
+            $mode=$this->text($in,'email_mode',24);
+            if(!in_array($mode,['None','Notification','Attachment','AttachmentAndDelete'],true))
+                throw new InvalidArgumentException('Choose a voicemail email option.');
+            $recipient=$mode==='None'?'':($recipient?:($user['email']??''));
+            if($mode!=='None'&&!filter_var($recipient,FILTER_VALIDATE_EMAIL))
+                throw new InvalidArgumentException('Give this extension a valid email address first.');
+            $this->query('update v_voicemails set voicemail_mail_to=:mail,voicemail_file=:file,voicemail_local_after_email=:keep where domain_uuid=:d and voicemail_uuid=:id',
+                ['mail'=>$recipient,'file'=>in_array($mode,['Attachment','AttachmentAndDelete'],true)?'attach':'link','keep'=>$mode!=='AttachmentAndDelete']+$where);
+            $user['voicemail_email']=$mode;
+        }
+        if(array_key_exists('greeting_id',$in)){
+            if(!is_string($in['greeting_id']))throw new InvalidArgumentException('Choose a greeting ID or an empty string for the default.');
+            $greeting=$this->text($in,'greeting_id',10);
+            if($greeting!==''&&!in_array($greeting,array_map('strval',array_column($greetings,'greeting_id')),true))
+                throw new InvalidArgumentException('Choose a greeting for this extension.');
+            $this->query('update v_voicemails set greeting_id=:g where domain_uuid=:d and voicemail_uuid=:id',['g'=>$greeting===''?null:$greeting]+$where);
+            $user['greeting_id']=$greeting;
+        }
+        return ['enabled'=>$enabled,'email_mode'=>$mode,'email_address'=>$recipient,'greeting_id'=>$greeting,'greetings'=>$greetings];
+    }
+    private function extensionRecording(array &$user,array $in): array {
+        if($in){
+            $mode=$this->text($in,'mode',12);
+            if(!in_array($mode,['off','external','all'],true))throw new InvalidArgumentException('Choose off, external or all for call recording.');
+            $user['record_calls']=$mode!=='off';$user['record_external_only']=$mode==='external';
+        }
+        return ['mode'=>empty($user['record_calls'])?'off':(!empty($user['record_external_only'])?'external':'all')];
+    }
+    private function extensionOfficeRouting(array &$user,array $config,string $number,array $in): array {
+        $department=pbx_schedule::department($config,$number);
+        $routing=$user['office_routing']??[];
+        if($in){
+            if(array_key_exists('enabled',$in))$routing['enabled']=$this->extensionBoolean($in,'enabled');
+            if(!empty($routing['enabled'])&&!$department)throw new InvalidArgumentException('Choose the user’s company group before using its hours.');
+            foreach(['in_office'=>'office','out_of_office'=>'outside'] as $field=>$slot){
+                if(!array_key_exists($field,$in))continue;
+                $routing[$slot]=$in[$field]===null?['type'=>'ProceedWithNoExceptions','number'=>'','external'=>'']:$this->extensionDestination($in[$field],$config,$number);
+            }
+            $user['office_routing']=$routing;
+        }
+        return ['enabled'=>($routing['enabled']??false)===true,'department'=>$department? (string)$department['number']:null,
+            'in_office'=>pbx_schedule::route($routing['office']??null),'out_of_office'=>pbx_schedule::route($routing['outside']??null)];
+    }
     private function selectedUsers(array $in,string $key,array $config): array {$rows=$in[$key]??[];if(!is_array($rows)||count($rows)>1000)throw new InvalidArgumentException('Choose users from this PBX.');$out=[];foreach($rows as $n){if(!is_string($n)||!isset($config['users'][$n]))throw new InvalidArgumentException('Choose users from this PBX.');$out[$n]=['number'=>$n,'status'=>'LoggedIn','skill'=>'0'];}return array_values($out);}
     public function save(string $type,string $key,array $in): string {
         $this->appRevocations=[];$this->saveNotice='Saved.';$this->db->beginTransaction();try{$c=$this->config(true);$this->scope?->validateEdit($type,$key,$in,$c);$result=match($type){'user'=>$this->saveUser($key,$in,$c),'trunk'=>$this->saveTrunk($key,$in,$c),'department'=>$this->saveDepartment($key,$in,$c),'hours'=>$this->saveHours($key,$in,$c),'queue','ring_group','receptionist'=>$this->saveHandling($type,$key,$in,$c),'outbound'=>$this->saveOutbound($key,$in,$c),'incoming'=>$this->saveIncoming($key,$in,$c),'script'=>$this->saveScript($key,$in,$c),default=>throw new InvalidArgumentException('Choose an admin page.')};if($this->scope&&$type==='trunk'&&$key==='new')pbx_departments::assign($c,$result,(string)$in['department']);$this->scope?->audit('save_'.$type,$result);$this->saveConfig($c);$this->db->commit();}catch(Throwable $e){if($this->db->inTransaction())$this->db->rollBack();throw $e;}$this->changed($type==='trunk'?$this->config()['trunks'][$result]['gateway_uuid']:null,$type==='queue'?$result:null);if($type==='user')try{$this->engine('lua app/pbx_setup/mobile_state.lua '.$this->domain.' '.$result);}catch(Throwable){error_log('OpenWeb PBX: user saved; queue status refresh will retry.');}if($this->appRevocations&&!(new pbx_mobile($this->db))->revokeFutureConnections($this->appRevocations))$this->saveNotice.=' App password saved; connection cleanup is pending.';
@@ -541,8 +700,23 @@ class pbx_admin {
     private function saveScript(string $key,array $in,array &$c): string {[$i]=$this->row($c['scripts'],$key);$map=$c['scripts'][$i]['pin_map'];$rows=$in['pin_routes']??[];if(!is_array($rows)||count($rows)>100)throw new InvalidArgumentException('Choose PIN menu users.');$pins=array_keys($map);foreach($rows as $index=>$r){if(!ctype_digit((string)$index)||!isset($pins[(int)$index])||!is_array($r))throw new InvalidArgumentException('Choose PIN menu users.');$n=$this->number($r,'number');if(!isset($c['users'][$n]))throw new InvalidArgumentException('Choose a user from this PBX.');$map[$pins[(int)$index]]=$n;}$c['scripts'][$i]['pin_map']=$map;return $key;}
     public function credentials(string $key): array {$c=$this->config();if($this->scope&&!$this->scope->permits('personal',$key,$c))$this->scope->requireNumber('phones',$key,$c,true);$u=$c['users'][$key]??null;if(!$u)throw new InvalidArgumentException('This user is not in your PBX.');$r=$this->query('select extension,password from v_extensions where domain_uuid=:d and extension_uuid=:id',['d'=>$this->domain,'id'=>$u['extension_uuid']])->fetch(PDO::FETCH_ASSOC);$address=$c['phone_domain']??$c['realm'];if($this->scope){if($address!==$c['realm']&&!$this->query('select 1 from v_pbx_sip_domains where sip_domain=:name and domain_uuid=:d and enabled=true',['name'=>$address,'d'=>$this->domain])->fetchColumn())$address=$c['realm'];}else $address=(new pbx_sip_domains($this->db))->primary();return ['server'=>$address,'extension'=>$key,'account'=>$r['extension'],'password'=>$r['password'],'domain'=>$address];}
     public function media(string $category,int $page=0): array {if(!in_array($category,['recordings','voicemails','prompts'],true))throw new InvalidArgumentException('Choose audio files.');$page=max(0,min($page,10000));$scope=$this->scopeClause($category==='prompts'?'routing':'recordings');return $this->query('select media_uuid,title,owner_number,created_at,duration,file_path from v_pbx_media where domain_uuid=:d and category=:c'.$scope['sql'].' order by created_at desc nulls last,media_uuid limit 100 offset '.($page*100),['d'=>$this->domain,'c'=>$category]+$scope['params'])->fetchAll(PDO::FETCH_ASSOC);}
-    public function mediaFile(string $id): array {if(!is_uuid($id))throw new InvalidArgumentException('Audio unavailable.');$r=$this->query('select file_path,title,owner_number,category from v_pbx_media where domain_uuid=:d and media_uuid=:id',['d'=>$this->domain,'id'=>$id])->fetch(PDO::FETCH_ASSOC);if($r&&$this->scope&&!($r['category']==='prompts'&&($r['owner_number']??'')===''&&($this->scope->can('routing')||$this->scope->can('users')))&&!$this->scope->permits('personal',(string)$r['owner_number']))$this->scope->requireNumber($r['category']==='prompts'?'routing':'recordings',(string)$r['owner_number']);if(!$r||!is_file($r['file_path'])||!(pbx_paths::contains(pbx_paths::media().'/'.$this->domain,$r['file_path'])||($r['category']==='prompts'&&pbx_paths::greetingContains($this->domain,$r['file_path']))))throw new InvalidArgumentException('Audio unavailable.');return $r;}
-    public function history(int $page=0): array {$scope=$this->scopeClause('reports');$page=max(0,min($page,10000));return $this->query('select owner_number,party_number,party_name,call_type,start_time,end_time,end_status from v_pbx_call_history where domain_uuid=:d'.$scope['sql'].' order by start_time desc nulls last limit 100 offset '.($page*100),['d'=>$this->domain]+$scope['params'])->fetchAll(PDO::FETCH_ASSOC);}
+    public function mediaFile(string $id,?string $category=null): array {
+        if(!is_uuid($id))throw new InvalidArgumentException('Audio unavailable.');
+        $r=$this->query('select file_path,title,owner_number,category from v_pbx_media where domain_uuid=:d and media_uuid=:id',['d'=>$this->domain,'id'=>$id])->fetch(PDO::FETCH_ASSOC);
+        if($category!==null&&(!$r||$r['category']!==$category))throw new OutOfBoundsException('Audio unavailable.');
+        if($r&&$this->scope
+            &&!($r['category']==='prompts'&&($r['owner_number']??'')===''&&($this->scope->can('routing')||$this->scope->can('users')))
+            &&!$this->scope->permits('personal',(string)$r['owner_number']))$this->scope->requireNumber($r['category']==='prompts'?'routing':'recordings',(string)$r['owner_number']);
+        if(!$r||!is_file($r['file_path'])||!(pbx_paths::contains(pbx_paths::media().'/'.$this->domain,$r['file_path'])||($r['category']==='prompts'&&pbx_paths::greetingContains($this->domain,$r['file_path']))))throw new InvalidArgumentException('Audio unavailable.');
+        return $r;
+    }
+    public function history(int $page=0,string $owner=''): array {
+        if($owner!==''&&!preg_match('/^\+?[0-9]{1,32}$/D',$owner))throw new InvalidArgumentException('Choose an extension number.');
+        $scope=$this->scopeClause('reports');$page=max(0,min($page,10000));
+        $parameters=['d'=>$this->domain]+$scope['params'];
+        if($owner!=='')$parameters['history_owner']=$owner;
+        return $this->query('select history_uuid,owner_number,party_number,party_name,call_type,start_time,answer_time,end_time,end_status from v_pbx_call_history where domain_uuid=:d'.$scope['sql'].($owner!==''?' and owner_number=:history_owner':'').' order by start_time desc nulls last,history_uuid limit 100 offset '.($page*100),$parameters)->fetchAll(PDO::FETCH_ASSOC);
+    }
     public function uploadAudio(array $upload): string {
         if($this->scope)throw new pbx_staff_denied('This action is managed by the PBX owner.');
         if(($upload['error']??1)!==UPLOAD_ERR_OK||!is_string($upload['tmp_name']??null)||!is_uploaded_file($upload['tmp_name'])||($upload['size']??0)>25*1024*1024)throw new InvalidArgumentException('Choose a WAV file smaller than 25 MB.');

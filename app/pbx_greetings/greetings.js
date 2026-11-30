@@ -9,6 +9,8 @@
             create.querySelector('[data-record-text]').hidden = phone;
             create.elements.target_number.required = phone;
             create.elements.script.required = !phone;
+            create.elements.script.disabled = phone;
+            create.elements.voice_key.disabled = phone;
         };
         source.addEventListener('change', refresh); refresh();
     }

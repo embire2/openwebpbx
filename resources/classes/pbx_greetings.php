@@ -4,7 +4,6 @@ class pbx_greetings {
     private PDO $db;
     private string $domain;
     private string $actor;
-    public const VOICE = 'i8SlcaZfyeP1st7wHsjM';
     public const CATEGORIES = ['voicemail'=>'Voicemail greeting','receptionist'=>'Digital Receptionist greeting','queue_intro'=>'Queue welcome greeting','queue_wait'=>'Queue waiting announcement','hold_music'=>'Music on hold','announcement'=>'General announcement'];
     public function __construct(?PDO $db=null) {
         $this->db=$db??database::new()->db;$this->domain=(string)($_SESSION['domain_uuid']??'');$this->actor=(string)($_SESSION['user_uuid']??'');$this->access();
@@ -15,43 +14,55 @@ class pbx_greetings {
             !(new pbx_staff_access($this->db))->owner())throw new DomainException('PBX administrator access is required for Greetings.');
     }
     private function q(string $sql,array $args=[]): PDOStatement {$s=$this->db->prepare($sql);$s->execute($args);return $s;}
-    private function text(array $in,string $name,int $max=120,bool $multiline=false): string {
-        $controls=$multiline?'/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u':'/[\x00-\x1f\x7f]/u';
-        $s=$in[$name]??'';if(!is_string($s)||mb_strlen($s)>$max||preg_match($controls,$s))throw new InvalidArgumentException('Enter a valid '.str_replace('_',' ',$name).'.');return trim($s);
+    private function text(array $in,string $name,int $max=120): string {
+        $s=$in[$name]??'';if(!is_string($s)||!mb_check_encoding($s,'UTF-8')||mb_strlen($s)>$max||preg_match('/[\x00-\x1f\x7f]/u',$s))throw new InvalidArgumentException('Enter a valid '.str_replace('_',' ',$name).'.');return trim($s);
+    }
+    public static function script(mixed $value): string {
+        if(!is_string($value)||!mb_check_encoding($value,'UTF-8')||preg_match('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u',$value)||trim($value)===''){
+            throw new InvalidArgumentException('Enter the words callers should hear as plain text.');
+        }
+        return trim($value);
+    }
+    public static function voiceKey(mixed $value): string {
+        if(!is_string($value)||!isset(pbx_prompt_voices::all()[$value]))throw new InvalidArgumentException('Choose a voice from the list.');
+        return $value;
     }
     public function installed(): bool {$this->access();return (bool)$this->q("select to_regclass('v_pbx_greetings') is not null and to_regclass('v_pbx_greeting_uses') is not null and to_regclass('v_pbx_greeting_status') is not null")->fetchColumn();}
     public function readiness(): array {
         $this->access();$r=$this->q('select provider_configured,checked_at>now()-interval \'2 minutes\' online from v_pbx_greeting_status where singleton=1')->fetch(PDO::FETCH_ASSOC);
         $online=$r&&filter_var($r['online'],FILTER_VALIDATE_BOOLEAN);$configured=$r&&filter_var($r['provider_configured'],FILTER_VALIDATE_BOOLEAN);
-        return ['ready'=>(bool)($online&&$configured),'online'=>(bool)$online,'narrator'=>'Keoma','message'=>!$online?'The Greetings service is not running yet. Ask your instance administrator to activate the updated OpenWebPBX service.':(!$configured?'Keoma is not configured yet. Your instance administrator must configure its ElevenLabs account before greetings can be created.':'Keoma is ready. Phone recording and text greetings are available.')];
+        return ['ready'=>(bool)($online&&$configured),'online'=>(bool)$online,'narrator'=>'Keoma','message'=>!$online?'The Greetings service is not running yet. Ask your instance administrator to activate the updated OpenWebPBX service.':(!$configured?'Ask your instance administrator to configure the ElevenLabs API key to create greetings.':'Phone recording and Eleven v4 text narration are available.')];
     }
     public function config(): array {$this->access();return (new pbx_admin($this->db))->config();}
     public function companyName(): string {
         $this->access();return (string)($this->q('select coalesce(t.tenant_name,s.service_name) from v_pbx_services s join v_pbx_tenants t using(tenant_uuid) where s.domain_uuid=?',[$this->domain])->fetchColumn()?:($_SESSION['domain_name']??'Your company'));
     }
     public function all(): array {
-        $this->access();return $this->q('select g.greeting_uuid,g.name,g.category,g.source,g.company_name,g.target_number,g.caller_extension,g.state,g.last_result,g.created_at,g.media_uuid,(select count(*) from v_pbx_greeting_uses u where u.domain_uuid=g.domain_uuid and u.greeting_uuid=g.greeting_uuid) uses from v_pbx_greetings g where g.domain_uuid=? order by g.created_at desc limit 500',[$this->domain])->fetchAll(PDO::FETCH_ASSOC);
+        $this->access();return $this->q('select g.greeting_uuid,g.name,g.category,g.source,g.voice_key,g.company_name,g.target_number,g.caller_extension,g.state,g.last_result,g.created_at,g.media_uuid,(select count(*) from v_pbx_greeting_uses u where u.domain_uuid=g.domain_uuid and u.greeting_uuid=g.greeting_uuid) uses from v_pbx_greetings g where g.domain_uuid=? order by g.created_at desc limit 500',[$this->domain])->fetchAll(PDO::FETCH_ASSOC);
     }
     public function create(array $in): string {
         $this->access();$name=$this->text($in,'name');$category=$this->text($in,'category',30);$source=$this->text($in,'source',10);$company=$this->text($in,'company_name');
         if($company==='')throw new InvalidArgumentException('Enter a company name.');
         if(!isset(self::CATEGORIES[$category])||!in_array($source,['phone','text'],true))throw new InvalidArgumentException('Choose a greeting category and recording method.');
-        $target='';$caller='';$script='';$config=$this->config();
+        $target='';$caller='';$script='';$voice='keoma';
         if($source==='phone') {
+            $config=$this->config();
             $target=$this->text($in,'target_number',20);$caller=$this->text($in,'caller_extension',10);
             if(!isset($config['users'][$caller])||empty($config['users'][$caller]['enabled']))throw new InvalidArgumentException('Choose the calling extension whose outside-call rules should be used.');
             if(isset($config['users'][$target])) {if(empty($config['users'][$target]['enabled']))throw new InvalidArgumentException('Choose an enabled phone.');}
             elseif(!preg_match('/^\+?[0-9]{7,18}$/D',$target))throw new InvalidArgumentException('Enter an extension from this PBX or an outside telephone number.');
         } else {
-            $script=$this->text($in,'script',3000,true);if($script==='')throw new InvalidArgumentException('Type the greeting Keoma should record.');
+            $script=self::script($in['script']??null);
+            $voice=self::voiceKey($in['voice_key']??'keoma');
         }
-        if(!$this->readiness()['ready'])throw new InvalidArgumentException($this->readiness()['message']);
+        $readiness=$this->readiness();
+        if(!$readiness['ready'])throw new InvalidArgumentException($readiness['message']);
         $id=uuid();if($name==='')$name=self::CATEGORIES[$category].' '.gmdate('Y-m-d H:i').' '.substr($id,0,8);$this->db->beginTransaction();
         try {
             $this->q('select pg_advisory_xact_lock(hashtextextended(?,741103501))',[$this->domain]);
             if((int)$this->q("select count(*) from v_pbx_greetings where domain_uuid=? and created_at>now()-interval '1 day'",[$this->domain])->fetchColumn()>=40)throw new OverflowException('This PBX has reached its daily greeting allowance. Try again tomorrow.');
             if((int)$this->q("select count(*) from v_pbx_greetings where domain_uuid=? and state in ('pending','preparing','ready_to_call','calling')",[$this->domain])->fetchColumn()>=5)throw new OverflowException('Wait for an existing greeting to finish before creating another.');
-            $this->q('insert into v_pbx_greetings(greeting_uuid,domain_uuid,created_by,name,category,source,company_name,script,target_number,caller_extension) values(?,?,?,?,?,?,?,?,?,?)',[$id,$this->domain,$this->actor,$name,$category,$source,$company,$script,$target,$caller]);
+            $this->q('insert into v_pbx_greetings(greeting_uuid,domain_uuid,created_by,name,category,source,company_name,script,target_number,caller_extension,voice_key) values(?,?,?,?,?,?,?,?,?,?,?)',[$id,$this->domain,$this->actor,$name,$category,$source,$company,$script,$target,$caller,$voice]);
             $this->db->commit();return $id;
         }catch(Throwable $e){if($this->db->inTransaction())$this->db->rollBack();throw $e;}
     }
@@ -95,7 +106,7 @@ class pbx_greetings {
     public function media(string $id): array {
         $this->access();$r=$this->row($id);if($r['state']!=='ready')throw new InvalidArgumentException('This greeting is not ready.');
         $m=$this->q("select file_path,title from v_pbx_media where domain_uuid=? and media_uuid=? and category='prompts'",[$this->domain,$r['media_uuid']])->fetch(PDO::FETCH_ASSOC);
-        if(!$m||!pbx_paths::greetingContains($this->domain,$m['file_path'])||is_link($m['file_path'])||!is_file($m['file_path'])||filesize($m['file_path'])>32000000)throw new RuntimeException('This greeting audio is unavailable.');return $m;
+        if(!$m||!pbx_paths::greetingContains($this->domain,$m['file_path'])||is_link($m['file_path'])||!is_file($m['file_path']))throw new RuntimeException('This greeting audio is unavailable.');return $m;
     }
     public function uses(string $id): array {$this->access();$this->row($id);return $this->q('select kind,target_number from v_pbx_greeting_uses where domain_uuid=? and greeting_uuid=? order by kind,target_number',[$this->domain,$id])->fetchAll(PDO::FETCH_ASSOC);}
     public function unassign(string $id,string $kind,string $target): void {

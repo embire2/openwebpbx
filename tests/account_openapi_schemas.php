@@ -3,7 +3,8 @@
 $add('/capabilities','GET','any','Inspect current key boundary and available API families');
 foreach(pbx_account_api::ROUTES as $path=>[$verb,$scope,$summary]){
     $params=str_contains($path,'{id}')?[$id]:[];
-    if($verb==='GET'&&in_array($path,['/me/calls','/staff/history','/staff/media'],true))$params[]=['name'=>'page','in'=>'query','schema'=>['type'=>'integer','minimum'=>0,'maximum'=>10000]];
+    if($verb==='GET'&&in_array($path,['/me/calls','/me/recordings','/staff/history','/staff/media'],true))$params[]=['name'=>'page','in'=>'query','schema'=>['type'=>'integer','minimum'=>0,'maximum'=>10000]];
+    if($path==='/staff/history')$params[]=['name'=>'owner_number','in'=>'query','schema'=>['type'=>'string','pattern'=>'^\\+?[0-9]{1,32}$'],'description'=>'Filter to one extension still allowed by the current role.'];
     if($path==='/staff/media')$params[]=['name'=>'category','in'=>'query','schema'=>['enum'=>['recordings','voicemails','prompts']]];
     if($path==='/staff/queue-report')$params[]=['name'=>'days','in'=>'query','schema'=>['type'=>'integer','minimum'=>1,'maximum'=>90,'default'=>7]];
     $add($path,$verb,$scope,$summary,$params);
@@ -20,10 +21,26 @@ foreach(['users','queues','ring-groups','receptionists','trunks','office-hours']
         $paths[$path][strtolower($verb)]['tags']=['Department staff'];
     }
 }
-foreach([['/pbx/{domain_uuid}/contacts','GET'],['/pbx/{domain_uuid}/contacts','POST'],['/pbx/{domain_uuid}/contacts/{id}','POST'],['/pbx/{domain_uuid}/contacts/{id}','DELETE']] as [$path,$verb])$add($path,$verb,$verb==='GET'?'pbx:read':'pbx:write','Manage company or personal PBX contacts',str_contains($path,'{id}')?[$domain,$id]:[$domain]);
+foreach([['/pbx/{domain_uuid}/contacts','GET'],['/pbx/{domain_uuid}/contacts','POST'],['/pbx/{domain_uuid}/contacts/{id}','GET'],['/pbx/{domain_uuid}/contacts/{id}','POST'],['/pbx/{domain_uuid}/contacts/{id}','DELETE']] as [$path,$verb])$add($path,$verb,$verb==='GET'?'pbx:read':'pbx:write','Manage company or personal PBX contacts',str_contains($path,'{id}')?[$domain,$id]:[$domain]);
 $str=static fn($max=200)=>['type'=>'string','maxLength'=>$max];
 $obj=static fn($props,$required=[])=>['type'=>'object','properties'=>$props,'required'=>$required,'additionalProperties'=>false];
-$spec['components']['schemas']['ContactSave']=$obj(['first_name'=>$str(100),'last_name'=>$str(100),'company'=>$str(200),'phone'=>['type'=>'string','pattern'=>'^\\+?[0-9*#]{1,32}$'],'email'=>['type'=>'string','maxLength'=>254],'owner'=>['type'=>'string','description'=>'PBX administration only: empty for a company contact or an extension in this PBX. Personal endpoints always assign the key owner.']],['phone']);
+$spec['components']['schemas']['ContactSave']=$obj(['first_name'=>$str(100),'last_name'=>$str(100),'company'=>$str(200),'phone'=>['type'=>'string','pattern'=>'^\\+?[0-9*#]{1,32}$'],'email'=>['type'=>'string','maxLength'=>254],'owner'=>['type'=>'string','description'=>'PBX administration only: empty for a company contact or an extension in this PBX. Omit on edit to keep the current owner. Personal endpoints always assign the key owner.']],['phone']);
+$meetingId=['type'=>'string','format'=>'uuid'];
+$inviteUrl=['type'=>'string','format'=>'uri','maxLength'=>500,'description'=>'The current private invitation URL, including its fragment.'];
+$sessionToken=['type'=>'string','pattern'=>'^[a-f0-9]{64}$','description'=>'Private participant token supplied in the JSON body. For controls, use an admitted host token.'];
+$meetingAction=['type'=>'string','enum'=>['admit','remove','mute','unmute','lock','unlock','end','leave']];
+$meetingActionFields=['member_token'=>$sessionToken,'action'=>$meetingAction,'member'=>$meetingId+['description'=>'Required for admit, remove, mute and unmute.']];
+$spec['components']['schemas']['ConferenceInvitation']=$obj(['url'=>$inviteUrl],['url']);
+$spec['components']['schemas']['ConferenceEmail']=$obj(['url'=>$inviteUrl,'addresses'=>$str(5500)+['description'=>'Up to 20 comma-separated email addresses.']],['url','addresses']);
+$spec['components']['schemas']['ConferenceStatus']=$obj(['member_token'=>$sessionToken],['member_token']);
+$spec['components']['schemas']['ConferenceControl']=$obj($meetingActionFields,['member_token','action']);
+$spec['components']['schemas']['PbxConferenceInvitation']=$obj(['id'=>$meetingId,'url'=>$inviteUrl],['id','url']);
+$spec['components']['schemas']['PbxConferenceEmail']=$obj(['id'=>$meetingId,'url'=>$inviteUrl,'addresses'=>$str(5500)+['description'=>'Up to 20 comma-separated email addresses.']],['id','url','addresses']);
+$spec['components']['schemas']['PbxConferenceStatus']=$obj(['id'=>$meetingId,'member_token'=>$sessionToken],['member_token']);
+$spec['components']['schemas']['PbxConferenceControl']=$obj(['id'=>$meetingId]+$meetingActionFields,['member_token','action']);
+$invitationExample='https://pbx.example.com/app/pbx_meet/join.php#'.str_repeat('0',64);
+$meetingExample=['id'=>'10000000-0000-4000-8000-000000000001'];
+$memberExample=['member_token'=>str_repeat('0',64)];
 $spec['components']['schemas']['PersonalStatus']=$obj(['status'=>$str(50),'minutes'=>['type'=>'integer','enum'=>[0,15,30,60,120,240,480]]],['status']);
 $spec['components']['schemas']['PersonalQueue']=$obj(['number'=>['type'=>'string','pattern'=>'^[0-9]{2,10}$'],'joined'=>['type'=>'boolean']],['number','joined']);
 $spec['components']['schemas']['PersonalAppPassword']=$obj(['current_password'=>['type'=>'string','format'=>'password'],'new_password'=>['type'=>'string','format'=>'password','minLength'=>12,'maxLength'=>128]],['current_password','new_password']);
@@ -43,8 +60,16 @@ $contracts26=[
  ['/staff/call-control','CallControl',['call'=>'10000000-0000-4000-8000-000000000001','operation'=>'hold']],
  ['/me/speed-dials/{id}','PersonalSpeedDials',['speed_label_1'=>'Reception','speed_number_1'=>'0315550100']],
  ['/staff/roles/grant','StaffGrant',['number'=>'1001','department'=>'7000','role'=>'user','email'=>'user@example.com']],
+ ['/me/meetings/{id}/calendar','ConferenceInvitation',['url'=>$invitationExample]],
+ ['/me/meetings/{id}/email','ConferenceEmail',['url'=>$invitationExample,'addresses'=>'guest@example.com']],
+ ['/me/meetings/{id}/status','ConferenceStatus',$memberExample],
+ ['/me/meetings/{id}/control','ConferenceControl',$memberExample+['action'=>'lock']],
+ ['/pbx/{domain_uuid}/actions/meeting-calendar','PbxConferenceInvitation',$meetingExample+['url'=>$invitationExample]],
+ ['/pbx/{domain_uuid}/actions/meeting-email','PbxConferenceEmail',$meetingExample+['url'=>$invitationExample,'addresses'=>'guest@example.com']],
+ ['/pbx/{domain_uuid}/actions/meeting-status','PbxConferenceStatus',$meetingExample+$memberExample],
+ ['/pbx/{domain_uuid}/actions/meeting-control','PbxConferenceControl',$meetingExample+$memberExample+['action'=>'lock']],
 ];
-foreach($contracts26 as [$path,$schema,$example])$paths[$path]['post']['requestBody']['content']['application/json']=['schema'=>['$ref'=>'#/components/schemas/'.$schema],'example'=>$example];
+foreach($contracts26 as [$path,$schema,$example])if(isset($paths[$path]['post']))$paths[$path]['post']['requestBody']['content']['application/json']=['schema'=>['$ref'=>'#/components/schemas/'.$schema],'example'=>$example];
 foreach([['/me/voicemail/{id}','delete','confirm_delete'],['/me/contacts/{id}/delete','post','confirm_delete'],['/me/devices/{id}','delete','confirm_revoke'],['/me/phone-qr-reset','post','confirmed'],['/me/meetings/{id}/cancel','post','confirmed']] as [$path,$verb,$field])$paths[$path][$verb]['requestBody']['content']['application/json']=['schema'=>$obj([$field=>['const'=>true]],[$field]),'example'=>[$field=>true]];
 $paths['/me/phone-qr-reset']['post']['description'].=' Also requires me:write and confirmed:true. Reading /me/phone-qr never changes an existing QR code.';
 $paths['/me/phone-qr']['post']['description'].=' Returns a private enrollment payload. Keep it secret; viewing or scanning it does not rotate it.';

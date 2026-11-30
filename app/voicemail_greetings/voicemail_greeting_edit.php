@@ -100,11 +100,11 @@
 	if (!empty($_POST) && is_array($_POST)) {
 		$greeting_id = $_POST["greeting_id"];
 		$greeting_name = $_POST["greeting_name"];
-		$greeting_voice = $_POST["greeting_voice"];
+		$greeting_voice = $_POST["greeting_voice"] ?? null;
 		//$greeting_model = $_POST["greeting_model"];
 		$greeting_language = $_POST["greeting_language"] ?? null;
 		//$translate = $_POST["translate"];
-		$greeting_message = $_POST["greeting_message"];
+		$greeting_message = $_POST["greeting_message"] ?? null;
 		$greeting_description = $_POST["greeting_description"];
 
 		//clean the name
@@ -261,8 +261,10 @@ if (!empty($_POST) && empty($_POST["persistformvar"])) {
 			$array['voicemail_greetings'][0]['voicemail_id'] = $voicemail_id;
 			$array['voicemail_greetings'][0]['greeting_id'] = $greeting_id;
 			$array['voicemail_greetings'][0]['greeting_name'] = $greeting_name;
-			$array['voicemail_greetings'][0]['greeting_voice'] = $greeting_voice;
-			$array['voicemail_greetings'][0]['greeting_message'] = $greeting_message;
+			if (!pbx_prompt_link::available()) {
+				$array['voicemail_greetings'][0]['greeting_voice'] = $greeting_voice;
+				$array['voicemail_greetings'][0]['greeting_message'] = $greeting_message;
+			}
 			$array['voicemail_greetings'][0]['greeting_filename'] = $greeting_filename;
 			$array['voicemail_greetings'][0]['greeting_base64'] = $greeting_base64;
 			$array['voicemail_greetings'][0]['greeting_description'] = $greeting_description;
@@ -316,6 +318,7 @@ if (!empty($_POST) && empty($_POST["persistformvar"])) {
 	echo "<div class='action_bar' id='action_bar'>\n";
 	echo "	<div class='heading'><b>".$text['label-'.($action == 'update' ? 'edit' : 'add')]."</b></div>\n";
 	echo "	<div class='actions'>\n";
+	echo pbx_prompt_link::render('voicemail', (string) ($voicemail_id ?? ''), 'Type a new voicemail greeting');
 	echo button::create(['type'=>'button','label'=>$text['button-back'],'icon'=>$settings->get('theme', 'button_icon_back'),'id'=>'btn_back','collapse'=>'hide-xs','link'=>'voicemail_greetings.php?id='.urlencode($voicemail_id)]);
  	if (permission_exists('voicemail_greeting_delete') && $action == 'update') {
 		echo button::create(['type'=>'button','label'=>$text['button-delete'],'icon'=>$settings->get('theme', 'button_icon_delete'),'name'=>'btn_delete','collapse'=>'hide-xs','style'=>'margin-left: 15px;','onclick'=>"modal_open('modal-delete','btn_delete');"]);
@@ -355,7 +358,7 @@ if (!empty($_POST) && empty($_POST["persistformvar"])) {
 	echo "</td>\n";
 	echo "</tr>\n";
 
-	if ($speech_enabled || $transcribe_enabled) {
+	if (($speech_enabled || $transcribe_enabled) && !pbx_prompt_link::available()) {
 		//models
 		if (!empty($models) && is_array($models)) {
 			echo "<tr>\n";

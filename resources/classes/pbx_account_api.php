@@ -3,7 +3,7 @@
 class pbx_api_staff_access extends pbx_staff_access {public function owner(): bool {return false;}}
 class pbx_api_personal_access extends pbx_api_staff_access {
     public function can(string $cap,?array $c=null): bool {return in_array($cap,['live','control'],true)?$this->active():parent::can($cap,$c);}
-    public function permits(string $cap,string $number,?array $c=null,bool $all=false): bool {return in_array($cap,['live','control'],true)?($number!==''&&$number===$this->ownNumber($c)):parent::permits($cap,$number,$c,$all);}
+    public function permits(string $cap,string $number,?array $c=null,bool $all=false): bool {return in_array($cap,['live','control','recordings'],true)?($number!==''&&$number===$this->ownNumber($c)):parent::permits($cap,$number,$c,$all);}
 }
 class pbx_account_api {
     public const ROUTES=[
@@ -13,6 +13,8 @@ class pbx_account_api {
         '/me/status'=>['POST','me:write','Set your status and optional duration'],
         '/me/queues'=>['POST','me:write','Join or leave a queue you belong to'],
         '/me/calls'=>['GET','me:read','Read your recent call history'],
+        '/me/recordings'=>['GET','me:read','List recordings owned by your extension'],
+        '/me/recordings/{id}/audio'=>['GET','me:read','Download a call recording owned by your extension'],
         '/me/live'=>['GET','me:read','Read only live calls involving your extension'],
         '/me/call-control'=>['POST','me:calls','Hold, resume, transfer, park or end your own call'],
         '/me/voicemail'=>['GET','me:read','Read your voicemail mailbox'],
@@ -34,6 +36,10 @@ class pbx_account_api {
         '/me/meetings/create'=>['POST','me:write','Create an audio/video conference'],
         '/me/meetings/{id}/invite'=>['POST','me:credentials','Replace your own conference invitation'],
         '/me/meetings/{id}/host'=>['POST','me:credentials','Join your own conference as host'],
+        '/me/meetings/{id}/email'=>['POST','me:write','Email the current invitation for your conference'],
+        '/me/meetings/{id}/calendar'=>['POST','me:read','Read the iCalendar invitation for your conference'],
+        '/me/meetings/{id}/status'=>['POST','me:read','Read a participant session from your conference'],
+        '/me/meetings/{id}/control'=>['POST','me:calls','Manage a conference with your host session'],
         '/me/meetings/{id}/cancel'=>['POST','me:write','Cancel your own conference'],
         '/staff/overview'=>['GET','staff:read','Read a department-filtered PBX configuration'],
         '/staff/history'=>['GET','staff:read','Read call history allowed by your current department role'],
@@ -58,9 +64,19 @@ class pbx_account_api {
         foreach(self::ROUTES as $path=>$definition){$pattern='~^'.str_replace('\\{id\\}','([^/]+)',preg_quote($path,'~')).'$~D';if(preg_match($pattern,$route,$m))return [$definition,$m[1]??''];}return null;
     }
     private function audio(array $a): pbx_api_file {
-        if(isset($a['file'])){if(is_link($a['file']))throw new OutOfBoundsException('Audio unavailable.');$h=fopen($a['file'],'rb');}
-        else{$h=fopen('php://temp/maxmemory:1048576','w+b');fwrite($h,$a['data']);rewind($h);}
-        if(!$h)throw new OutOfBoundsException('Audio unavailable.');$stat=fstat($h);return new pbx_api_file(['handle'=>$h,'size'=>$stat['size'],'filename'=>'openweb-audio.wav'],$a['type']??'audio/wav');
+        if(isset($a['file'])){
+            if(is_link($a['file']))throw new OutOfBoundsException('Audio unavailable.');
+            $before=lstat($a['file']);$h=fopen($a['file'],'rb');
+        }else{
+            $h=fopen('php://temp/maxmemory:1048576','w+b');
+            if($h){fwrite($h,$a['data']);rewind($h);}
+        }
+        if(!$h)throw new OutOfBoundsException('Audio unavailable.');
+        $stat=fstat($h);
+        if(!$stat||(isset($a['file'])&&(!$before||($stat['mode']&0170000)!==0100000||$stat['ino']!==$before['ino']||$stat['dev']!==$before['dev']))){
+            fclose($h);throw new OutOfBoundsException('Audio unavailable.');
+        }
+        return new pbx_api_file(['handle'=>$h,'size'=>$stat['size'],'filename'=>'openweb-audio.wav'],$a['type']??'audio/wav');
     }
     public function handle(string $method,string $route,array $in): mixed {
         if(!$this->key['domain_uuid']||$this->key['domain_uuid']!==$_SESSION['domain_uuid']||$this->key['owner_user_uuid']!==$_SESSION['user_uuid'])throw new pbx_api_access_denied('Use your own account key.');
@@ -83,7 +99,12 @@ class pbx_account_api {
         if($route==='/me/availability')return (new pbx_mobile_state($this->db))->read($e);
         if($route==='/me/status')return (new pbx_mobile_state($this->db))->status($e,$in);
         if($route==='/me/queues')return (new pbx_mobile_state($this->db))->queue($e,$in);
-        if($route==='/me/calls')return $this->q('select owner_number,party_number,party_name,call_type,start_time,end_time,end_status from v_pbx_call_history where domain_uuid=? and owner_number=? order by start_time desc nulls last limit 100 offset '.($this->page($in)*100),[$e['domain_uuid'],$number])->fetchAll(PDO::FETCH_ASSOC);
+        if($route==='/me/calls')return $this->q('select history_uuid,owner_number,party_number,party_name,call_type,start_time,answer_time,end_time,end_status from v_pbx_call_history where domain_uuid=? and owner_number=? order by start_time desc nulls last,history_uuid limit 100 offset '.($this->page($in)*100),[$e['domain_uuid'],$number])->fetchAll(PDO::FETCH_ASSOC);
+        if($route==='/me/recordings'||preg_match('~^/me/recordings/[^/]+/audio$~D',$route)){
+            $admin=new pbx_admin($this->db,new pbx_api_personal_access($this->db));
+            if($route==='/me/recordings')return pbx_reseller_api::publicData($admin->media('recordings',$this->page($in)));
+            return $this->audio(['file'=>$admin->mediaFile($id,'recordings')['file_path'],'type'=>'audio/wav']);
+        }
         if($route==='/me/live')return (new pbx_core($this->db,new pbx_api_personal_access($this->db)))->live();
         if($route==='/me/call-control')return ['message'=>(new pbx_core($this->db,new pbx_api_personal_access($this->db)))->control($in)];
         if($route==='/me/voicemail')return $mobile->voicemail($e);
@@ -101,15 +122,36 @@ class pbx_account_api {
         if(str_starts_with($route,'/me/contacts/'))return (new pbx_contacts($this->db,$number))->save($route==='/me/contacts/create'?'':$id,$in,str_ends_with($route,'/delete'));
         if($route==='/me/speed-dials'){$dials=new pbx_cmb_speed_dials($this->db);$rows=$dials->accounts();foreach($rows as &$row)$row['slots']=$dials->slots($row['account_uuid']);return $rows;}
         if(str_starts_with($route,'/me/speed-dials/')){(new pbx_cmb_speed_dials($this->db))->save($id,$in);return ['saved'=>true];}
-        if($route==='/me/meetings')return $this->q('select meeting_uuid,subject,notes,starts_at,ends_at,dial_number,video_enabled,lobby_required,locked,ended_at from v_pbx_meetings where domain_uuid=? and owner_uuid=? order by starts_at desc limit 100',[$e['domain_uuid'],$this->key['owner_user_uuid']])->fetchAll(PDO::FETCH_ASSOC);
-        if($route==='/me/meetings/create')return (new pbx_meet($this->db))->create($in);
-        if(str_starts_with($route,'/me/meetings/')){
-            if(!is_uuid($id)||!$this->q('select 1 from v_pbx_meetings where meeting_uuid=? and domain_uuid=? and owner_uuid=?',[$id,$e['domain_uuid'],$this->key['owner_user_uuid']])->fetchColumn())throw new OutOfBoundsException('Meeting unavailable.');
-            $meet=new pbx_meet($this->db);if(str_ends_with($route,'/invite')){$this->need('me:write');return $meet->invite($id);}if(str_ends_with($route,'/host'))return $meet->host($id);$this->confirmed($in,'confirmed');$meet->cancel($id);return ['cancelled'=>true];
-        }
+        if($route==='/me/meetings'||str_starts_with($route,'/me/meetings/'))return $this->meeting($route,$id,$in,$e['domain_uuid']);
         throw new OutOfBoundsException('Account endpoint unavailable.');
     }
+    private function meeting(string $route,string $id,array $in,string $domain): array {
+        if($route==='/me/meetings')return $this->q('select meeting_uuid,subject,notes,starts_at,ends_at,dial_number,video_enabled,lobby_required,locked,started_at,ended_at from v_pbx_meetings where domain_uuid=? and owner_uuid=? order by starts_at desc,meeting_uuid limit 100',[$domain,$this->key['owner_user_uuid']])->fetchAll(PDO::FETCH_ASSOC);
+        $meet=new pbx_meet($this->db);
+        if($route==='/me/meetings/create')return $meet->create($in);
+        if(!is_uuid($id)||!$this->q('select 1 from v_pbx_meetings where meeting_uuid=? and domain_uuid=? and owner_uuid=?',[$id,$domain,$this->key['owner_user_uuid']])->fetchColumn())throw new OutOfBoundsException('Meeting unavailable.');
+        switch(substr($route,strrpos($route,'/')+1)){
+            case 'invite':$this->need('me:write');return $meet->invite($id);
+            case 'host':return $meet->host($id);
+            case 'email':return ['queued'=>$meet->emailInvitations($id,$this->meetingText($in,'url',500),$this->meetingText($in,'addresses',5500))];
+            case 'calendar':return ['calendar'=>$meet->calendar($id,$this->meetingText($in,'url',500))];
+            case 'status':return $meet->managedStatus($this->meetingText($in,'member_token',64),$id);
+            case 'control':return $meet->managedAction($this->meetingText($in,'member_token',64),$in,$id);
+            case 'cancel':$this->confirmed($in,'confirmed');$meet->cancel($id);return ['cancelled'=>true];
+        }
+        throw new OutOfBoundsException('Meeting endpoint unavailable.');
+    }
+    private function meetingText(array $in,string $field,int $max): string {
+        $value=$in[$field]??null;
+        if(!is_string($value)||$value===''||strlen($value)>$max)throw new InvalidArgumentException('Check the meeting details.');
+        return $value;
+    }
     private function page(array $in): int {$p=$in['page']??0;if(is_bool($p)||filter_var($p,FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>10000]])===false)throw new InvalidArgumentException('Choose a page.');return (int)$p;}
+    private function historyOwner(array $in): string {
+        $number=$in['owner_number']??'';
+        if(!is_string($number))throw new InvalidArgumentException('Choose an extension number.');
+        return $number;
+    }
     private function days(array $in): int {$d=$in['days']??7;if(is_bool($d)||filter_var($d,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>90]])===false)throw new InvalidArgumentException('Choose between 1 and 90 days.');return (int)$d;}
     private function staffConfig(pbx_staff_access $a,pbx_admin $admin): array {
         $full=$admin->config();$c=pbx_reseller_api::publicConfig($a->filtered($full));
@@ -120,7 +162,7 @@ class pbx_account_api {
         $admin=new pbx_admin($this->db,$a);
         return match($route){
             '/staff/overview'=>$this->staffConfig($a,$admin),
-            '/staff/history'=>$admin->history($this->page($in)),
+            '/staff/history'=>$admin->history($this->page($in),$this->historyOwner($in)),
             '/staff/media'=>pbx_reseller_api::publicData($admin->media((string)($in['category']??'recordings'),$this->page($in))),
             '/staff/live'=>(new pbx_core($this->db,$a))->live(),
             '/staff/call-control'=>['message'=>(new pbx_core($this->db,$a))->control($in)],

@@ -2,7 +2,7 @@
 /** Exercise actual PostgreSQL ownership and contact mutations in a disposable schema. */
 if(PHP_SAPI!=='cli')exit(2);
 require dirname(__DIR__).'/resources/require.php';
-$db=$database->db;$schema='openweb_account26_'.bin2hex(random_bytes(6));$checks=0;
+$db=$database->db;$schema='openweb_account26_'.bin2hex(random_bytes(6));$checks=0;$mediaDirectories=[];
 $q=function($sql,$in=[])use($db){$s=$db->prepare($sql);$s->execute($in);return $s;};
 $ok=function($v,$m)use(&$checks){$checks++;if(!$v)throw new RuntimeException($m);};
 $denied=function($fn,$m)use($ok){try{$fn();}catch(pbx_api_access_denied|pbx_staff_denied|pbx_core_access|OutOfBoundsException|InvalidArgumentException $e){$ok(true,$m);return;}$ok(false,$m);};
@@ -54,6 +54,48 @@ try{
    $denied(fn()=>$api->handle('GET','/staff/queue-report',['days'=>true],$sa,'192.0.2.1'),'Queue report accepted a boolean duration');
   }
  }
+ $history=[];$media=[];
+ foreach([['1000',$domain],['1004',$domain],['2000',$domain],['1004',$other]] as [$number,$service]){
+  $id=uuid();$history[$service][$number]=$id;
+  $q("insert into v_pbx_call_history(history_uuid,domain_uuid,owner_number,party_number,start_time,answer_time,end_time,source_id) values(?,?,?,?,now(),now(),now(),?)",[$id,$service,$number,'5551234','fixture/'.$id]);
+  $id=uuid();$media[$service][$number]=$id;$directory=pbx_paths::media().'/'.$service;
+  if(!is_dir($directory)){mkdir($directory,0700,true);$mediaDirectories[]=$directory;}
+  $file=$directory.'/'.$id.'.wav';file_put_contents($file,'RIFF'.pack('V',36).'WAVEfixture-'.$number);
+  $q("insert into v_pbx_media(media_uuid,domain_uuid,category,source_path,file_path,title,owner_number) values(?,?,'recordings',?,?,?,?)",[$id,$service,'fixture/'.$id,$file,'Fictional recording',$number]);
+ }
+ $prompt=uuid();$q("insert into v_pbx_media(media_uuid,domain_uuid,category,source_path,file_path,title,owner_number) values(?,?,'prompts',?,?,?,'1004')",[$prompt,$domain,'fixture/'.$prompt,pbx_paths::media().'/'.$domain.'/'.$media[$domain]['1004'].'.wav','Same owner, wrong category']);
+ $as($users['manager'],$domain);
+ $teamKey=$keys->create(['name'=>'Meeting host','scopes'=>['me:read','me:write','me:credentials','me:calls','staff:read']]);$teamAuth='Bearer '.$teamKey['token'];
+ $call=function($method,$path,$details=[])use($api,$teamAuth){return $api->handle($method,$path,$details,$teamAuth,'192.0.2.1');};
+ $calls=$call('GET','/me/calls');$ok(array_column($calls,'history_uuid')===[$history[$domain]['1004']]&&$calls[0]['answer_time']!==null,'Personal call history scope or stable identity failed');
+ $ok(array_column($call('GET','/staff/history',['owner_number'=>'1000']),'history_uuid')===[$history[$domain]['1000']],'Department history filter failed');
+ $ok($call('GET','/staff/history',['owner_number'=>'2000'])===[],'Department history filter widened visibility');
+ $denied(fn()=>$call('GET','/staff/history',['owner_number'=>['1000']]),'History filter accepted a list');
+ $recordings=$call('GET','/me/recordings');$ok(array_column($recordings,'media_uuid')===[$media[$domain]['1004']]&&!isset($recordings[0]['file_path']),'Personal recordings exposed another user or physical path');
+ $recordingPath=static fn($id)=>'/me/recordings/'.$id.'/audio';
+ $audio=$call('GET',$recordingPath($media[$domain]['1004']));
+ $bytes=stream_get_contents($audio->file['handle']);fclose($audio->file['handle']);
+ $ok($audio->mime==='audio/wav'&&$bytes==='RIFF'.pack('V',36).'WAVEfixture-1004','Personal recording stream did not return the selected bytes');
+ $denied(fn()=>$call('GET',$recordingPath($media[$domain]['1000'])),'Department role widened personal recording download');
+ $denied(fn()=>$call('GET',$recordingPath($media[$other]['1004'])),'Matching extension number read a recording from another PBX');
+ $denied(fn()=>$call('GET',$recordingPath($prompt)),'Recording download accepted an owned prompt');
+
+ $room=$call('POST','/me/meetings/create',['subject'=>'Scoped meeting fixture']);
+ $path='/me/meetings/'.$room['id'];
+ $calendar=$call('POST',$path.'/calendar',['url'=>$room['url']]);$ok(str_contains($calendar['calendar'],'BEGIN:VEVENT'),'Signed-in host could not export calendar');
+ $ok($call('POST',$path.'/email',['url'=>$room['url'],'addresses'=>'guest@fixture.invalid'])['queued']===1,'Signed-in host could not queue an invitation');
+ $host=$call('POST',$path.'/host');$status=$call('POST',$path.'/status',['member_token'=>$host['token']]);
+ $ok($status['role']==='host','Owned conference status lost host identity');
+ $ok($call('POST',$path.'/control',['action'=>'lock','member_token'=>$host['token']])['ok'],'Authorized host control failed');
+ $denied(fn()=>$call('POST',$path.'/status',['member_token'=>['invalid']]),'Meeting status accepted a malformed member token');
+ $denied(fn()=>$api->handle('POST',$path.'/calendar',['url'=>$room['url']],'Bearer '.$issued['user']['token'],'192.0.2.1'),'Another user read the calendar link');
+ $denied(fn()=>$api->handle('POST',$path.'/status',['member_token'=>$host['token']],'Bearer '.$issued['user']['token'],'192.0.2.1'),'Another user used the room owner token');
+ $as($users['manager'],$domain);
+ $personal=new pbx_contacts($db,'1004');$contact=$personal->save('',['phone'=>'0123456765','first_name'=>'Mine']);
+ $adminContacts=new pbx_contacts($db);$adminContacts->save($contact['id'],['phone'=>'0123456766','first_name'=>'Changed by admin']);
+ $ok($personal->item($contact['id'])['owner']==='1004','PBX contact edit without owner published a personal contact');
+ $denied(fn()=>(new pbx_contacts($db,'1000'))->item($contact['id']),'Other extension can fetch a private contact by UUID');
+ $personal->save($contact['id'],['confirm_delete'=>true],true);
  $as($users['user'],$domain);$parent=$issued['user'];$child=$api->handle('POST','/keys',['name'=>'Read child','scopes'=>['me:read']],'Bearer '.$parent['token'],'192.0.2.1');$ok(isset($child['token']),'Personal delegation failed');
  $denied(fn()=>$api->handle('POST','/keys',['name'=>'Escalate','scopes'=>['staff:read']],'Bearer '.$parent['token'],'192.0.2.1'),'Personal parent delegated department rights');
  $as($users['user'],$domain);$keys->revoke($parent['key_uuid']);$denied(fn()=>$api->handle('GET','/me',[],'Bearer '.$child['token'],'192.0.2.1'),'Personal child survived parent revocation');
@@ -62,4 +104,4 @@ try{
  $as($users['user'],$domain);$contacts=new pbx_contacts($db);$contacts->save('legacy-0',['confirm_delete'=>true],true);$remaining=$contacts->listing();$ok(count($remaining)===1&&$remaining[0]['id']==='legacy-1','Deleting an earlier imported contact changed another contact identity');
  foreach(pbx_account_api::ROUTES as $route=>$definition){$path=str_replace('{id}',uuid(),$route);$ok(pbx_account_api::route($path)!==null,'Published account route missing dispatcher');}
  echo 'PASS '.$checks." PostgreSQL personal/department API controls; no customer rows or calls changed.\n";
-}finally{if($db->inTransaction())$db->rollBack();$db->exec('set search_path to public');$db->exec('drop schema if exists '.$schema.' cascade');}
+}finally{if($db->inTransaction())$db->rollBack();$db->exec('set search_path to public');$db->exec('drop schema if exists '.$schema.' cascade');foreach($mediaDirectories as $directory){foreach(glob($directory.'/*.wav')?:[] as $file)unlink($file);rmdir($directory);}}

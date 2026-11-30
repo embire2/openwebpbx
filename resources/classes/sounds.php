@@ -74,11 +74,16 @@ class sounds {
 		}
 	}
 
+	public static function greetingPreview(string $domain, string $file): ?string {
+		if (!is_uuid($domain) || !preg_match('~/greetings/([a-f0-9-]{36})/audio\.wav$~D', $file, $match)
+			|| !is_uuid($match[1]) || !is_file($file) || is_link($file) || !pbx_paths::greetingContains($domain, $file)) {
+			return null;
+		}
+		return PROJECT_PATH.'/app/pbx_greetings/media.php?id='.$match[1];
+	}
+
 	/**
-	 * Retrieves a list of sound files based on the specified types.
-	 *
-	 * @return array A multidimensional array containing the sound files, where each sub-array has two keys: 'name' and
-	 *               'value'.
+	 * Retrieves sound options with a name, value and optional private preview URL.
 	 */
 	public function get() {
 
@@ -108,6 +113,11 @@ class sounds {
 					$recording_path = !empty($this->full_path) && is_array($this->full_path) && in_array('recordings', $this->full_path) ? $this->settings->get('switch', 'recordings') . '/' . $this->domain_name . '/' : null;
 					$array['recordings'][$x]['name'] = $recording_name;
 					$array['recordings'][$x]['value'] = $recording_path . $recording_filename;
+					$preview = self::greetingPreview((string) $_SESSION['domain_uuid'], $recording_filename);
+					if ($preview !== null) {
+						$array['recordings'][$x]['value'] = $recording_filename;
+						$array['recordings'][$x]['preview'] = $preview;
+					}
 				}
 			}
 			unset($sql, $parameters, $recordings, $row);

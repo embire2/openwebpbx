@@ -45,6 +45,7 @@ class pbx_reseller_api {
     private pbx_access_keys $keys;
     private array $key=[];
     public const RESOURCES=['users'=>['users','user'],'trunks'=>['trunks','trunk'],'departments'=>['departments','department'],'office-hours'=>['departments','hours'],'queues'=>['queues','queue'],'ring-groups'=>['ring_groups','ring_group'],'receptionists'=>['receptionists','receptionist'],'outgoing-rules'=>['outbound_rules','outbound'],'dids'=>['inbound_rules','incoming'],'scripts'=>['scripts','script']];
+    public const EXTENSION_SETTINGS=['extension-forwarding','extension-voicemail','extension-recording','extension-office-routing'];
     /** The operation catalogue is also the source of the public OpenAPI document. */
     public const OPERATIONS=[
         'overview'=>['GET','pbx:read','PBX configuration, with secrets and server paths removed'],
@@ -56,6 +57,7 @@ class pbx_reseller_api {
         'live'=>['GET','pbx:read','Live calls, phones and queues'],
         'network'=>['GET','pbx:read','Calling network readiness'],
         'history'=>['GET','pbx:read','Paginated call history'],
+        'routing-destinations'=>['GET','pbx:read','List available destinations for call routing'],
         'queue-report'=>['GET','pbx:read','Queue and callback statistics'],
         'media'=>['GET','pbx:read','Paginated recordings, voicemail and prompts'],
         'credentials'=>['POST','credentials:read','Read an extension phone configuration'],
@@ -75,7 +77,7 @@ class pbx_reseller_api {
         'add-trunk-number'=>['POST','pbx:write','Add a DID through the single routing editor'],
         'enable-call-features'=>['POST','pbx:write','Enable supported calling services'],
         'greetings'=>['GET','pbx:read','List reusable tenant greetings'],
-        'greeting-create'=>['POST','pbx:write','Record a greeting by phone or Keoma text'],
+        'greeting-create'=>['POST','pbx:write','Record a greeting by phone or generate a spoken prompt'],
         'greeting-rename'=>['POST','pbx:write','Rename a reusable greeting'],
         'greeting-action'=>['POST','pbx:write','Retry or archive a greeting'],
         'greeting-assign'=>['POST','pbx:write','Assign a greeting to selected destinations'],
@@ -91,10 +93,15 @@ class pbx_reseller_api {
         'meeting-create'=>['POST','pbx:write','Create a conference invitation'],
         'meeting-invite'=>['POST','pbx:write','Replace a conference invitation link'],
         'meeting-email'=>['POST','pbx:write','Email a valid conference invitation'],
+        'meeting-calendar'=>['POST','pbx:read','Generate a calendar invitation for an owned conference'],
         'meeting-status'=>['POST','pbx:read','Inspect an owned meeting participant session'],
         'meeting-control'=>['POST','calls:control','Admit, remove, mute or manage an owned conference'],
         'meeting-cancel'=>['POST','pbx:write','End an owned conference'],
         'meeting-host'=>['POST','credentials:read','Join as conference host'],
+        'team-admin'=>['GET','pbx:read','Review Team Admin eligibility and enrollment'],
+        'team-admin-request'=>['POST','pbx:write','Request the Team Admin add-on'],
+        'team-admin-cancel'=>['POST','pbx:write','Withdraw a pending Team Admin request'],
+        'team-admin-decision'=>['POST','system:manage','Approve or cancel Team Admin as an instance operator'],
         'phone-health'=>['GET','pbx:read','Phone status and explainable recovery'],
         'phone-alerts'=>['POST','pbx:write','Configure phone health administrator alerts'],
         'phone-recover'=>['POST','calls:control','Request a confirmed controlled phone recovery'],
@@ -257,15 +264,22 @@ class pbx_reseller_api {
         if(str_starts_with($route,'/instance/'))return $this->instanceOperation($method,substr($route,10),$in);
         if(preg_match('~^/pbx/([a-f0-9-]+)/contacts(?:/([^/]+))?$~D',$route,$m)){
             $this->bind($m[1]);$this->need($method==='GET'?'pbx:read':'pbx:write');new pbx_admin($this->db);$contacts=new pbx_contacts($this->db);
-            if($method==='GET')return $contacts->listing();$this->permission('extension_edit');return $contacts->save($m[2]??'',$in,$method==='DELETE');
+            if($method==='GET')return empty($m[2])?$contacts->listing():$contacts->item($m[2]);$this->permission('extension_edit');return $contacts->save($m[2]??'',$in,$method==='DELETE');
         }
         if(preg_match('~^/pbx/([a-f0-9-]+)/([^/]+)(?:/([^/]+))?$~D',$route,$m)) {
             $this->bind($m[1]);$name=$m[2];$id=$m[3]??'';
+            if(in_array($name,self::EXTENSION_SETTINGS,true)&&in_array($method,['GET','POST'],true)&&$id!=='') {
+                $this->need($method==='GET'?'pbx:read':'pbx:write');
+                return self::publicData((new pbx_admin($this->db))->extensionSettings(substr($name,10),$id,$in,$method==='POST'));
+            }
             if(isset(self::RESOURCES[$name])) {
                 $this->need($method==='GET'?'pbx:read':'pbx:write');$admin=new pbx_admin($this->db);[$collection,$type]=self::RESOURCES[$name];
                 if($method==='GET'){$c=self::publicConfig($admin->config());if($id==='')return $c[$collection]??[];foreach($c[$collection]??[] as $k=>$r)if((string)($r['number']??$k)===$id||(string)($r['id']??'')===$id||(string)($r['rule_id']??'')===$id)return $r;throw new OutOfBoundsException('This item is unavailable.');}
                 if($method==='DELETE'){if(($in['confirm_delete']??false)!==true)throw new InvalidArgumentException('Confirm deletion.');$admin->delete($type,$id);return ['deleted'=>true];}
-                if($method==='POST')return ['id'=>$type==='incoming'?$admin->saveDid($id?:'new',$in):$admin->save($type,$id?:'new',$in),'message'=>$admin->saveNotice()];
+                if($method==='POST') {
+                    if($type==='user'&&($id===''||$id==='new'))$in+=['enabled'=>true,'voicemail_enabled'=>true];
+                    return ['id'=>$type==='incoming'?$admin->saveDid($id?:'new',$in):$admin->save($type,$id?:'new',$in),'message'=>$admin->saveNotice()];
+                }
             }
             if($name==='actions'&&isset(self::OPERATIONS[$id])){[$expected,$scope]=self::OPERATIONS[$id];if($method!==$expected)throw new InvalidArgumentException('Use '.$expected.' for this operation.');$this->need($scope);$value=$this->operation($id,$in);return $value instanceof pbx_api_file?$value:(in_array($id,['credentials','phone-qr','phone-qr-reset','meeting-host','meeting-create','meeting-invite','staff-grant','staff-renew'],true)?$value:self::publicData($value));}
             if($name==='audio'&&$method==='GET'){$this->need('pbx:read');return $this->audio((new pbx_admin($this->db))->mediaFile($id));}
@@ -315,6 +329,7 @@ class pbx_reseller_api {
         $id=self::text($in,'id');$number=self::text($in,'number','',32);$trunk=self::text($in,'trunk');$page=self::integer($in,'page');
         switch($name) {
             case 'overview':return self::publicConfig((new pbx_admin($this->db))->config());
+            case 'routing-destinations':return (new pbx_admin($this->db))->routingDestinations();
             case 'restore-report':return (new pbx_admin($this->db))->report();
             case 'next-extension':return ['extension'=>(new pbx_admin($this->db))->nextExtension()];
             case 'trunk-options':$snapshot=(new pbx_trunk_options($this->db))->snapshot($trunk);$snapshot['config']=self::publicConfig($snapshot['config']);$snapshot['trunk']=self::publicConfig(['trunks'=>[$trunk=>$snapshot['trunk']]])['trunks'][$trunk];return $snapshot;
@@ -322,7 +337,7 @@ class pbx_reseller_api {
             case 'trunk-readiness':return (new pbx_admin($this->db))->trunkReadiness();
             case 'live':return (new pbx_core($this->db))->live();
             case 'network':return (new pbx_core($this->db))->network();
-            case 'history':return (new pbx_admin($this->db))->history($page);
+            case 'history':return (new pbx_admin($this->db))->history($page,self::text($in,'owner_number','',33));
             case 'queue-report':return (new pbx_core($this->db))->queueReport(self::integer($in,'days',1,90));
             case 'media':return (new pbx_admin($this->db))->media(self::text($in,'category','recordings'),$page);
             case 'credentials':return (new pbx_admin($this->db))->credentials($number);
@@ -341,7 +356,10 @@ class pbx_reseller_api {
             case 'trunk-incoming':$snapshot=(new pbx_trunk_routes($this->db))->snapshot($trunk);$snapshot['config']=self::publicConfig($snapshot['config']);return $snapshot;
             case 'add-trunk-number':return ['id'=>(new pbx_admin($this->db))->addTrunkNumber($trunk,$in)];
             case 'enable-call-features':(new pbx_admin($this->db))->enableCallFeatures();break;
-            case 'greetings':return ['greetings'=>(new pbx_greetings($this->db))->all(),'readiness'=>(new pbx_greetings($this->db))->readiness()];
+            case 'greetings':
+                $greetings=new pbx_greetings($this->db);
+                $voices=array_map(static fn(array $voice): array=>['name'=>$voice['name'],'group'=>$voice['group']],pbx_prompt_voices::all());
+                return ['greetings'=>$greetings->all(),'readiness'=>$greetings->readiness(),'voices'=>$voices,'default_voice'=>'keoma'];
             case 'greeting-create':return ['greeting_uuid'=>(new pbx_greetings($this->db))->create($in)];
             case 'greeting-rename':(new pbx_greetings($this->db))->rename($id,$in);break;
             case 'greeting-action':(new pbx_greetings($this->db))->action($id,self::text($in,'action'));break;
@@ -357,10 +375,22 @@ class pbx_reseller_api {
             case 'meetings':return (new pbx_meet($this->db))->meetings();
             case 'meeting-create':return (new pbx_meet($this->db))->create($in);
             case 'meeting-invite':return (new pbx_meet($this->db))->invite($id);
-            case 'meeting-email':return ['queued'=>(new pbx_meet($this->db))->emailInvitations($id,self::text($in,'url'),self::text($in,'addresses','',5500))];
-            case 'meeting-status':case 'meeting-control':$token=self::text($in,'member_token','',64);if(!preg_match('/^[a-f0-9]{64}$/D',$token)||!$this->q('select 1 from v_pbx_meeting_members p join v_pbx_meetings m using(meeting_uuid) where p.token_hash=? and m.domain_uuid=?',[hash('sha256',$token),$_SESSION['domain_uuid']])->fetchColumn())throw new pbx_api_access_denied('This meeting session is unavailable to the key.');return $name==='meeting-status'?(new pbx_meet($this->db))->status($token):(new pbx_meet($this->db))->action($token,$in);
+            case 'meeting-email':return ['queued'=>(new pbx_meet($this->db))->emailInvitations($id,self::text($in,'url','',500),self::text($in,'addresses','',5500))];
+            case 'meeting-calendar':return ['calendar'=>(new pbx_meet($this->db))->calendar($id,self::text($in,'url','',500))];
+            case 'meeting-status':
+            case 'meeting-control':
+                $meeting=new pbx_meet($this->db);
+                $token=self::text($in,'member_token','',64);
+                return $name==='meeting-status'?$meeting->managedStatus($token,$id):$meeting->managedAction($token,$in,$id);
             case 'meeting-cancel':(new pbx_meet($this->db))->cancel($id);break;
             case 'meeting-host':return (new pbx_meet($this->db))->host($id);
+            case 'team-admin':return (new pbx_team_admin($this->db))->status($_SESSION['domain_uuid']);
+            case 'team-admin-request':return (new pbx_team_admin($this->db))->request($_SESSION['domain_uuid'],$in);
+            case 'team-admin-cancel':return (new pbx_team_admin($this->db))->cancel($_SESSION['domain_uuid'],$in);
+            case 'team-admin-decision':
+                $this->instance();
+                $this->permission('pbx_reseller_manage');
+                return (new pbx_team_admin($this->db))->decide($_SESSION['domain_uuid'],$in);
             case 'phone-health':return ['snapshot'=>(new pbx_phone_health($this->db))->snapshot(),'alerts'=>(new pbx_phone_health($this->db))->alertSettings()];
             case 'phone-alerts':if(!is_bool($in['enabled']??null))throw new InvalidArgumentException('Choose enabled true or false.');(new pbx_phone_health($this->db))->saveAlertSettings($in['enabled']);break;
             case 'phone-recover':return (new pbx_phone_health($this->db))->recover($id,self::text($in,'revision'),($in['confirmed']??false)===true);

@@ -302,7 +302,9 @@ def apply_rows(settings, tenant, body, job):
     for table in selected:
         if not primary.get(table):raise full.BackupError('A tenant configuration table has no stable identity. Use a full-instance restore instead.')
         records=body['tables'][table]
-        if table=='v_pbx_greetings':records=[dict(row,state='cancelled',call_uuid=None,lease_until=None,last_result='Waiting request cancelled during tenant restore.') if row.get('state') in ('pending','preparing','ready_to_call','calling') else row for row in records]
+        if table=='v_pbx_greetings':
+            records=[{'voice_key':'keoma',**row} for row in records]
+            records=[dict(row,state='cancelled',call_uuid=None,lease_until=None,last_result='Waiting request cancelled during tenant restore.') if row.get('state') in ('pending','preparing','ready_to_call','calling') else row for row in records]
         if table=='v_pbx_cmb_services':
             records=[dict(row,prompt_state='failed',enabled=False,prompt_refresh_state='blocked',prompt_refresh_token=None,prompt_refresh_until=None,prompt_refresh_after=None,prompt_refresh_message='Waiting narration cancelled during tenant restore.') if row.get('prompt_state') in ('pending','generating') else dict(row,prompt_refresh_state='blocked',prompt_refresh_token=None,prompt_refresh_until=None,prompt_refresh_after=None,prompt_refresh_message='Waiting narration cancelled during tenant restore.') if row.get('prompt_refresh_state') in ('pending','preparing') else row for row in records]
         stage=ident(stages[table]);commands.append('CREATE TEMP TABLE '+stage+' ON COMMIT DROP AS SELECT * FROM '+ident(table)+' WITH NO DATA;')
