@@ -17,7 +17,7 @@ clear trust to skip them.
 
 | Component | Complete new installation | Updating an existing installation |
 | --- | --- | --- |
-| Debian 13 amd64 | Public **1.0.31**, complete standalone installer. [Install](installing-1.0.31.md) | The signed channel for existing Debian servers offers 1.0.29 to installations on 1.0.27 or newer. Install 1.0.31 on a clean server. |
+| Debian 13 amd64 | Public **1.0.31**, complete standalone installer. [Install](installing-1.0.31.md) | The signed channel offers **1.0.31** from **1.0.27**. Use **Update Now** on a compatible server. [Qualification](release-1.0.31-local-qualification.md#signed-upgrade) |
 | Windows Server 2025 x64 Desktop Experience | Public **1.0.29**, complete standalone installer. [Install](installing-windows-1.0.29.md). | Independent signed feed offers **1.0.29**. The direct signed 1.0.27 → 1.0.29 step passed through Dashboard **Update Now**. Earlier eligible servers use the ordered path. [Signed qualification](release-windows-1.0.29-qualification.md#signed-upgrade-from-windows-1027) · [Legacy ordered updater](windows-upgrade-path-repair.md). |
 | Android | Public **1.0.19** native app | Its own server/API compatibility and app update policy. |
 
@@ -160,5 +160,4 @@ On the hosted PBX, instance administrators see **Review update** on the
 Dashboard when the current worker has a compatible signed Debian release
 available. The link opens **Software Updates**, where **Update Now** waits
 for active calls to finish. The notice is hidden when the server is current
-or the worker's status is unavailable. The 1.0.31 installer includes this Dashboard notice. The signed feed for
-existing Debian servers still offers 1.0.29.
+or the worker's status is unavailable. The 1.0.31 installer includes this Dashboard notice. The current signed feed offers 1.0.31 from 1.0.27.

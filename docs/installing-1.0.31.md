@@ -39,7 +39,8 @@ Debian package installation and tenant registration require internet access.
 ## Upgrade an existing server
 
 Sign in as an instance administrator and open **Admin → System → Updates**.
-Use the compatible signed offer shown for your installed release. The updater
+On an eligible Debian 13 amd64 server running 1.0.27 or later, choose
+**Check for updates**, then **Update Now** when 1.0.31 is offered. The updater
 verifies the download, waits for idle calls and takes a recovery backup.
 See the qualification before applying a new version. Keep a separate encrypted
 backup of the PBX.

@@ -2,7 +2,7 @@
 
 ## Debian 1.0.31 — 30 November 2026
 
-Debian 1.0.31 is the current complete installer for Debian 13 amd64. It adds scoped phone, meeting, contact and call-history APIs, Dashboard token creation and typed voice prompts. Hosted Team Admin uses plan eligibility and manual billing approval. The original archive passed clean installation. The published archive has the same installer and runtime. Windows Server remains on its 1.0.29 release track. The public Android APK is 1.0.19.
+Debian 1.0.31 is the current complete installer for Debian 13 amd64. It adds scoped phone, meeting, contact and call-history APIs, Dashboard token creation and typed voice prompts. Hosted Team Admin uses plan eligibility and manual billing approval. The original archive passed clean installation. The published archive has the same installer and runtime. The direct signed Debian upgrade from 1.0.27 to 1.0.31 passed through **Update Now**. Windows Server remains on its 1.0.29 release track. The public Android APK is 1.0.19.
 
 [Debian installation](installing-1.0.31.md) · [Qualification](release-1.0.31-local-qualification.md) · [Roadmap](../3CX.md)
 

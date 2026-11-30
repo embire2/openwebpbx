@@ -11,7 +11,7 @@ Update the Windows result only after checking the actual Windows package.
 | Component | Current status |
 |---|---|
 | Hosted Debian at call.openweb.co.za | **1.0.31**, with matching native Core and updater. [Hosted rollout](release-1.0.31-local-qualification.md#hosted-acceptance). |
-| Public Debian installer | **1.0.31** standalone for Debian 13 amd64. The signed Debian update channel offers 1.0.29 to installed Debian 1.0.27 or newer. [Installation](installing-1.0.31.md) · [Qualification](release-1.0.31-local-qualification.md) |
+| Public Debian installer | **1.0.31** standalone for Debian 13 amd64. The signed Debian channel offers 1.0.31 from 1.0.27. [Installation](installing-1.0.31.md) · [Qualification](release-1.0.31-local-qualification.md) |
 | Public Windows installer | **1.0.29**, complete standalone Windows Server 2025 x64 Desktop Experience installer. The signed update channel also offers 1.0.29 to existing Windows 1.0.27 installations. [Qualification](release-windows-1.0.29-qualification.md). |
 | Android | **1.0.19**. Server fixes do not imply an Android release. |
 

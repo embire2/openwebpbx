@@ -6,7 +6,7 @@ Updated **30 November 2026**. Start with this guide, then read the part of the [
 
 **Debian 1.0.31** is the public standalone installer for clean Debian 13 amd64. Hosted Main also runs 1.0.31. [Installation](docs/installing-1.0.31.md) · [Qualification](docs/release-1.0.31-local-qualification.md)
 
-- The original package passed isolated fresh setup. The downloadable package matches its installer and runtime. The signed channel for existing Debian servers offers 1.0.29 to installations on 1.0.27 or newer. Install 1.0.31 on a clean server.
+- The original package passed isolated fresh setup. The downloadable package matches its installer and runtime. The signed Debian channel offers 1.0.31 from 1.0.27.
 - Use customer archives only for authorized local inspection and isolated restore qualification. Keep unknown builds gated, imported trunks disabled and unsupported objects visible in Restore Report. Compare credentials and media privately.
 - The owner confirmed calling works on the live test PBX on 21 November. Record that pilot substep independently from carrier failover, an independently guided signup and the physical-device matrix. Use the existing caller and tenant boundaries when recording first-call results. [Roadmap](3CX.md)
 - The goal is functional 3CX-level workflows in an independent OpenWeb implementation. Proprietary 3CX clients and hosted services require OpenWeb equivalents. Keep each platform's delivered status separate from the broader parity goal.
@@ -16,7 +16,7 @@ Updated **30 November 2026**. Start with this guide, then read the part of the [
 | Component | Current state | Reference |
 | --- | --- | --- |
 | Hosted PBX at `call.openweb.co.za` | Application, native Core and updater **1.0.31**. The handover preserved eight phone registrations and 24 protected tables. | [Qualification](docs/release-1.0.31-local-qualification.md#hosted-acceptance) · [Tenant API](docs/tenant-admin-api.md) |
-| Debian PBX server | Public **1.0.31** standalone installer for Debian 13 amd64. The signed Debian update channel offers 1.0.29 to installed Debian 1.0.27 or newer. | [Install](docs/installing-1.0.31.md) · [Qualification](docs/release-1.0.31-local-qualification.md) |
+| Debian PBX server | Public **1.0.31** standalone installer for Debian 13 amd64. The signed Debian channel offers 1.0.31 from 1.0.27. | [Install](docs/installing-1.0.31.md) · [Qualification](docs/release-1.0.31-local-qualification.md) |
 | Windows PBX server | Public **1.0.29** standalone for Windows Server 2025 x64 with Desktop Experience. Existing Windows 1.0.27 installations can choose the signed 1.0.29 update from the Dashboard or Software Updates. | [Install](docs/installing-windows-1.0.29.md), [qualification](docs/release-windows-1.0.29-qualification.md) |
 | Android Free Phone | Public **1.0.19** APK. Google Play publication is pending. | [Android setup](docs/android.md), [tenant addresses](docs/android-tenant-addresses-1.0.18.md) |
 | Windows Free Phone | In development on its own branch. Separate from the working Windows server manager. | [Client plan](docs/windows-client-plan.md) |
@@ -43,6 +43,8 @@ The prior Windows 1.0.23 ordered-updater repair remains available as an additive
 ## Recent evidence worth carrying forward
 
 ### Debian 1.0.31
+
+- The direct signed 1.0.27 → 1.0.31 upgrade passed in an isolated Debian 13 guest. All six services were active and 11 protected table comparisons matched. [Signed upgrade evidence](docs/release-1.0.31-local-qualification.md#signed-upgrade)
 
 - Dashboard API token creation preselects the PBX. Both hosted API origins passed 15 authenticated feature reads and denied an unauthorized write, another PBX target and a revoked key.
 - Team Admin checks plan eligibility and records billing approval. The isolated database recovery fixture preserved approved or cancelled history and cancelled unapproved requests. [1.0.31 qualification](docs/release-1.0.31-local-qualification.md)

@@ -1752,9 +1752,10 @@
         "actual_qualified_starting_versions": [
           "1.0.27"
         ],
-        "qualification": "docs/release-1.0.29-local-qualification.md",
-        "purpose": "The signed 1.0.29 offer remains available for eligible installed systems. The 1.0.31 archive is a complete standalone installation for a clean Debian 13 server.",
-        "latest_signed_version": "1.0.29"
+        "qualification": "docs/release-1.0.31-local-qualification.md#signed-upgrade",
+        "purpose": "Use Admin → System → Updates for the signed 1.0.31 update on an eligible Debian 13 server.",
+        "latest_signed_version": "1.0.31",
+        "signed_channel_release": "https://github.com/embire2/openwebpbx/releases/tag/debian-update-v1.0.31"
       }
     },
     {
@@ -1830,5 +1831,31 @@
     "complete_server_packages": true,
     "fresh_install_previous_pbx_required": false,
     "existing_data_update_minima_are_separate": true
+  },
+  "signed_update_channels": {
+    "debian13-amd64": {
+      "version": "1.0.31",
+      "minimum_installed_version": "1.0.27",
+      "actual_qualified_starting_versions": [
+        "1.0.27"
+      ],
+      "qualification": "docs/release-1.0.31-local-qualification.md#signed-upgrade",
+      "tag": "debian-update-v1.0.31",
+      "release_id": 463827982,
+      "release_url": "https://github.com/embire2/openwebpbx/releases/tag/debian-update-v1.0.31",
+      "latest_feed_url": "https://github.com/embire2/openwebpbx/releases/latest/download/debian-update-manifest.json",
+      "released_feed": {
+        "url": "https://github.com/embire2/openwebpbx/releases/download/debian-update-v1.0.31/debian-update-manifest.json",
+        "bytes": 1224,
+        "sha256": "3f69fece902c61eb1aaf9e421988ca0cb302dbba23ba41bab8fe2fcfd62e0ee5",
+        "sequence": 1796066143,
+        "expires_at": "2027-05-29T19:15:43Z"
+      },
+      "package": {
+        "url": "https://github.com/embire2/openwebpbx/releases/download/v1.0.31/openwebpbx-1.0.31-debian13-amd64.tar.gz",
+        "bytes": 489051073,
+        "sha256": "4cdcf231d6936a4c2f6da34de0d25ba0e7c1f4b9b848bf27c940696c79841174"
+      }
+    }
   }
 }
