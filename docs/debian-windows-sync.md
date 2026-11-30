@@ -1,6 +1,6 @@
 # Debian changes to carry into Windows
 
-Updated **21 November 2026**. This is the change ledger for Windows catch-up,
+Updated **30 November 2026**. This is the change ledger for Windows catch-up,
 alongside the [release process](independent-platform-releases.md). Add a row
 for every Debian feature, calling fix, migration or deployment change. Keep
 the originating version and source commit even when Windows ships it later.
@@ -10,8 +10,8 @@ Update the Windows result only after checking the actual Windows package.
 
 | Component | Current status |
 |---|---|
-| Hosted Debian at call.openweb.co.za | **1.0.29**, with matching native Core and updater. [Hosted rollout](release-1.0.29-local-qualification.md#hosted-rollout). |
-| Public Debian installer | **1.0.29**, complete standalone installer. [Source tag](https://github.com/embire2/openwebpbx/tree/debian-v1.0.29). [Qualification](release-1.0.29-local-qualification.md). |
+| Hosted Debian at call.openweb.co.za | **1.0.31**, with matching native Core and updater. [Hosted rollout](release-1.0.31-local-qualification.md#hosted-acceptance). |
+| Public Debian installer | **1.0.31** standalone for Debian 13 amd64. The signed Debian update channel offers 1.0.29 to installed Debian 1.0.27 or newer. [Installation](installing-1.0.31.md) · [Qualification](release-1.0.31-local-qualification.md) |
 | Public Windows installer | **1.0.29**, complete standalone Windows Server 2025 x64 Desktop Experience installer. The signed update channel also offers 1.0.29 to existing Windows 1.0.27 installations. [Qualification](release-windows-1.0.29-qualification.md). |
 | Android | **1.0.19**. Server fixes do not imply an Android release. |
 
@@ -23,6 +23,20 @@ retain their original source/version scope; later hosted overlays are separate.
 ## Windows 1.0.29 installation and signed update
 
 The Windows package carries the shared Update 10 parser, clearer Software Updates page, restore upload diagnostics and First Calls controls. Native build checks and a clean Windows Server 2025 installation passed. An existing Windows 1.0.27 test PBX completed the signed 1.0.29 upgrade from the Dashboard. Full Windows 3CX restore and opt-in unattended Windows updates remain open. [Windows qualification](release-windows-1.0.29-qualification.md)
+
+## Debian 1.0.31 — 29 November 2026
+
+| ID | Debian change | Windows follow-up |
+| --- | --- | --- |
+| D31-01 | Dashboard token creation links to the selected PBX. Tenant-wide and PBX-scoped presets are available. | Qualify the Dashboard entry and scope selection using Windows authentication and routing. |
+| D31-02 | Dedicated forwarding, voicemail, office routing, recording and routing-destination APIs. Meetings enforce host ownership. Contacts, history and personal recording reads have scoped endpoints. | Run the extension and authorization fixtures using Windows database, calling engine and media paths. |
+| D31-03 | Hosted Team Admin add-on eligibility, enrollment and manual approval. Debian migration and full-backup compatibility are included. | Verify shared API and documentation behavior, including clear unavailability of hosted billing on an ordinary self-hosted instance. |
+
+## Local Debian 1.0.30 — 27 November 2026
+
+| ID | Debian change | Windows follow-up |
+| --- | --- | --- |
+| D30-01 | Eleven v4 prompt authoring and tenant-scoped WAV preview in Call Handling and Voicemail. Keoma defaults alongside six UK male and two UK female voices. Call Me Back supports a voice per prompt. Long text is generated in sections and saved as one recording. [Greetings](greetings.md) | Qualify the new native worker, private voice configuration, schema migration, long WAV playback and active-greeting preservation on Windows. |
 
 ## Debian 1.0.29 — 21 November 2026
 

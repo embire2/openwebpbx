@@ -1,16 +1,13 @@
 # OpenWeb PBX working guide
 
-Updated **21 November 2026**. Start with this guide, then read the part of the [roadmap](3CX.md) that covers your task. The roadmap is the active list of delivered workflows, next work and open acceptance criteria. [Feature coverage](docs/feature-coverage.md) and the release records provide deeper evidence.
+Updated **30 November 2026**. Start with this guide, then read the part of the [roadmap](3CX.md) that covers your task. The roadmap tracks delivered workflows and open acceptance criteria. [Feature coverage](docs/feature-coverage.md)
 
-## Debian 1.0.29 qualification
+## Current Debian release
 
-The **Debian 1.0.29** release is a complete standalone installer. The source adds unchanged-voice detection and recoverable temporary files, private disk-backed large restore uploads, and saved **First Calls** blockers with a next step. Use an isolated host for destructive qualification and retain hosted evidence separately. [Installation guide](docs/installing-1.0.29.md)
+**Debian 1.0.31** is the public standalone installer for clean Debian 13 amd64. Hosted Main also runs 1.0.31. [Installation](docs/installing-1.0.31.md) · [Qualification](docs/release-1.0.31-local-qualification.md)
 
-- Use customer backup archives only for authorized inspection and isolated restore qualification. Keep unknown builds gated, imported trunks disabled and unsupported source objects visible in Restore Report. Compare credentials and media privately.
-- The Debian page uses the existing independent signed updater, opt-in policy and daily UTC window. **Update Now** submits a manual request that waits for idle calls. Windows import qualification and explicit automatic-install consent are tracked for the next Windows pass. Existing Windows policy needs to preserve manual approval until an administrator gives fresh consent. [Windows catch-up](docs/debian-windows-sync.md)
-- The Debian 1.0.29 release has exact package verification, a clean install and a separate signed upgrade. See the original evidence for each older package and hosted rollout. [1.0.29 qualification](docs/release-1.0.29-local-qualification.md) · [1.0.28 qualification](docs/release-1.0.28-local-qualification.md)
-- The exact 1.0.29 installer passed an isolated clean Debian 13 installation with a newly created PostgreSQL database, six running services, administrator sign-in over local HTTPS and all 4,915 system WAVs verified. The guest used the normal registration gate with a local certificate. External activation remains a separate check. [Clean installation evidence](docs/release-1.0.29-local-qualification.md#complete-installer)
-- A separate guest completed the signed 1.0.27 to 1.0.29 upgrade using **Update Now** after a first request failed before applying changes. The retry preserved ten protected database tables and the update policy, started all six services, and verified 4,915 voice files and their pack marker with zero rewrites. The test used scoped bulk filesystem flush batching. [Signed upgrade evidence](docs/release-1.0.29-local-qualification.md#signed-upgrade-on-the-test-host)
+- The original package passed isolated fresh setup. The downloadable package matches its installer and runtime. The signed channel for existing Debian servers offers 1.0.29 to installations on 1.0.27 or newer. Install 1.0.31 on a clean server.
+- Use customer archives only for authorized local inspection and isolated restore qualification. Keep unknown builds gated, imported trunks disabled and unsupported objects visible in Restore Report. Compare credentials and media privately.
 - The owner confirmed calling works on the live test PBX on 21 November. Record that pilot substep independently from carrier failover, an independently guided signup and the physical-device matrix. Use the existing caller and tenant boundaries when recording first-call results. [Roadmap](3CX.md)
 - The goal is functional 3CX-level workflows in an independent OpenWeb implementation. Proprietary 3CX clients and hosted services require OpenWeb equivalents. Keep each platform's delivered status separate from the broader parity goal.
 
@@ -18,8 +15,8 @@ The **Debian 1.0.29** release is a complete standalone installer. The source add
 
 | Component | Current state | Reference |
 | --- | --- | --- |
-| Hosted PBX at `call.openweb.co.za` | Application, native Core and updater **1.0.29**. | [Hosted rollout](docs/release-1.0.29-local-qualification.md#hosted-rollout), [tenant administration API](docs/tenant-admin-api.md) |
-| Debian PBX server | Public **1.0.29**, Debian 13 amd64, complete standalone installer. The signed existing-data offer starts at Debian 1.0.27. | [Install](docs/installing-1.0.29.md), [qualification](docs/release-1.0.29-local-qualification.md) |
+| Hosted PBX at `call.openweb.co.za` | Application, native Core and updater **1.0.31**. The handover preserved eight phone registrations and 24 protected tables. | [Qualification](docs/release-1.0.31-local-qualification.md#hosted-acceptance) · [Tenant API](docs/tenant-admin-api.md) |
+| Debian PBX server | Public **1.0.31** standalone installer for Debian 13 amd64. The signed Debian update channel offers 1.0.29 to installed Debian 1.0.27 or newer. | [Install](docs/installing-1.0.31.md) · [Qualification](docs/release-1.0.31-local-qualification.md) |
 | Windows PBX server | Public **1.0.29** standalone for Windows Server 2025 x64 with Desktop Experience. Existing Windows 1.0.27 installations can choose the signed 1.0.29 update from the Dashboard or Software Updates. | [Install](docs/installing-windows-1.0.29.md), [qualification](docs/release-windows-1.0.29-qualification.md) |
 | Android Free Phone | Public **1.0.19** APK. Google Play publication is pending. | [Android setup](docs/android.md), [tenant addresses](docs/android-tenant-addresses-1.0.18.md) |
 | Windows Free Phone | In development on its own branch. Separate from the working Windows server manager. | [Client plan](docs/windows-client-plan.md) |
@@ -44,6 +41,11 @@ The prior Windows 1.0.23 ordered-updater repair remains available as an additive
 5. **Keep guidance honest and useful.** Update affected roadmap IDs, release notes and operator guides when evidence changes. Preserve the existing 133 goals and **21 accepted / 72 partial / 40 planned** baseline until a relevant acceptance criterion is met. Add substeps under stable IDs for newly discovered work. Keep failures and sensitive evidence outside public summaries.
 
 ## Recent evidence worth carrying forward
+
+### Debian 1.0.31
+
+- Dashboard API token creation preselects the PBX. Both hosted API origins passed 15 authenticated feature reads and denied an unauthorized write, another PBX target and a revoked key.
+- Team Admin checks plan eligibility and records billing approval. The isolated database recovery fixture preserved approved or cancelled history and cancelled unapproved requests. [1.0.31 qualification](docs/release-1.0.31-local-qualification.md)
 
 ### Hosted Debian 1.0.29, deployed 21 November
 

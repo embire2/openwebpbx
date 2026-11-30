@@ -6,7 +6,7 @@
 system. A clean installation requires no earlier OpenWeb PBX version. The
 complete package supplies the application, calling engine, database setup,
 registration, background services, system prompts and updater together.
-[Debian installation](installing-1.0.29.md) ·
+[Debian installation](installing-1.0.31.md) ·
 [Windows installation](installing-windows-1.0.29.md).
 
 **Existing server:** use its Updates page to preserve the current configuration
@@ -17,7 +17,7 @@ clear trust to skip them.
 
 | Component | Complete new installation | Updating an existing installation |
 | --- | --- | --- |
-| Debian 13 amd64 | Public **1.0.29**, complete standalone installer | Independent signed feed admits installed Debian 1.0.27 or newer. The actual signed 1.0.27 → 1.0.29 upgrade passed on the test host. [Qualification](release-1.0.29-local-qualification.md#signed-upgrade-on-the-test-host). |
+| Debian 13 amd64 | Public **1.0.31**, complete standalone installer. [Install](installing-1.0.31.md) | The signed channel for existing Debian servers offers 1.0.29 to installations on 1.0.27 or newer. Install 1.0.31 on a clean server. |
 | Windows Server 2025 x64 Desktop Experience | Public **1.0.29**, complete standalone installer. [Install](installing-windows-1.0.29.md). | Independent signed feed offers **1.0.29**. The direct signed 1.0.27 → 1.0.29 step passed through Dashboard **Update Now**. Earlier eligible servers use the ordered path. [Signed qualification](release-windows-1.0.29-qualification.md#signed-upgrade-from-windows-1027) · [Legacy ordered updater](windows-upgrade-path-repair.md). |
 | Android | Public **1.0.19** native app | Its own server/API compatibility and app update policy. |
 
@@ -27,7 +27,7 @@ older PBX or apply a separate PBX repair to complete fresh setup. Historical
 patches and earlier qualified transitions remain available for existing users.
 [Full-release policy](independent-platform-releases.md#every-server-release-is-a-complete-installer).
 
-## Debian 1.0.29
+## Debian
 
 Open **Admin → System → Updates** as an instance administrator. **Installed
 version** identifies the running server. **Available release** shows a newer,
@@ -39,7 +39,7 @@ prepares the download if needed, waits for active calls to finish, backs up the
 installation and verifies recovery if installation fails. This manual request
 can run outside the automatic window. **Install automatically** remains an
 explicit policy choice. Save a daily UTC window and use the displayed browser
-time to confirm the next start. [Debian installer](installing-1.0.29.md)
+time to confirm the next start. [Debian installer](installing-1.0.31.md)
 
 ## Windows Server 1.0.29
 
@@ -132,7 +132,7 @@ updater and signed **windows-update-manifest.json**. The signed
 **windows-upgrade-path.json** retains the supported ordered history for
 earlier Windows releases. The Debian 1.0.29 and Android 1.0.19 feeds each
 have their own publisher metadata. [Windows Server updates](windows-server-updates.md) ·
-[Debian installation](installing-1.0.29.md)
+[Debian installation](installing-1.0.31.md)
 
 ## Android phones
 
@@ -160,6 +160,5 @@ On the hosted PBX, instance administrators see **Review update** on the
 Dashboard when the current worker has a compatible signed Debian release
 available. The link opens **Software Updates**, where **Update Now** waits
 for active calls to finish. The notice is hidden when the server is current
-or the worker's status is unavailable. This hosted change is also in source
-for the next Debian installer. Already published standalone archives retain
-their original interfaces.
+or the worker's status is unavailable. The 1.0.31 installer includes this Dashboard notice. The signed feed for
+existing Debian servers still offers 1.0.29.
