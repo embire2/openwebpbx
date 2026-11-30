@@ -1,7 +1,91 @@
 {
-  "reviewed_on": "2026-11-22",
+  "reviewed_on": "2026-11-30",
   "repository": "embire2/openwebpbx",
   "releases": [
+    {
+      "version": "1.0.31",
+      "component": "Debian server",
+      "url": "https://github.com/embire2/openwebpbx/releases/tag/debian-v1.0.31",
+      "published_at": "2026-11-30T14:08:05Z",
+      "publication_status": "published",
+      "prerelease": false,
+      "build_source_commit": "ec29cacc52d8b3f07cb89b65012feae5d75b7697",
+      "build_sources": {
+        "debian": "ec29cacc52d8b3f07cb89b65012feae5d75b7697"
+      },
+      "public_source_commit": "d247ff7a82074b8faf6227c3d35b06242ace0e4c",
+      "source_tags": {
+        "debian": "debian-v1.0.31"
+      },
+      "fresh_install": {
+        "package_type": "full",
+        "previous_installation_required": false,
+        "minimum_existing_version": null,
+        "separate_pbx_patches_required": false,
+        "operating_system": "Debian 13 amd64",
+        "entrypoint": "install.sh",
+        "local_postgresql_setup_included": true
+      },
+      "update_compatibility": {
+        "latest_signed_version": "1.0.29",
+        "minimum_installed_version": "1.0.27",
+        "qualification": "docs/release-1.0.29-local-qualification.md",
+        "purpose": "The signed 1.0.29 offer remains available for eligible installed systems. The 1.0.31 archive is a complete standalone installation for a clean Debian 13 server."
+      },
+      "qualification": "docs/release-1.0.31-local-qualification.md",
+      "canonical_tar_mirror": "https://github.com/embire2/openwebpbx/releases/download/v1.0.31/openwebpbx-1.0.31-debian13-amd64.tar.gz",
+      "scope": "Complete standalone Debian 13 amd64 installer. The original archive passed clean setup. The downloadable archive has the same installer and runtime with public documentation. This release includes Dashboard API token creation, scoped extension and meeting controls, contacts and call-history workflows and typed prompt narration.",
+      "assets": [
+        {
+          "name": "SHA256SUMS",
+          "bytes": 666,
+          "sha256": "329bd8189d2ce868869e94c023f2310c6f23e5387a67ecf3932a1aa95f2e624c",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/debian-v1.0.31/SHA256SUMS"
+        },
+        {
+          "name": "debian-update-manifest.json",
+          "bytes": 1224,
+          "sha256": "7c3263fa67258b63f7cb833d3adec55a2ecf2533a6fb08474fc9a16feed53df0",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/debian-v1.0.31/debian-update-manifest.json"
+        },
+        {
+          "name": "installing-1.0.31.md",
+          "bytes": 2990,
+          "sha256": "7e97abf14172c6854aebaf28f8bdc1827c7e26abda3a1e037de7bed0fe44ca97",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/debian-v1.0.31/installing-1.0.31.md"
+        },
+        {
+          "name": "openwebpbx-1.0.31-debian-source.tar.gz",
+          "bytes": 51022050,
+          "sha256": "7c77ebee9239b0bb47af6f9470bab01a0ccc3dace7a83aff2cac45071f57b3af",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/debian-v1.0.31/openwebpbx-1.0.31-debian-source.tar.gz"
+        },
+        {
+          "name": "openwebpbx-1.0.31-debian13-amd64.tar.gz",
+          "bytes": 489051073,
+          "sha256": "4cdcf231d6936a4c2f6da34de0d25ba0e7c1f4b9b848bf27c940696c79841174",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/debian-v1.0.31/openwebpbx-1.0.31-debian13-amd64.tar.gz"
+        },
+        {
+          "name": "update-manifest.json",
+          "bytes": 1404,
+          "sha256": "fc096a1524fc6eec7fd79239006f8117b0f5283e5ea5336f1ac2345abed5f8b8",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/debian-v1.0.31/update-manifest.json"
+        },
+        {
+          "name": "windows-update-manifest.json",
+          "bytes": 1204,
+          "sha256": "8844b79c27ec87973fa21f3e580267b60be0118553e708d2791b9883c6fe933a",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/debian-v1.0.31/windows-update-manifest.json"
+        },
+        {
+          "name": "windows-upgrade-path.json",
+          "bytes": 1992,
+          "sha256": "da2e0130e0fa88c433a41dcc573b8c0ce17a7b3a72c4b41b905c6043f586484e",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/debian-v1.0.31/windows-upgrade-path.json"
+        }
+      ]
+    },
     {
       "version": "1.0.29",
       "component": "Windows server",
@@ -281,7 +365,7 @@
       },
       "signed_feed_sequence": 1794929086,
       "canonical_tar_mirror": "https://github.com/embire2/openwebpbx/releases/download/v1.0.27/openwebpbx-1.0.27-debian13-amd64.tar.gz",
-      "scope": "Complete standalone Debian13 installer27: no previous PBX or separate patch required. Actual clean installation, full package/no-write checks, normal verified-owner setup,54UI/API controls, synthetic two-way SIP/RTP and automatic reboot pass. Actual original26\u219227 signed update preserves195tables/full schema/roles,324private files/media and original credentials; unchanged22/23 transition/rollback evidence is explicitly reused. HostedMain26/Windows23/Android19 and broader roadmap remain separate.",
+      "scope": "Complete standalone Debian13 installer27: no previous PBX or separate patch required. Actual clean installation, full package/no-write checks, normal verified-owner setup,54UI/API controls, synthetic two-way SIP/RTP and automatic reboot pass. Actual original26→27 signed update preserves195tables/full schema/roles,324private files/media and original credentials; unchanged22/23 transition/rollback evidence is explicitly reused. HostedMain26/Windows23/Android19 and broader roadmap remain separate.",
       "assets": [
         {
           "name": "debian-update-manifest.json",
@@ -1653,7 +1737,7 @@
       "name": "Debian 13",
       "architecture": "amd64",
       "status": "published complete standalone installer; no previous PBX required",
-      "version": "1.0.29",
+      "version": "1.0.31",
       "fresh_install": {
         "package_type": "full",
         "previous_installation_required": false,
@@ -1669,7 +1753,8 @@
           "1.0.27"
         ],
         "qualification": "docs/release-1.0.29-local-qualification.md",
-        "purpose": "Compatibility for signed updates that preserve existing data. A clean installation uses the complete archive directly."
+        "purpose": "The signed 1.0.29 offer remains available for eligible installed systems. The 1.0.31 archive is a complete standalone installation for a clean Debian 13 server.",
+        "latest_signed_version": "1.0.29"
       }
     },
     {
@@ -1736,9 +1821,9 @@
     "package": "https://github.com/embire2/openwebpbx/releases/download/v1.0.19/openwebpbx-1.0.19-admin-update.tar.gz"
   },
   "hosted_core": {
-    "version": "1.0.29",
-    "source_commit": "96441f3484c75d265c88b80becb1e9f71bdbb6f1",
-    "status": "Hosted Debian web application, Core and updater 1.0.29. The idle rollout verified the recovery checkpoint, protected configuration tables and registered phones. Debian and Windows release qualification is tracked separately.",
+    "version": "1.0.31",
+    "source_commit": "ec29cacc52d8b3f07cb89b65012feae5d75b7697",
+    "status": "Hosted Debian web application, Core and updater 1.0.31. Token creation from the Dashboard, scoped team phone APIs and Team Admin enrollment are available. The hosted verification and standalone install have separate evidence.",
     "calling_fix_commit": "06f139229881aa7ce87219583fb5c7caef859084"
   },
   "installer_policy": {
