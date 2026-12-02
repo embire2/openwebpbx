@@ -17,6 +17,18 @@ the 1.0.31 installation structure, with synthetic data in the feature checks.
 Full backup testing reproduced the upgraded schema and confirmed that legacy
 scheduled wake-ups were cancelled safely after a full restore.
 
+The native phone test also delivered exactly one scheduled wake-up to the
+current stay. It cancelled a previous stay’s pending call before any SIP
+INVITE. Two completed minibar calls with the same receipt created one charge.
+The first maximum-length keypad test saved the charge and played three
+unnecessary invalid-entry prompts. The correction passed a repeat with
+a 10-digit room, 4-digit item, 2-digit quantity and 8-digit receipt, each
+terminated by #. The accepted run played zero invalid-entry prompts.
+
+The hosted gateway response history uses the enabled FreeSWITCH observer.
+System status, readiness, certificates, storage and backup checks also run
+on clean installations.
+
 The hotel dial codes are opt-in per PBX. The minibar integration uses its
 documented HTTPS connector contract. Hardware and vendor PMS acceptance and
 Windows package qualification remain separate roadmap items.

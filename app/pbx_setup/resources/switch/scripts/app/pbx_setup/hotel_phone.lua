@@ -39,7 +39,10 @@ function Hotel.run(session,db,domain,actor,actor_number,code,sound_root)
     end
     local function read(name,min,max,pattern,terminators)
         if not session:ready() then return '' end
-        return session:playAndGetDigits(min,max,2,8000,terminators or '',prompt(name),prompt('invalid'),pattern,2500) or ''
+        -- Keep a keypad field open for its pound terminator at the valid limit.
+        -- The field's anchored pattern still rejects an extra digit.
+        local capture_max=terminators=='#' and min<max and max+1 or max
+        return session:playAndGetDigits(min,capture_max,2,8000,terminators or '',prompt(name),prompt('invalid'),pattern,2500) or ''
     end
     local function confirm()
         if not session:ready() then return false end
