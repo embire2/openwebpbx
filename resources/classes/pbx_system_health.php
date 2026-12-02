@@ -25,7 +25,9 @@ final class pbx_system_health {
             self::check('database','Configuration database','success','The PBX could read its configuration.'),
             self::core(),
             self::observer($scope,$now),
-            self::certificate(self::certificateProbe((string)$scope['domain_name']),$now),
+            self::certificate(self::certificateProbe(self::certificateHost(
+                (string)$scope['domain_name'],pbx_paths::host(),$_SERVER['HTTP_HOST']??null
+            )),$now),
         ];
         $instance=(new pbx_backups($this->db))->canView();
         if ($instance) {
@@ -62,6 +64,14 @@ final class pbx_system_health {
                 'Review open phone incidents and check the phone service.',$stamp);
         }
         return self::check('observer','Phone service monitor','success','The phone monitor completed its recent checks.','',$stamp);
+    }
+
+    public static function certificateHost(string $domain,string $portal,mixed $requestHost): string {
+        // A shared HTTPS portal can serve an active PBX whose SIP realm differs.
+        // Accept only the configured portal or the selected PBX's own host.
+        $host=is_string($requestHost)?strtolower($requestHost):'';
+        if (str_ends_with($host,':443')) $host=substr($host,0,-4);
+        return in_array($host,[strtolower($domain),strtolower($portal)],true)?$host:$domain;
     }
 
     private static function certificateProbe(string $host): ?array {

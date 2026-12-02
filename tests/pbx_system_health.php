@@ -30,7 +30,9 @@ foreach ([[[],'success'],[['enabled'=>false],'disabled'],[['state'=>'failed'],'d
     check(pbx_system_health::backupState($changes+$backup,$now)['state']===$expected,'Backup state');
 }
 check(pbx_system_health::backupState(null,$now)['state']==='unavailable','Missing backup monitor');
-echo "21 system health checks passed.\n";
+check(pbx_system_health::certificateHost('pbx.example.test','portal.example.test','PORTAL.EXAMPLE.TEST:443')==='portal.example.test','Shared portal certificate host');
+check(pbx_system_health::certificateHost('pbx.example.test','portal.example.test','another.example.test')==='pbx.example.test','Ignore unrelated host headers');
+echo "23 system health checks passed.\n";
 
 $socket=getenv('OWPBX_HEALTH_TEST_SOCKET');
 if (!$socket) return;

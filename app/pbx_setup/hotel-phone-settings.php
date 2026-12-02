@@ -7,7 +7,7 @@ header('Referrer-Policy: no-referrer');
 try{
     $hotelPhone=new pbx_hotel_phone;
     $choices=$hotelPhone->phoneChoices();
-    $settings=$hotelPhone->settings();
+    $hotelSettings=$hotelPhone->settings();
 }catch(Throwable){
     http_response_code(403);
     exit('Hotel phone settings require access to an active PBX.');
@@ -47,10 +47,10 @@ $token=(new token)->create($page);
       <p>Choose an unused code beginning with <strong>*88</strong> and enter three more digits. Leave a code blank to turn off that menu.</p>
       <div class="setup-fields">
         <label>Guest wake-up code
-          <input name="wake_code" type="tel" pattern="[*]88[0-9]{3}" maxlength="6" value="<?= $e($settings['wake_code']) ?>" placeholder="*88001">
+          <input name="wake_code" type="tel" pattern="[*]88[0-9]{3}" maxlength="6" value="<?= $e($hotelSettings['wake_code']) ?>" placeholder="*88001">
         </label>
         <label>Housekeeping code
-          <input name="housekeeping_code" type="tel" pattern="[*]88[0-9]{3}" maxlength="6" value="<?= $e($settings['housekeeping_code']) ?>" placeholder="*88002">
+          <input name="housekeeping_code" type="tel" pattern="[*]88[0-9]{3}" maxlength="6" value="<?= $e($hotelSettings['housekeeping_code']) ?>" placeholder="*88002">
         </label>
       </div>
       <p>Checked-in guests can set, hear or cancel their room’s wake-up call. The menu uses the PBX’s local timezone.</p>
@@ -60,7 +60,7 @@ $token=(new token)->create($page);
         <?php if(!$choices): ?><p>Add an enabled staff extension to choose a phone.</p><?php endif; ?>
         <div class="admin-members">
           <?php foreach($choices as $id=>$phone): ?>
-            <label class="setup-check-label"><input type="checkbox" name="housekeeping_phones[]" value="<?= $e($id) ?>" <?= in_array($id,$settings['phones'],true)?'checked':'' ?>>
+            <label class="setup-check-label"><input type="checkbox" name="housekeeping_phones[]" value="<?= $e($id) ?>" <?= in_array($id,$hotelSettings['phones'],true)?'checked':'' ?>>
               <span><?= $e($phone['label']) ?></span>
             </label>
           <?php endforeach; ?>
