@@ -110,8 +110,11 @@ local function deliver()
         if not agent then retry('Waiting for an available agent and call route',30);return end
     else
         local room
-        query('select occupied from v_pbx_hotel_rooms where domain_uuid=:domain and number=:number',{domain=job.domain_uuid,number=job.target_number},function(r) room=r end)
+        query('select occupied,stay_uuid from v_pbx_hotel_rooms where domain_uuid=:domain and number=:number',{domain=job.domain_uuid,number=job.target_number},function(r) room=r end)
         if not room or (room.occupied~='t' and room.occupied~='true') then finish('cancelled','Room is checked out');return end
+        if job.hotel_stay_uuid and job.hotel_stay_uuid~='' and job.hotel_stay_uuid~=room.stay_uuid then
+            finish('cancelled','Wake-up belongs to a previous stay');return
+        end
         agent=config.users[job.target_number]
         if not user_free(agent) then retry('Room phone unavailable',60);return end
     end

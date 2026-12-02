@@ -779,6 +779,26 @@ def reconcile_team_admin(settings):
     query(settings, "update v_pbx_team_admin_orders set status='cancelled',cancelled_at=now() where status='pending'")
 
 
+def reconcile_hotel_and_phone_health_schema(settings):
+    # Full archives supply their original schema. Feature-code authorization is
+    # off by default in earlier archives and a recovered wake-up must be
+    # reviewed or scheduled again before the call worker resumes.
+    phone_health = ordinary(WEB_VERSION.parent / 'app/pbx_setup/resources/phone_health.sql')
+    query(settings, phone_health.read_text(encoding='utf-8'))
+    if query(settings, "select to_regclass('v_pbx_hotel_rooms') is not null") != 't':
+        return
+    for relative in ('pbx_setup/resources/hotel-front-desk.sql',
+                     'pbx_setup/resources/hotel-phone.sql',
+                     'pbx_hotel_minibar/resources/install.sql'):
+        schema = ordinary(WEB_VERSION.parent / 'app' / relative)
+        query(settings, schema.read_text(encoding='utf-8'))
+    query(settings, """
+        UPDATE v_pbx_jobs SET state='cancelled', last_result='Wake-up cancelled during instance restore',
+          lease_until=NULL, call_uuid=NULL, agent_number=NULL, updated_at=clock_timestamp()
+        WHERE kind='wakeup' AND state IN ('waiting','starting','calling')
+    """)
+
+
 def meeting_transport_files(manifest):
     pair={'runtime-config/meet-ca.pem','freeswitch-config/tls/openweb-meet/wss.pem'}
     present=pair.intersection(manifest['files'])
@@ -1076,6 +1096,7 @@ def _restore(source, password, settings, *, dry_run=False, confirm_database=None
             apply_voicemail_policy(settings)
             apply_narration_schema(settings)
             reconcile_team_admin(settings)
+            reconcile_hotel_and_phone_health_schema(settings)
             restore_meeting(settings)
             if meeting_proxy:
                 reload_meeting_proxy()

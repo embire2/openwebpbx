@@ -4,6 +4,16 @@
 
 **133 goals · 21 accepted · 72 partial · 40 planned.** This review updates the evidence and delivery order. It closes no new full-equivalence goal. The counts describe the existing checklist, not a percentage of the work. The detailed earlier release and failure records remain available in the [frozen previous roadmap](https://github.com/embire2/openwebpbx/blob/da38c916eb4bb3cfebf9fd7c060f71c8e94a2c02/3CX.md).
 
+## Debian 1.0.32 private delivery
+
+The Debian pass implements room-phone wake-ups (`HOTEL-03`), housekeeping
+dial codes (`HOTEL-04`) and minibar entry and posting (`HOTEL-05`). It closes
+the scoped Debian workflows for front-desk roles (`HOTEL-09`) and system
+health and alerts (`REPORT-06`). The installation and signed update listing
+continues to identify public 1.0.31. The cross-platform checklist and public
+release counts retain their broader acceptance criteria.
+[1.0.32 qualification](docs/release-1.0.32-local-qualification.md)
+
 ## What is already delivered
 
 | Area | Developed and verified | Still open for 3CX-level use |
@@ -180,12 +190,16 @@ Current import evidence is in [V20 restore](docs/v20-restore.md). The [carrier c
 - [ ] **HOTEL-01 — Guest identity on phones (Partial).** Update and clear guest names in directories and supported handsets during check-in/out. Done when reprovisioning updates the actual room phone and the next guest sees no previous identity.
 - [ ] **HOTEL-02 — Finish guest-data clearing (Partial).** Define and implement room voicemail/recording deletion and retention controls. Done when checkout enforces the selected policy in indexes, private media and archives; 1.0.2 clears mailbox indexes but retains private audio under operator retention.
 - [ ] **HOTEL-03 — Guest wake-up menu (Build).** Let guests schedule, review and cancel wake-ups from their room phone. Done when room identity, timezone, invalid entry and confirmation are tested with actual calls.
+  - [x] **Debian 1.0.32.** Authenticated Debian room-phone calls scheduled, reviewed and cancelled a wake-up, refused invalid time and handled a vacant room. [Qualification](docs/release-1.0.32-local-qualification.md)
 - [ ] **HOTEL-04 — Housekeeping by phone (Build).** Add authorized room-status dial codes and mappings. Done when staff can update the correct room and rejected codes cannot affect another tenant.
+  - [x] **Debian 1.0.32.** Authorized Debian housekeeping calls updated the selected room. The tests refused an unauthorized phone and preserved the same room number in another tenant. [Qualification](docs/release-1.0.32-local-qualification.md)
 - [ ] **HOTEL-05 — Minibar entry (Build).** Provide item/quantity entry and delivery to the connected hotel system. Done when duplicate submissions and connection failures cannot double-charge a stay.
+  - [x] **Debian 1.0.32.** The Debian minibar accepts web and approved phone entries. Isolated HTTPS connector and ledger checks verified lost-acknowledgement replay, and PostgreSQL restore preserved posted and pending entries. [Qualification](docs/release-1.0.32-local-qualification.md)
 - [ ] **HOTEL-06 — Call charging and guest account (Build).** Add rates, rounding, charge records and PMS posting/export. Done when sample stays reconcile to their actual calls, including retries and checkout boundaries.
 - [ ] **HOTEL-07 — Fidelio/FIAS connection (Build; needs a test PMS for qualification).** Add setup, check-in/out, room state, wake-ups and supported charge messages. Done when a real or vendor-approved test system passes reconnect and message-replay checks.
 - [ ] **HOTEL-08 — Mitel-compatible connection (Build; needs a test PMS for qualification).** Implement the supported SX2000 operations and disclose protocol limits. Done when hotel operations pass; do not label phone-charge posting available through a protocol that lacks it.
 - [ ] **HOTEL-09 — Front-desk permissions and workflow (Partial).** Provide simple room search, stay changes and reception/housekeeping roles. Done when staff can perform their tasks without broader PBX privileges and all guest-affecting actions are traceable.
+  - [x] **Debian 1.0.32.** The Debian receptionist and housekeeping board passed room, stay, audit, department and repeat form tests, including a compatibility trigger for a code rollback. [Qualification](docs/release-1.0.32-local-qualification.md)
 - [ ] **HOTEL-10 — Full hotel acceptance test (Verify).** Run a stay from arrival to checkout on both platforms, including unanswered wake-up escalation, room move, outside-call restrictions, DND and a subsequent guest. Done when phone, PMS, billing and privacy results agree; depends on the preceding hotel tasks and CALL-07.
 
 Comparison details: [3CX Hotel Module](https://www.3cx.com/docs/hotel-pbx/) and [PMS interfaces](https://www.3cx.com/docs/pms-integration/). OpenWeb's current subset is documented in [Hotel Services](docs/callbacks-and-hotels.md).
@@ -208,6 +222,7 @@ Comparison details: [3CX Hotel Module](https://www.3cx.com/docs/hotel-pbx/) and 
 - [ ] **REPORT-04 — Media lifecycle (Partial).** Add storage usage, configurable retention, archive/retrieval and deletion history. Done when playback permissions and retention remain correct after moves, restores and guest checkout.
 - [ ] **REPORT-05 — Data connections (Build).** Provide scoped call/event exports and supported database/analytics connectors for external dashboards. Done when reconnects and repeated delivery neither lose nor double-count events.
 - [ ] **REPORT-06 — System health and alerts (Partial).** Phone Health & Recovery has scoped incidents, verified office recovery and optional global-mail alerts. Finish service/storage/backup/certificate monitoring, safe diagnostic exports and useful tenant-scoped notices. Preserve the original provider failure and safe response code when a registration problem clears. See [Phone Health](docs/phone-health.md).
+  - [x] **Debian 1.0.32.** Debian adds system, storage, backup and certificate checks, scoped diagnostics and a dashboard notice. Registration recovery retains the first failure and safe provider response. [Qualification](docs/release-1.0.32-local-qualification.md)
 
 ## P2 — Business integrations and automation
 

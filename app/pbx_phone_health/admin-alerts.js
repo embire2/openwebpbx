@@ -12,9 +12,10 @@
    if(value.domain_uuid!==content.dataset.healthDomain||!value.summary)throw new Error('Wrong PBX');
    const offices=value.summary.blocked_offices,providers=value.summary.provider_failures,offline=value.summary.offline,issues=value.summary.issues;
    if(![offices,providers,offline,issues].every(n=>Number.isSafeInteger(n)&&n>=0))throw new Error('Invalid health');
-   if(issues||!value.available){
-    const text=document.createElement('strong');text.textContent=offices?'Office phones are blocked.':providers?'A phone provider needs attention.':offline?'Some phones are offline.':'Phone health checks are unavailable.';
-    const detail=document.createElement('p');detail.textContent=`${offices} blocked offices · ${providers} provider problems · ${offline} offline phones`;
+   const system=Array.isArray(value.system_health?.checks)?value.system_health.checks.find(check=>check.state==='danger'):null;
+   if(issues||!value.available||system){
+    const text=document.createElement('strong');text.textContent=offices?'Office phones are blocked.':providers?'A phone provider needs attention.':system?'A system check needs action.':offline?'Some phones are offline.':'Phone health checks are unavailable.';
+    const detail=document.createElement('p');detail.textContent=system&&!offices&&!providers?system.title+' · '+system.message:`${offices} blocked offices · ${providers} provider problems · ${offline} offline phones`;
     const link=document.createElement('a');link.className='setup-button';link.href='/app/pbx_phone_health/';link.textContent='Open Phone Health';banner.replaceChildren(text,detail,link);banner.hidden=false;
    }else banner.hidden=true;
   }catch(_){banner.replaceChildren(document.createTextNode('Phone health checks are unavailable. '));const link=document.createElement('a');link.href='/app/pbx_phone_health/';link.textContent='Open Phone Health';banner.append(link);banner.hidden=false;}

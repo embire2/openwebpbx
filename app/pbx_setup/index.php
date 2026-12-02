@@ -27,8 +27,20 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         elseif(($_POST['action']??'')==='accept_limitation'){(new pbx_phone_migration)->acceptLimitation($_POST);$_SESSION['pbx_setup_notice']='Source-data limitation recorded. The original Restore Report warning is retained.';header('Location: /app/pbx_setup/?view=phones');exit;}
         elseif(($_POST['action']??'')==='switch'){$setup->switchDomain((string)($_POST['domain']??''));header('Location: /app/pbx_setup/');exit;}
         if(($_POST['action']??'')==='call_me_back'){$_SESSION['pbx_setup_notice']=(new pbx_call_me_back)->action($_POST);header('Location: /app/pbx_setup/?view=call_me_back');exit;}
-        elseif(($_POST['action']??'')==='job_action'){$operations->jobAction((string)($_POST['job']??''),(string)($_POST['job_action']??''));$_SESSION['pbx_setup_notice']='Call request updated.';header('Location: /app/pbx_setup/?view='.($view==='wakeups'?'wakeups':'callbacks'));exit;}
-        elseif(($_POST['action']??'')==='hotel_action'){$hotel=$_POST;$hotel['action']=$_POST['hotel_action']??'';$operations->hotelAction($hotel);$_SESSION['pbx_setup_notice']='Hotel settings updated.';header('Location: /app/pbx_setup/?view=hotel');exit;}
+        elseif(($_POST['action']??'')==='job_action'&&in_array($view,['callbacks','wakeups'],true)){
+            $wakeups=$view==='wakeups';
+            $revision=is_string($_POST['job_revision']??null)?$_POST['job_revision']:'';
+            $operations->jobAction((string)($_POST['job']??''),(string)($_POST['job_action']??''),$wakeups?'wakeup':'callback',$wakeups?$revision:null);
+            $_SESSION['pbx_setup_notice']='Call request updated.';
+            header('Location: /app/pbx_setup/?view='.$view,true,303);exit;
+        }
+        elseif(($_POST['action']??'')==='hotel_action'&&$view==='hotel'){
+            $hotel=$_POST;
+            $hotel['action']=$_POST['hotel_action']??'';
+            $operations->hotelAction($hotel,true);
+            $_SESSION['pbx_setup_notice']='Room updated.';
+            header('Location: /app/pbx_setup/?view=hotel',true,303);exit;
+        }
         elseif(($_POST['action']??'')==='save_trunk_options'&&$view==='voice'){$_SESSION['pbx_setup_notice']=(new pbx_trunk_options)->save($key,$_POST);header('Location: /app/pbx_setup/?view=voice&edit='.rawurlencode($key).'#trunk-options');exit;}
         elseif(($_POST['action']??'')==='save_did'&&$view==='incoming'){$created=(new pbx_did_routes)->save($key?:'new',$_POST);$continueCallback=($_POST['destination']??'')==='CallMeBack:setup'||($_POST['setup_callback_next']??'')==='1';$_SESSION['pbx_setup_notice']=$continueCallback?'Incoming number saved. Call Me Back setup is next; it is not active yet.':'Incoming number saved. New calls use its selected destination.';if($continueCallback){header('Location: /app/pbx_setup/?view=call_me_back&service=new&incoming='.rawurlencode($created).'#cmb-service');}else header('Location: /app/pbx_setup/?view=incoming&saved='.rawurlencode($created));exit;}
         elseif(in_array($_POST['action']??'',['add_trunk_number','save_trunk_incoming'],true)){throw new InvalidArgumentException('Open DID Numbers to add or edit an incoming number in the new wizard.');}
@@ -74,7 +86,7 @@ $trunkStatus=static function(array $status)use($e){return '<span class="trunk-st
 $department=static fn(string $number): array=>pbx_schedule::department($c,$number)??['number'=>'','name'=>''];
 $document['title']=$labels[$view].' · Admin';require_once PROJECT_ROOT.'/resources/header.php';
 ?>
-<link rel="stylesheet" href="/app/pbx_setup/setup.css?v=5"><link rel="stylesheet" href="/app/pbx_setup/core.css?v=1"><script src="/app/pbx_setup/admin.js?v=4" defer></script><?php if(in_array(PHP_OS_FAMILY,['Linux','Windows'],true)): ?><script src="/app/pbx_phone_health/admin-alerts.js?v=1" defer></script><?php endif; ?>
+<link rel="stylesheet" href="/app/pbx_setup/setup.css?v=5"><link rel="stylesheet" href="/app/pbx_setup/core.css?v=1"><script src="/app/pbx_setup/admin.js?v=4" defer></script><?php if(in_array(PHP_OS_FAMILY,['Linux','Windows'],true)): ?><script src="/app/pbx_phone_health/admin-alerts.js?v=2" defer></script><?php endif; ?>
 <main class="pbx-setup"><header class="setup-heading"><div><span class="setup-eyebrow">OPENWEB PBX · <?= $e(pbx_updates::version().' · Admin '.pbx_trunk_routes::VERSION) ?></span><h1>Admin</h1></div><form method="post" class="setup-form admin-switch"><?php $csrf(); ?><input type="hidden" name="action" value="switch"><select name="domain" aria-label="PBX"><?php foreach($services as $s): ?><option value="<?= $e($s['domain_uuid']) ?>" <?= $s['domain_uuid']===$_SESSION['domain_uuid']?'selected':'' ?>><?= $e($s['tenant_name'].' · '.$s['service_name']) ?></option><?php endforeach; ?></select><button class="setup-button" type="submit">Open</button></form></header>
 <div class="setup-shell"><nav class="setup-nav" aria-label="Admin pages">
 <?php foreach(['overview'=>'fa-chart-simple','users'=>'fa-users','phones'=>'fa-phone','voice'=>'fa-phone-volume','outbound'=>'fa-arrow-up-right-from-square','departments'=>'fa-building','hours'=>'fa-business-time','handling'=>'fa-diagram-project','call_me_back'=>'fa-phone-flip','switchboard'=>'fa-table-cells','wallboard'=>'fa-chart-simple','routing'=>'fa-route','contacts'=>'fa-address-book','reports'=>'fa-chart-column','recordings'=>'fa-microphone','voicemails'=>'fa-voicemail','import'=>'fa-hard-drive','hotel'=>'fa-hotel','settings'=>'fa-gear'] as $v=>$icon):$active=$view===$v||($v==='handling'&&in_array($view,['queues','ring_groups','receptionists','scripts','callbacks'],true))||($v==='voice'&&in_array($view,['incoming','provider_setup','first_calls'],true)); ?><a class="<?= $active?'selected':'' ?>" href="?view=<?= $v ?>"><i class="fa-solid <?= $icon ?>" aria-hidden="true"></i><?= $e($labels[$v]??'Import 3CX Backup') ?></a><?php endforeach; ?><a href="/app/pbx_greetings/"><i class="fa-solid fa-microphone-lines" aria-hidden="true"></i>Greetings</a><?php if(in_array(PHP_OS_FAMILY,['Linux','Windows'],true)): ?><a href="/app/pbx_phone_health/"><i class="fa-solid fa-heart-pulse" aria-hidden="true"></i>Phone Health</a><?php endif; ?><?php if(PHP_OS_FAMILY==='Linux'): ?><a href="/app/pbx_protection/"><i class="fa-solid fa-hard-drive" aria-hidden="true"></i>Backup &amp; Restore</a><a href="/app/pbx_reseller/"><i class="fa-solid fa-box" aria-hidden="true"></i>Packages &amp; Resources</a><?php if((new pbx_access_keys)->grant((string)($_SESSION['user_uuid']??''),'pbx_api_key_manage')): ?><a href="/app/pbx_api_keys/"><i class="fa-solid fa-key" aria-hidden="true"></i>API Keys</a><a href="/api-docs">API Documentation</a><?php endif; ?><?php endif; ?></nav><div class="setup-content" data-health-domain="<?= $e($_SESSION['domain_uuid']) ?>">
@@ -105,7 +117,14 @@ elseif($key&&isset($types[$view])):
     <?php endif; ?>
     <?php if($row!==null&&$key!=='new'&&in_array($view,['users','queues','ring_groups','receptionists','outbound'],true)): ?><details><summary>Delete</summary><form method="post" class="setup-form"><?php $csrf(); ?><input type="hidden" name="action" value="delete"><?php $check('confirm_delete','Delete this item permanently'); ?><button type="submit" class="setup-button danger">Delete</button></form></details><?php endif; ?>
 <?php elseif($view==='call_me_back'): require __DIR__.'/call_me_back.php';
-elseif(in_array($view,['callbacks','hotel','wakeups'],true)): require __DIR__.'/operations.php';
+elseif($view==='callbacks'): require __DIR__.'/operations.php';
+elseif(in_array($view,['hotel','wakeups'],true)):
+    $hotelOperations=$operations;
+    $hotelScope=$hotelOperations->hotelScope($c);
+    $hotelHome='/app/pbx_setup/?view=hotel';
+    $hotelWakeups='/app/pbx_setup/?view=wakeups';
+    $hotelWakeupPage=$view==='wakeups';
+    require __DIR__.'/hotel.php';
 elseif($view==='users'):
     $phonePresence=(new pbx_user_presence)->snapshot();$phoneStates=(array)$phonePresence['users'];
     echo '<link rel="stylesheet" href="/app/pbx_setup/user-status.css?v=1"><script src="/app/pbx_setup/user-status.js?v=1" defer></script><div data-phone-presence="'.$e($phonePresence['domain_uuid']).'">';

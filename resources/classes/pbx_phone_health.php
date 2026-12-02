@@ -176,6 +176,7 @@ class pbx_phone_health {
         }
         foreach($blocks as$b)$candidates['block:'.$b['block_uuid']]=['kind'=>$b['status']==='windows_intent'?'status_unavailable':'office_blocked','severity'=>'danger','summary'=>($b['status']==='windows_intent'?'An unconfirmed phone security update affects ':'A security block affects ').count($b['affected_numbers']).' phone account'.(count($b['affected_numbers'])===1?'':'s').'.','extra'=>['block_uuid'=>$b['block_uuid'],'numbers'=>$b['affected_numbers']]];
         $providers=[];$gateways=[];
+        $failureEvidence=class_exists('pbx_provider_health_evidence')?pbx_provider_health_evidence::forDomain($this->db,$this->domain):[];
         foreach($this->q("select gateway_uuid,enabled,register,coalesce(nullif(auth_username,''),username,'')<>'' has_username,coalesce(password,'')<>'' has_password from v_gateways where domain_uuid=?",[$this->domain])->fetchAll(PDO::FETCH_ASSOC)as$g)$gateways[$g['gateway_uuid']]=$g;
         $engineChecks=0;$engineDeadline=microtime(true)+3.0;
         foreach($c['trunks']??[]as$id=>$t){
@@ -184,9 +185,10 @@ class pbx_phone_health {
             if($rows!==null&&$g&&self::on($g['enabled'])&&is_uuid($t['gateway_uuid']??'')&&$engineChecks<24&&microtime(true)<$engineDeadline)try{$engineChecks++;$reply=$this->engine('sofia xmlstatus gateway '.$t['gateway_uuid']);if(trim($reply)==='Invalid Gateway!')$reply=$this->engine('sofia xmlstatus gateway '.strtoupper($t['gateway_uuid']));$runtime=pbx_trunk_readiness::gatewayState($reply,$t['gateway_uuid']);}catch(Throwable){}
             $t['enabled']=$g&&self::on($g['enabled']);$description=pbx_trunk_readiness::describe($t,$g,$runtime);
             $state=match($description['status']){'Off'=>'off','Registered'=>'online','Configured'=>'configured','Connecting'=>'connecting','Connection failed','Not connected','Needs settings'=>'failed',default=>'unavailable'};
-            $providers[]=['id'=>$id,'name'=>self::label($t['name']??null,'Voice provider'),'state'=>$state,'label'=>$description['status'],'reason'=>$description['issues'][0]??$description['next_step'],'next_step'=>$description['next_step']];
+            $providers[]=['id'=>$id,'name'=>self::label($t['name']??null,'Voice provider'),'state'=>$state,'label'=>$description['status'],'reason'=>$description['issues'][0]??$description['next_step'],'next_step'=>$description['next_step'],
+                'last_failure'=>$failureEvidence[$t['gateway_uuid']??'']??null];
             if($state==='failed'){$summary['provider_failures']++;$candidates['provider:'.$id]=['kind'=>'provider_failed','severity'=>'danger','summary'=>'Voice provider '.self::label($t['name']??null,$id).' needs attention.','extra'=>['provider_id'=>$id,'status'=>$description['status']]];}
-            elseif($state==='unavailable')$unknown[]='provider:'.$id;
+            elseif(in_array($state,['unavailable','connecting'],true))$unknown[]='provider:'.$id;
         }
         $summary['blocked_offices']=count(array_filter($blocks,static fn($b)=>$b['status']!=='windows_intent'));$issues=[];$persisted=[];
         foreach($this->q('select issue_uuid,issue_key,kind,summary,extra,severity,first_seen,last_seen from v_pbx_phone_health_issues where domain_uuid=? and resolved_at is null',[$this->domain])->fetchAll(PDO::FETCH_ASSOC)as$v)$persisted[$v['issue_key']]=$v;

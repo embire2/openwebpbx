@@ -26,6 +26,20 @@
   byId('health-checked').textContent=(value.available?'Checked: ':'Some checks are unavailable · ')+date(value.checked_at);
   byId('health-issues').replaceChildren(...value.issues.map(issue=>row(issue.title,issue.message,'First noticed: '+date(issue.first_seen))));
   if(!value.issues.length)empty('health-issues',value.available?'No current problems found.':'Live checks are unavailable. Last-known blocks remain listed below.');
+  const system=byId('health-system');
+  if(system){
+   const checks=value.system_health?.checks;
+   if(!Array.isArray(checks))empty('health-system','System checks are temporarily unavailable.');
+   else{
+    const states={success:'Healthy',warning:'Needs attention',danger:'Needs action',unavailable:'Unavailable',disabled:'Off'};
+    system.replaceChildren(...checks.map(check=>{
+     const el=row(check.title,check.message,check.next_step);
+     if(check.expires_at)el.firstChild.append(node('small','Certificate expiry: '+date(check.expires_at)));
+     if(check.last_completed_at)el.firstChild.append(node('small','Last ready backup: '+date(check.last_completed_at)));
+     el.append(badge(check.state,states[check.state]||'Unavailable'));return el;
+    }));
+   }
+  }
   const blocks=value.office_blocks.map(block=>{
    const affected=Array.isArray(block.affected_numbers)?block.affected_numbers.join(', '):'';
    const el=row('Office '+(block.source_address||'address withheld'),block.reason,'Affected extensions: '+affected+' · '+date(block.blocked_at));
@@ -45,7 +59,16 @@
    el.append(badge(recovery.status==='acknowledged'?'success':'warning',recoveryLabels[recovery.status]||'Status unavailable'));return el;
   }));if(!recoveries.length)empty('health-recoveries','No recovery requests have been made for this PBX.');
   phones=value.phones;showPhones();
-  byId('health-providers').replaceChildren(...value.providers.map(p=>{const el=row(p.name,p.reason,p.next_step);el.append(badge(p.state,p.label));return el;}));
+  byId('health-providers').replaceChildren(...value.providers.map(p=>{
+   const el=row(p.name,p.reason,p.next_step),failure=p.last_failure;
+   if(failure){
+    const code=Number(failure.response_code);
+    const response=code===908?' · timed out':Number.isInteger(code)&&code>=300&&code<=699?' · response '+code:'';
+    el.firstChild.append(node('p','Last observed registration failure: '+date(failure.first_seen)+response));
+    if(failure.resolved_at)el.firstChild.append(node('small','Registration recovered: '+date(failure.resolved_at)));
+   }
+   el.append(badge(p.state,p.label));return el;
+  }));
   if(!value.providers.length)empty('health-providers','No phone providers have been added.');
   const settings=value.alert_settings;
   if(settings&&typeof settings.alerts_enabled==='boolean'){
@@ -63,7 +86,7 @@
   clearTimeout(timer);if(stopped||busy)return;if(document.hidden){timer=setTimeout(update,15000);return;}
   busy=true;byId('health-refresh').disabled=true;controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),12000);
   try{const response=await fetch('/app/pbx_phone_health/api.php',{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'},signal:controller.signal});if(!response.ok)throw new Error('Phone health is unavailable. Refresh and sign in again if needed.');render(await response.json());if(pollError){message.hidden=true;pollError=false;}}
-  catch(error){byId('health-checked').textContent='Live checks unavailable';root.querySelectorAll('[data-count]').forEach(el=>el.textContent='—');tell(error.name==='AbortError'?'The check took too long. We will try again.':error.message,true);pollError=true;byId('health-blocks').replaceChildren(node('p','Refresh to review current recovery options.'));}
+  catch(error){if(byId('health-system'))empty('health-system','System checks are temporarily unavailable.');byId('health-checked').textContent='Live checks unavailable';root.querySelectorAll('[data-count]').forEach(el=>el.textContent='—');tell(error.name==='AbortError'?'The check took too long. We will try again.':error.message,true);pollError=true;byId('health-blocks').replaceChildren(node('p','Refresh to review current recovery options.'));}
   finally{clearTimeout(timeout);busy=false;byId('health-refresh').disabled=false;if(!stopped)timer=setTimeout(update,15000);}
  };
  byId('health-refresh').addEventListener('click',update);byId('health-search').addEventListener('input',showPhones);

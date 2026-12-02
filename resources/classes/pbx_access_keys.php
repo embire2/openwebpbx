@@ -6,7 +6,8 @@ class pbx_access_keys {
     /** Full administration inside one tenant, never instance or reseller authority. */
     public const TENANT_ADMIN_SCOPES=['pbx:read','pbx:write','calls:control','credentials:read','backups:read','backups:write','templates:read','templates:write','keys:manage'];
     public const ACCOUNT_SCOPES=['me:read','me:write','me:calls','me:credentials','staff:read','staff:write','staff:calls'];
-    public const SCOPES=['pbx:read','pbx:write','calls:control','credentials:read','backups:read','backups:write','templates:read','templates:write','reseller:manage','keys:manage','system:manage',...self::ACCOUNT_SCOPES];
+    public const HOTEL_MINIBAR_SCOPE='hotel:minibar';
+    public const SCOPES=['pbx:read','pbx:write','calls:control','credentials:read','backups:read','backups:write','templates:read','templates:write','reseller:manage','keys:manage','system:manage',self::HOTEL_MINIBAR_SCOPE,...self::ACCOUNT_SCOPES];
     private PDO $db;
     public function __construct(?PDO $db=null){$this->db=$db??database::new()->db;}
     private function q(string $sql,array $p=[]): PDOStatement {$s=$this->db->prepare($sql);$s->execute($p);return $s;}
@@ -70,6 +71,9 @@ class pbx_access_keys {
         $days=filter_var($in['days']??90,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>365]]);if($days===false||is_bool($in['days']??null))throw new InvalidArgumentException('Choose an expiry of 1 to 365 days.');
         $tenant=$in['tenant_uuid']??null;$domain=$in['domain_uuid']??null;$platform=$this->instance($actor);
         foreach([$tenant,$domain] as $id)if($id!==null&&(!is_string($id)||($id!==''&&!is_uuid($id))))throw new InvalidArgumentException('Choose a tenant and PBX.');
+        if(in_array(self::HOTEL_MINIBAR_SCOPE,$scopes,true)&&
+           (PHP_OS_FAMILY!=='Linux'||!$domain||$scopes!==[self::HOTEL_MINIBAR_SCOPE]))
+            throw new pbx_api_access_denied('Use a dedicated minibar connector key on one PBX service.');
         $account=self::accountOnly($scopes);
         if($account){
             $home=$this->q('select domain_uuid from v_users where user_uuid=?',[$actor])->fetchColumn();

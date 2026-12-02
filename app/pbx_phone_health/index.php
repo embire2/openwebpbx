@@ -11,13 +11,21 @@ $document['title']='Phone Health · Admin';require_once PROJECT_ROOT.'/resources
 ?>
 <link rel="stylesheet" href="/app/pbx_setup/setup.css?v=5">
 <link rel="stylesheet" href="/app/pbx_phone_health/health.css?v=1">
-<script src="/app/pbx_phone_health/health.js?v=1" defer></script>
+<script src="/app/pbx_phone_health/health.js?v=2" defer></script>
 <main class="pbx-setup phone-health" data-phone-health="<?= $e($_SESSION['domain_uuid']) ?>" data-token-name="<?= $e($token['name']) ?>" data-token-value="<?= $e($token['hash']) ?>">
  <header class="setup-heading"><div><span class="setup-eyebrow">OPENWEB PBX · ADMIN</span><h1>Phone Health &amp; Recovery</h1><p>See what needs attention and get your phones connected again.</p></div><a class="setup-button" href="/app/pbx_setup/">Back to Admin</a></header>
  <div class="health-toolbar"><p id="health-checked" role="status">Checking your PBX…</p><button class="setup-button" id="health-refresh" type="button">Refresh now</button></div>
  <div id="health-message" class="setup-message" role="status" hidden></div>
  <div class="health-counts" aria-label="Current phone health"><div><strong data-count="online">—</strong><span>Online phones</span></div><div><strong data-count="offline">—</strong><span>Offline phones</span></div><div><strong data-count="blocked_offices">—</strong><span>Blocked offices</span></div><div><strong data-count="provider_failures">—</strong><span>Provider problems</span></div></div>
  <section class="setup-card"><h2>Needs attention</h2><p>Security blocks and provider failures appear here. Online means connected; make a test call to check ringing and sound.</p><div id="health-issues" class="health-list"><p>Waiting for the first check.</p></div></section>
+ <?php if (PHP_OS_FAMILY==='Linux') { ?>
+ <section class="setup-card">
+  <h2>System checks</h2>
+  <p>Review the services and HTTPS certificate for this PBX. Instance administrators can also check system storage and backup status.</p>
+  <div id="health-system" class="health-list"><p>Waiting for the first check.</p></div>
+  <a class="setup-button" href="/app/pbx_phone_health/api.php?view=diagnostics">Download health summary</a>
+ </section>
+ <?php } ?>
  <section class="setup-card"><h2>Office security blocks</h2><p>Recovery removes one verified phone sign-in block. It keeps the security checks and your phone passwords in place.</p><div id="health-blocks" class="health-list"></div></section>
  <section class="setup-card"><h2>Recent recovery requests</h2><p>A request is complete only when the security service confirms it. Phone registration and a successful call are separate checks.</p><div id="health-recoveries" class="health-list"></div></section>
  <section class="setup-card"><div class="admin-card-title"><h2>Phones</h2><label class="health-search">Find a phone<input id="health-search" type="search" placeholder="Name or extension" maxlength="100"></label></div><div id="health-phones" class="health-list"></div></section>

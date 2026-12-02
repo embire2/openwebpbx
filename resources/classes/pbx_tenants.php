@@ -47,7 +47,7 @@ class pbx_tenants {
         if ($path==='' || str_contains($path,'%') || str_contains($path,'\\') || str_contains($path,'//')
             || preg_match('~(?:^|/)\.\.?(/|$)|[\x00-\x20\x7f]~',$path)) return false;
         foreach(['/core/desktop/','/app/tenant_services/','/app/pbx_onboarding/','/app/pbx_setup/','/app/pbx_greetings/',
-                 '/app/pbx_mobile/','/app/pbx_phone_health/','/app/pbx_meet/','/app/pbx_protection/','/app/pbx_api_keys/','/app/pbx_reseller/'] as $prefix) {
+                 '/app/pbx_mobile/','/app/pbx_phone_health/','/app/pbx_hotel_minibar/','/app/pbx_meet/','/app/pbx_protection/','/app/pbx_api_keys/','/app/pbx_reseller/'] as $prefix) {
             if (str_starts_with($path,$prefix)) return true;
         }
         return in_array($path,['/','/index.php','/login.php','/logout.php','/core/dashboard/',

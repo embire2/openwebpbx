@@ -125,6 +125,7 @@ class event_guard_service extends service {
 					$switch_events = [
 						['category' => 'Event-Subclass', 'subcategory' => 'sofia::pre_register'],
 						['category' => 'Event-Subclass', 'subcategory' => 'sofia::register_failure'],
+						['category' => 'Event-Subclass', 'subcategory' => 'sofia::gateway_state'],
 						['category' => 'Event-Subclass', 'subcategory' => 'event_guard:unblock'],
 						['category' => 'Event-Subclass', 'subcategory' => 'event_guard:phone_health_unblock']
 					];
@@ -149,6 +150,16 @@ class event_guard_service extends service {
 			if (isset($json_response) && $json_response != '') {
 				$json_array = json_decode($json_response['$'], true);
 				unset($json_response);
+			}
+
+			// Outgoing provider observations are diagnostic only and carry no raw event text into the log.
+			if (is_array($json_array) && ($json_array['Event-Subclass'] ?? '') === 'sofia::gateway_state') {
+				try {
+					pbx_provider_health_evidence::accept($this->database->db,$json_array);
+				} catch (Throwable) {
+					$this->warning('Provider registration evidence could not be saved.');
+				}
+				continue;
 			}
 
 			// Debug the event array

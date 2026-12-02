@@ -19,15 +19,19 @@ Live waiting calls have priority over callbacks. This release does not preserve 
 
 ## Hotel Services
 
-Create a user for each room phone, then open **Admin → Hotel Services → Add Room**. Select the phone and enter the room name.
+Open **Admin → Hotel Services** to set up rooms. Create a user for each room phone, choose **Add Room**, then select the phone and enter the room name.
 
-**Check In** assigns the guest. **Check Out** clears the guest, marks the room Dirty and cancels pending wake-up calls. Both actions clear the room's voicemail message indexes, reset the active greeting and generate a new voicemail PIN. Retrieve the current PIN through the room user's protected **Phone Settings** action. Audio files remain in private storage under the operator's retention policy.
+In **Staff Access**, assign **Receptionist** or **Housekeeping** to an enabled staff extension in the hotel department. Staff sign in with their own account and select **My PBX → Hotel Services**. Assign every department of a shared room to the staff member before delegating that room. The room board searches by room name or extension and filters by room status.
 
-Vacant rooms cannot place outside calls or use voicemail. Internal calling remains available. **Do Not Disturb** sends calls to voicemail while the room is occupied. Room status can be Clean, Dirty, Inspected or Maintenance. Each change is recorded in Recent Activity.
+- **Receptionist** can find guests, check them in or out, correct the guest name, move the current guest to a vacant room and manage wake-up requests. A move keeps the stay identity and a waiting wake-up follows it. Wait for any in-progress wake-up call to end before moving or checking the room out.
+- **Housekeeping** sees room names, extensions, occupancy and cleaning status. Choose **Clean**, **Dirty**, **Inspected** or **Maintenance** and save the room status. Guest names, Do Not Disturb and wake-up requests are reserved for reception.
+- **Recent Activity** shows authorized room changes with the time and staff account. A stale room or wake-up form needs a refresh after another operator changes the record.
 
-Schedule a **Wake-up Call** using the room's date, time and timezone. Guests hear the announcement and press 1 to confirm. Unanswered or unconfirmed calls are retried up to three times during the twenty-minute delivery window. **Wake-up Calls** shows the result. A checked-out room cannot receive a newly scheduled wake-up call.
+Checking a room in or out clears voicemail indexes and the active greeting, and retires the existing room voicemail password. Checking out cancels pending wake-up requests and marks the room Dirty. A room move clears the indexes and active greetings for both rooms. Existing audio stays in private storage under the operator's retention policy.
 
-PMS/Fidelio integration, automatic call charging, minibar billing and room-status entry from a handset are not implemented in 1.0.2. These are separate from the room-management and wake-up features above.
+Vacant rooms cannot place outside calls or use voicemail. Internal calling remains available. **Do Not Disturb** sends calls to voicemail while the room is occupied.
+
+Schedule a **Wake-up Call** with the room's date, time and timezone. Guests hear the announcement and press 1 to confirm. Unanswered or unconfirmed calls are retried up to three times during the delivery window. **Wake-up Calls** lists the result and permits retry or cancellation for the current stay.
 
 ## Operations
 

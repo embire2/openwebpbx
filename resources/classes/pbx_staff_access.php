@@ -7,16 +7,17 @@ class pbx_staff_access {
     public readonly string $actor;
     private const ROLES = [
         'user'=>['personal'],
-        'receptionist'=>['personal','live','control','override'],
+        'receptionist'=>['personal','live','control','override','hotel_reception'],
+        'housekeeping'=>['personal','hotel_housekeeping'],
         'supervisor'=>['personal','live','queues','reports'],
         'department_admin'=>['personal','users','routing','providers','hours','phones'],
         'manager'=>['personal','live','control','override','queues','reports','recordings','users'],
-        'owner'=>['personal','live','control','override','queues','reports','recordings','users','routing','providers','hours','phones','staff'],
+        'owner'=>['personal','live','control','override','queues','reports','recordings','users','routing','providers','hours','phones','staff','hotel_reception','hotel_housekeeping'],
     ];
     public function __construct(?PDO $db=null,?string $domain=null) {
         $this->db=$db??database::new()->db;$this->domain=$domain??(string)($_SESSION['domain_uuid']??'');$this->actor=(string)($_SESSION['user_uuid']??'');
     }
-    public static function roles(): array {return ['user'=>'User','receptionist'=>'Receptionist','supervisor'=>'Supervisor','department_admin'=>'Department Administrator','manager'=>'Manager','owner'=>'Owner'];}
+    public static function roles(): array {return ['user'=>'User','receptionist'=>'Receptionist','housekeeping'=>'Housekeeping','supervisor'=>'Supervisor','department_admin'=>'Department Administrator','manager'=>'Manager','owner'=>'Owner'];}
     private function q(string $sql,array $args=[]): PDOStatement {$s=$this->db->prepare($sql);$s->execute($args);return $s;}
     public function installed(): bool {return (bool)$this->q("select to_regclass('v_pbx_staff_roles')")->fetchColumn();}
     public function owner(): bool {return !empty($_SESSION['authorized'])&&is_uuid($this->actor)&&is_uuid($this->domain)&&(new pbx_setup($this->db))->canManage()&&(new pbx_tenants($this->db))->canDomain($this->domain);}
@@ -29,7 +30,7 @@ class pbx_staff_access {
     public function grants(?array $c=null): array {
         if(empty($_SESSION['authorized'])||!is_uuid($this->actor)||!is_uuid($this->domain)||!$this->installed())return [];
         $c??=$this->config();$out=[];
-        $rows=$this->q("select r.*,e.number_alias from v_pbx_staff_roles r join v_users u on u.user_uuid=r.user_uuid join v_extensions e on e.extension_uuid=r.extension_uuid and e.domain_uuid=r.domain_uuid where r.domain_uuid=? and r.user_uuid=? and r.enabled and u.user_enabled='true' and e.enabled='true'",[$this->domain,$this->actor])->fetchAll(PDO::FETCH_ASSOC);
+        $rows=$this->q("select r.*,e.number_alias from v_pbx_staff_roles r join v_users u on u.user_uuid=r.user_uuid and u.domain_uuid=r.domain_uuid join v_extensions e on e.extension_uuid=r.extension_uuid and e.domain_uuid=r.domain_uuid where r.domain_uuid=? and r.user_uuid=? and r.enabled and u.user_enabled='true' and e.enabled='true'",[$this->domain,$this->actor])->fetchAll(PDO::FETCH_ASSOC);
         foreach($rows as$r)foreach($c['users']??[] as$n=>$u)if($u['extension_uuid']===$r['extension_uuid']&&!empty($u['enabled'])&&in_array($r['department_id'],pbx_departments::memberships($c,(string)$n),true)&&isset(self::ROLES[$r['role']])){$r['number']=(string)$n;$out[]=$r;break;}
         return $out;
     }
@@ -66,7 +67,7 @@ class pbx_staff_access {
         if($key!=='new')$this->requireNumber($cap,$key,$c,true);
         if($key!=='new'&&in_array($type,['queue','ring_group'],true)){foreach($c[$type==='queue'?'queues':'ring_groups']as$o)if((string)$o['number']===$key)foreach($o['members']??[]as$m)$this->requireNumber('routing',(string)$m['number'],$c,true);}
         if($type==='user'&&$key!=='new'){
-            $rank=['user'=>0,'receptionist'=>1,'supervisor'=>2,'manager'=>3,'department_admin'=>3,'owner'=>4];$mine=0;
+            $rank=['user'=>0,'housekeeping'=>0,'receptionist'=>1,'supervisor'=>2,'manager'=>3,'department_admin'=>3,'owner'=>4];$mine=0;
             foreach($this->grants($c)as$g)$mine=max($mine,$rank[$g['role']]);
             $target=$this->q('select role from v_pbx_staff_roles where domain_uuid=? and extension_uuid=? and enabled',[$this->domain,$c['users'][$key]['extension_uuid']])->fetchAll(PDO::FETCH_COLUMN);
             foreach($target as$r)if(($rank[$r]??99)>=$mine&&$key!==$this->ownNumber($c))throw new pbx_staff_denied('Only the PBX owner may change this staff account.');

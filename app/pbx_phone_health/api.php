@@ -18,10 +18,23 @@ try{
    $health->saveAlertSettings($_POST['enabled']==='1');$reply=['message'=>'Alert settings saved.'];
   }else throw new InvalidArgumentException('Choose an action from this page.');
  }else{
-  $settings=$health->alertSettings();if(session_status()===PHP_SESSION_ACTIVE)session_write_close();
-  $reply=$health->snapshot();$reply['domain_uuid']=$_SESSION['domain_uuid'];$reply['alert_settings']=$settings;
+  $domain=(string)$_SESSION['domain_uuid'];
+  $view=$_GET['view']??'';
+  if ($view==='diagnostics') {
+   if (PHP_OS_FAMILY!=='Linux') {http_response_code(501);throw new RuntimeException('System diagnostics require a supported Debian server.');}
+   $reply=(new pbx_system_health(database::new()->db))->snapshot($domain);
+   header('Content-Disposition: attachment; filename="openweb-pbx-health.json"');
+  } else {
+   $settings=$health->alertSettings();if(session_status()===PHP_SESSION_ACTIVE)session_write_close();
+   $reply=$health->snapshot();$reply['domain_uuid']=$domain;$reply['alert_settings']=$settings;
+   if (PHP_OS_FAMILY==='Linux') {
+    try {$reply['system_health']=(new pbx_system_health(database::new()->db))->snapshot($domain);}
+    catch(Throwable) {$reply['system_health']=null;}
+   }
+  }
  }
  echo json_encode($reply,JSON_THROW_ON_ERROR);
-}catch(InvalidArgumentException $error){if(http_response_code()<400)http_response_code(400);echo json_encode(['error'=>$error->getMessage()]);}
+}catch(DomainException $error){http_response_code(403);echo json_encode(['error'=>'PBX administrator access is required.']);}
+catch(InvalidArgumentException $error){if(http_response_code()<400)http_response_code(400);echo json_encode(['error'=>$error->getMessage()]);}
 catch(RuntimeException $error){if(http_response_code()<400)http_response_code(409);echo json_encode(['error'=>$error instanceof PDOException?'Phone health could not be checked. Try again shortly.':$error->getMessage()]);}
 catch(Throwable){http_response_code(503);echo json_encode(['error'=>'Phone health is unavailable. Refresh and try again.']);}

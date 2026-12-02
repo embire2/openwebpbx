@@ -87,7 +87,7 @@ CREATE TABLE IF NOT EXISTS v_pbx_staff_roles (
  staff_role_uuid uuid PRIMARY KEY, domain_uuid uuid NOT NULL REFERENCES v_domains(domain_uuid) ON DELETE CASCADE,
  user_uuid uuid NOT NULL REFERENCES v_users(user_uuid) ON DELETE CASCADE,
  extension_uuid uuid NOT NULL REFERENCES v_extensions(extension_uuid) ON DELETE CASCADE,
- department_id text NOT NULL, role text NOT NULL CHECK(role IN ('user','receptionist','supervisor','department_admin','manager','owner')),
+ department_id text NOT NULL, role text NOT NULL CHECK(role IN ('user','receptionist','housekeeping','supervisor','department_admin','manager','owner')),
  enabled boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
  UNIQUE(domain_uuid,user_uuid,department_id)
 );

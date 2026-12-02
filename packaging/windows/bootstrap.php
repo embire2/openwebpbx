@@ -49,6 +49,9 @@ if($stage==='migrate'){
  if(PHP_OS_FAMILY==='Linux')foreach(['pbx_reseller/resources/install.sql','pbx_reseller/resources/team_admin.sql','pbx_protection/resources/install.sql'] as $file)$db->exec(file_get_contents($web.'/app/'.$file));
 openweb_install_onboarding_policy();
 $db->exec(file_get_contents($web.'/app/pbx_setup/resources/phone_health.sql'));
+foreach(['pbx_setup/resources/hotel-front-desk.sql','pbx_setup/resources/hotel-phone.sql','pbx_hotel_minibar/resources/install.sql'] as $file){
+ $db->exec(file_get_contents($web.'/app/'.$file));
+}
  if(PHP_OS_FAMILY==='Linux'&&is_file(__DIR__.'/install-support.py')){
   $command='python3 '.escapeshellarg(__DIR__.'/install-support.py');passthru($command,$result);
   if($result!==0)throw new RuntimeException('The instance backup worker could not be installed.');
@@ -85,6 +88,9 @@ foreach(['tenant_services/resources/install.sql','pbx_tenant_domains/resources/i
 if(PHP_OS_FAMILY==='Linux')foreach(['pbx_reseller/resources/install.sql','pbx_reseller/resources/team_admin.sql','pbx_protection/resources/install.sql'] as $file)$db->exec(file_get_contents($web.'/app/'.$file));
 openweb_install_onboarding_policy();
 $db->exec(file_get_contents($web.'/app/pbx_setup/resources/phone_health.sql'));
+foreach(['pbx_setup/resources/hotel-front-desk.sql','pbx_setup/resources/hotel-phone.sql','pbx_hotel_minibar/resources/install.sql'] as $file){
+ $db->exec(file_get_contents($web.'/app/'.$file));
+}
 pbx_meet_install::apply($db);
 pbx_meet_install::tls();
 if(getenv('OPENWEB_RESTORE_SERVER')==='true'){settings::clear_cache();echo "Administrator ready. This replacement server is empty and ready for backup restore.\n";exit;}

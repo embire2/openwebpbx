@@ -7,11 +7,12 @@ $ok=function($value,$message)use(&$n){if(!$value)throw new RuntimeException($mes
 $reject=function(callable $fn,$message)use($ok){try{$fn();}catch(InvalidArgumentException|PDOException){$ok(true,$message);return;}$ok(false,$message);};
 try{
  $db->exec('create schema '.$schema);$db->exec('set search_path to '.$schema.',public');
- foreach(['v_domains','v_pbx_restore','v_voicemails','v_voicemail_messages','v_pbx_media'] as $t)$db->exec('create table '.$t.'(like public.'.$t.' including all)');
+ foreach(['v_domains','v_pbx_restore','v_voicemails','v_voicemail_messages','v_pbx_media','v_pbx_staff_roles','v_pbx_tenants','v_pbx_services','v_users'] as $t)$db->exec('create table '.$t.'(like public.'.$t.' including all)');
  $db->exec(file_get_contents(dirname(__DIR__).'/app/pbx_setup/resources/jobs.sql'));
+ $db->exec(file_get_contents(dirname(__DIR__).'/app/pbx_setup/resources/hotel-front-desk.sql'));
  $domain=uuid();$foreign=uuid();$user=uuid();$vm=uuid();
  foreach([$domain,$foreign] as $d){$s=$db->prepare('insert into v_domains(domain_uuid,domain_name,domain_enabled) values(?,?,true)');$s->execute([$d,$d.'.invalid']);$s=$db->prepare('insert into v_pbx_restore(domain_uuid,source_version,config) values(?,?,cast(? as jsonb))');$s->execute([$d,'fixture',json_encode(['users'=>['100'=>['number'=>'100','name'=>'Room phone','voicemail_uuid'=>$vm,'greeting_id'=>'100']],'queues'=>[]])]);}
- $_SESSION=['user_uuid'=>$user,'domain_uuid'=>$domain,'domain_name'=>$domain.'.invalid','user'=>['domain_uuid'=>$domain]];
+ $_SESSION=['authorized'=>true,'user_uuid'=>$user,'domain_uuid'=>$domain,'domain_name'=>$domain.'.invalid','user'=>['domain_uuid'=>$domain]];
  $s=$db->prepare("insert into v_voicemails(voicemail_uuid,domain_uuid,voicemail_id,voicemail_password,greeting_id) values(?,?,?,'123456',100)");$s->execute([$vm,$domain,'100']);
  $s=$db->prepare("insert into v_voicemail_messages(voicemail_message_uuid,domain_uuid,voicemail_uuid) values(?,?,?)");$s->execute([uuid(),$domain,$vm]);
  $s=$db->prepare("insert into v_pbx_media(media_uuid,domain_uuid,category,owner_number,source_path,file_path,title) values(?,?,'voicemails','100','test','test','Test')");$s->execute([uuid(),$domain]);

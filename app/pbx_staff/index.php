@@ -5,9 +5,18 @@ pbx_admin::openPreferred();$access=new pbx_staff_access;
 if(!$access->owner()&&!$access->active()){http_response_code(403);exit('Your staff access is unavailable. Ask your PBX administrator.');}
 $owner=$access->owner();$admin=new pbx_admin(null,$owner?null:$access);$accounts=new pbx_staff_accounts;
 $tab=is_string($_GET['view']??null)?$_GET['view']:'people';$key=is_string($_GET['edit']??null)?$_GET['edit']:'';
-$labels=['people'=>'People','personal'=>'My Phone','speed_dials'=>'Speed Dial','hours'=>'Office Hours','queues'=>'Call Queues','ring_groups'=>'Ring Groups','receptionists'=>'Digital Receptionists','voice'=>'SIP Trunks','switchboard'=>'Switchboard','queue_reports'=>'Queue Reports','reports'=>'Call History','recordings'=>'Recordings','voicemails'=>'Voicemail','staff'=>'Staff Access'];
+$labels=['people'=>'People','personal'=>'My Phone','speed_dials'=>'Speed Dial','hours'=>'Office Hours','queues'=>'Call Queues','ring_groups'=>'Ring Groups','receptionists'=>'Digital Receptionists','voice'=>'SIP Trunks','switchboard'=>'Switchboard','queue_reports'=>'Queue Reports','reports'=>'Call History','recordings'=>'Recordings','voicemails'=>'Voicemail','hotel'=>'Hotel Services','hotel_wakeups'=>'Wake-up Calls','staff'=>'Staff Access'];
 $cap=['hours'=>'hours','queues'=>'routing','ring_groups'=>'routing','receptionists'=>'routing','voice'=>'providers','switchboard'=>'live','queue_reports'=>'reports','recordings'=>'recordings','staff'=>'staff'];
 if(!isset($labels[$tab])||(isset($cap[$tab])&&!$access->can($cap[$tab])&&!($tab==='hours'&&$access->can('override')))){http_response_code(403);exit('Your role does not allow this page.');}
+$hotelTab=in_array($tab,['hotel','hotel_wakeups'],true);
+$hotelVisible=$owner||$access->can('hotel_reception')||$access->can('hotel_housekeeping');
+if($hotelTab){
+    $hotelOperations=new pbx_operations;
+    try{
+        $hotelScope=$hotelOperations->hotelScope();
+        if($tab==='hotel_wakeups'&&!$hotelScope['owner']&&$hotelScope['reception']===[])throw new pbx_staff_denied('Wake-up calls require reception access.');
+    }catch(pbx_staff_denied $exception){http_response_code(403);exit($exception->getMessage());}
+}
 $canEdit=static function($type,$id,$c)use($access){try{$access->validateEdit($type,(string)$id,[],$c);return true;}catch(pbx_staff_denied){return false;}};
 $types=['people'=>'user','hours'=>'hours','queues'=>'queue','ring_groups'=>'ring_group','receptionists'=>'receptionist','voice'=>'trunk'];$error='';$notice=$_SESSION['pbx_staff_notice']??'';unset($_SESSION['pbx_staff_notice']);$invitation=null;$credentials=null;
 try{
@@ -19,6 +28,18 @@ try{
   elseif($action==='revoke'&&$tab==='staff'){$accounts->revoke((string)($_POST['role_id']??''));$notice='Role revoked.';}
   elseif($action==='override'&&$tab==='hours'){$access->overrideHours($_POST);$notice='Office-hour status updated.';}
   elseif($action==='speed_dials'&&$tab==='speed_dials'){(new pbx_cmb_speed_dials)->save((string)($_POST['account_uuid']??''),$_POST);$_SESSION['pbx_staff_notice']='Your nine speed-dial slots were saved.';header('Location: /app/pbx_staff/?view=speed_dials');exit;}
+  elseif($action==='hotel_action'&&$tab==='hotel'){
+    $hotel=$_POST;$hotel['action']=$_POST['hotel_action']??'';
+    $hotelOperations->hotelAction($hotel,true);
+    $_SESSION['pbx_staff_notice']='Room updated.';
+    header('Location: /app/pbx_staff/?view=hotel',true,303);exit;
+  }
+  elseif($action==='job_action'&&$tab==='hotel_wakeups'){
+    $revision=is_string($_POST['job_revision']??null)?$_POST['job_revision']:'';
+    $hotelOperations->jobAction((string)($_POST['job']??''),(string)($_POST['job_action']??''),'wakeup',$revision);
+    $_SESSION['pbx_staff_notice']='Wake-up call updated.';
+    header('Location: /app/pbx_staff/?view=hotel_wakeups',true,303);exit;
+  }
   elseif($action==='personal'&&$tab==='personal'&&!$owner){$admin->savePersonal($_POST);$notice='Your status was saved.';}
   elseif($action==='check_provider'&&$tab==='voice'){$providerCheck=$admin->checkTrunkProvider($key);$notice=$providerCheck['message']??'Provider check complete.';}
   elseif($action==='welcome'&&$tab==='people'){(new pbx_mobile_welcome(database::new()->db))->queue($key);$notice='Welcome message queued. Inbox delivery is not yet confirmed.';}
@@ -43,7 +64,7 @@ $document['title']=$labels[$tab].' · My PBX';require PROJECT_ROOT.'/resources/h
 ?>
 <link rel="stylesheet" href="/app/pbx_setup/setup.css?v=5"><link rel="stylesheet" href="/app/pbx_setup/core.css?v=1"><link rel="stylesheet" href="/app/pbx_staff/staff.css?v=1"><script src="/app/pbx_setup/admin.js?v=3" defer></script>
 <main class="pbx-setup pbx-staff"><header class="setup-heading"><div><span class="setup-eyebrow">OPENWEB PBX · MY PBX</span><h1><?= $e($labels[$tab]) ?></h1></div><?php if($owner): ?><a class="setup-button" href="/app/pbx_setup/">PBX Administration</a><?php endif; ?></header>
-<nav class="admin-nav" aria-label="My PBX"><?php foreach($labels as$v=>$label)if(!isset($cap[$v])||$access->can($cap[$v])||($v==='hours'&&$access->can('override'))): ?><a href="?view=<?= $e($v) ?>" class="<?= $tab===$v?'active':'' ?>"><?= $e($label) ?></a><?php endif; ?><a href="/app/pbx_api_keys/">API Keys</a><a href="/api-docs">API Documentation</a></nav>
+<nav class="admin-nav" aria-label="My PBX"><?php foreach($labels as$v=>$label)if($v!=='hotel_wakeups'&&($v!=='hotel'||$hotelVisible)&&(!isset($cap[$v])||$access->can($cap[$v])||($v==='hours'&&$access->can('override')))): ?><a href="?view=<?= $e($v) ?>" class="<?= $tab===$v?'active':'' ?>"><?= $e($label) ?></a><?php endif; ?><a href="/app/pbx_api_keys/">API Keys</a><a href="/api-docs">API Documentation</a></nav>
 <?php if($error): ?><p class="setup-message error" role="alert"><?= $e($error) ?></p><?php endif; ?><?php if($notice): ?><p class="setup-message" role="status"><?= $e($notice) ?></p><?php endif; ?>
 <?php if($invitation): ?><div class="setup-message"><p>Share this one-use invitation privately. It expires in 48 hours.</p><input aria-label="Private staff invitation" type="url" readonly value="<?= $e($invitation) ?>"></div><?php endif; ?>
 <?php if($credentials): ?><details open><summary>Private Phone Details</summary><dl><?php foreach($credentials as$k=>$v): ?><dt><?= $e(ucwords($k)) ?></dt><dd><?= $e($v) ?></dd><?php endforeach; ?></dl></details><?php endif; ?>
@@ -60,7 +81,12 @@ $document['title']=$labels[$tab].' · My PBX';require PROJECT_ROOT.'/resources/h
 <p>Roles apply only to the selected department. Staff use their own web login. Their SIP passwords stay unchanged.</p>
 <form method="post" class="setup-form"><?php $csrf(); ?><input type="hidden" name="action" value="grant"><div class="setup-fields"><?php $select('number','User',array_column($c['users'],'name','number'));$select('department','Department',array_column(array_filter($c['departments'],fn($d)=>in_array((string)$d['number'],$access->departments('staff',$full),true)),'name','number'));$roles=pbx_staff_access::roles();if(!$owner)unset($roles['owner']);$select('role','Role',$roles);$input('email','Web Login Email','','email','required');$check('email_invitation','Email the invitation through the global mail server'); ?></div><button class="setup-button primary">Save Staff Access</button></form>
 <div class="setup-table-wrap"><table class="setup-table"><thead><tr><th>Web Login</th><th>Department</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody><?php foreach($access->staff()as$r): ?><tr><td><?= $e($r['username']) ?></td><td><?= $e(array_column($c['departments'],'name','number')[$r['department_id']]??'Unavailable') ?></td><td><?= $e(pbx_staff_access::roles()[$r['role']]) ?></td><td><?= !$r['enabled']?'Revoked':(filter_var($r['user_enabled'],FILTER_VALIDATE_BOOLEAN)?'Enabled':'Invitation Pending') ?></td><td><?php if($r['enabled']): ?><form method="post"><?php $csrf(); ?><input type="hidden" name="action" value="revoke"><input type="hidden" name="role_id" value="<?= $e($r['staff_role_uuid']) ?>"><button class="setup-button">Revoke</button></form><?php if(!filter_var($r['user_enabled'],FILTER_VALIDATE_BOOLEAN)): ?><form method="post"><?php $csrf(); ?><input type="hidden" name="action" value="renew"><input type="hidden" name="role_id" value="<?= $e($r['staff_role_uuid']) ?>"><?php $check('email_invitation','Email new invitation'); ?><button class="setup-button">Renew Invitation</button></form><?php endif; ?><?php endif; ?></td></tr><?php endforeach; ?></tbody></table></div>
-<?php elseif($tab==='speed_dials'):require __DIR__.'/speed_dials.php'; ?>
+<?php elseif($hotelTab):
+    $hotelHome='/app/pbx_staff/?view=hotel';
+    $hotelWakeups='/app/pbx_staff/?view=hotel_wakeups';
+    $hotelWakeupPage=$tab==='hotel_wakeups';
+    require PROJECT_ROOT.'/app/pbx_setup/hotel.php';
+elseif($tab==='speed_dials'):require __DIR__.'/speed_dials.php'; ?>
 <?php elseif($tab==='personal'):$own=$access->ownNumber($full);$me=$full['users'][$own]??null; ?>
 <?php if($me): ?><p><?= $e($me['name'].' · '.$own) ?></p><a class="setup-button" href="/app/pbx_mobile/?extension=<?= $e($own) ?>">Connect OpenWebPBX Free Phone</a><form method="post" class="setup-form"><?php $csrf(); ?><input type="hidden" name="action" value="personal"><div class="setup-fields"><?php $select('profile','My Status',array_combine(array_keys($me['profiles']),array_keys($me['profiles'])),$me['profile']); ?></div><button class="setup-button primary">Save My Status</button></form><?php else: ?><p>Your administrator account is not linked to a personal extension.</p><?php endif; ?>
 <?php elseif($tab==='people'): ?>

@@ -33,3 +33,13 @@ CREATE TABLE IF NOT EXISTS v_pbx_phone_health_state (
  domain_uuid uuid PRIMARY KEY REFERENCES v_domains(domain_uuid) ON DELETE CASCADE,
  checked_at timestamptz NOT NULL, available boolean NOT NULL, detail text NOT NULL
 );
+
+-- Store only allowlisted outgoing provider evidence from the local engine.
+CREATE TABLE IF NOT EXISTS v_pbx_phone_health_provider_failures (
+ gateway_uuid uuid PRIMARY KEY REFERENCES v_gateways(gateway_uuid) ON DELETE CASCADE,
+ failure_state text NOT NULL CHECK(failure_state IN ('FAILED','FAIL_WAIT','EXPIRED','REJECTED','TIMEOUT')),
+ response_code smallint CHECK(response_code BETWEEN 300 AND 699 OR response_code = 908),
+ first_seen timestamptz NOT NULL DEFAULT now(),
+ last_seen timestamptz NOT NULL DEFAULT now(),
+ resolved_at timestamptz
+);

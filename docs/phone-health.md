@@ -111,3 +111,30 @@ Broader system health remains part of **REPORT-06** in [3CX.md](../3CX.md): serv
 - [Providers and first calls](core-calling.md)
 - [Users and department access](department-staff.md)
 - [Global outgoing mail](outgoing-mail.md)
+
+## System checks on Debian
+
+Open **Admin → Phone Health → System checks**. The page reports the PBX
+configuration database, Core readiness, the age of the phone observer result
+and the certificate presented by the local HTTPS listener for the selected
+PBX. Tenant administrators see their current PBX’s checks. Administrators with
+instance backup permission also see free capacity for system and phone media
+storage and the latest backup status.
+
+A certificate warning starts at 14 days. Capacity flags include low available
+space as well as the free-space percentage. The backup check distinguishes a
+disabled schedule, an operation reporting progress, a late or failed job, and a
+successful local backup whose remote copy failed. Open **Backups** for details.
+
+Critical system checks also appear on the Admin dashboard. **Download health
+summary** exports only the check states and their relevant dates. The local
+HTTPS check measures the listener
+presented directly by the PBX. A public reverse proxy can present a different
+certificate.
+
+In **Phone providers**, the local FreeSWITCH observer records a registration
+failure state and a numeric response when the engine supplies one. A
+registered-state event marks recovery while retaining the original failure
+evidence. Retry states keep an existing incident open. The observer uses the
+enabled gateway UUID and the selected PBX’s permissions. It discards the
+provider’s free-text SIP response. [FreeSWITCH gateway event fields](https://github.com/signalwire/freeswitch/blob/master/src/mod/endpoints/mod_sofia/sofia_reg.c)

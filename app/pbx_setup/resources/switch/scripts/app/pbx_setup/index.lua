@@ -468,6 +468,12 @@ run_ivr=function(number)
     route(ivr.timeout_destination,number)
 end
 local function run()
+    local dialed=session:getVariable('destination_number') or ''
+    if mode=='outbound' and authenticated_user and depth==0 and dialed:match('^%*88%d%d%d$') then
+        local hotel=loadfile(scripts_dir..'/app/pbx_setup/hotel_phone.lua')()
+        if hotel.available_number(config,P,dialed,caller)
+          and hotel.run(session,db,domain,config.users[tostring(caller)],tostring(caller),dialed,sounds_dir) then return end
+    end
     if authenticated_user and mode~='record_user' and mode~='incoming' and mode~='mobile' then record(config.users[tostring(caller)]) end
     if mode=='user' then run_user(key)
     elseif mode=='group' then run_group(key)

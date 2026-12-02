@@ -1,5 +1,7 @@
 # OpenWeb PBX
 
+**Private Debian 1.0.32 candidate.** Hotel wake-ups, housekeeping, minibar posting, scoped front-desk access and system health are documented in the [qualification record](docs/release-1.0.32-local-qualification.md).
+
 
 **A free, open-source business phone system, built to make calling simpler.**
 

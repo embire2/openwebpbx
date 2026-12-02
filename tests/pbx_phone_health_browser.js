@@ -6,14 +6,17 @@ const root=path.resolve(__dirname,'..');let checks=0;
 const check=(ok,label)=>{if(!ok)throw new Error(label);checks++;};
 const domain='00000000-0000-4000-a000-000000000001';
 const block={block_uuid:'00000000-0000-4000-a000-000000000002',source_address:'192.0.2.20',affected_numbers:['100'],blocked_at:new Date().toISOString(),reason:'Repeated sign-in failures blocked this office.',can_recover:true,revision:'a'.repeat(64),restriction:''};
-const initial={domain_uuid:domain,checked_at:new Date().toISOString(),available:true,summary:{online:1,offline:1,blocked_offices:1,provider_failures:1,issues:2},phones:[{number:'100',name:'Example User',state:'offline',label:'Offline',reason:'Office blocked',next_step:'Review the block',call_status:'Available',last_seen:new Date().toISOString()},{number:'101',name:'<img src=x onerror="bad">',state:'online',label:'Online',reason:'Connected',next_step:'Test sound',call_status:'Away',last_seen:null}],providers:[{id:'test',name:'Example Provider',state:'failed',label:'Connection failed',reason:'No connection',next_step:'Check Voice & Chat'}],office_blocks:[block],issues:[{title:'Office blocked',message:'A security block affects one phone.',first_seen:new Date().toISOString()}],alert_settings:{alerts_enabled:false}};
+const initial={domain_uuid:domain,checked_at:new Date().toISOString(),system_health:{checks:[
+ {title:'Configuration database',state:'success',message:'The PBX could read its configuration.'},
+ {title:'PBX HTTPS certificate',state:'warning',message:'The HTTPS certificate expires within 14 days.',expires_at:new Date().toISOString()},
+]}, available:true,summary:{online:1,offline:1,blocked_offices:1,provider_failures:1,issues:2},phones:[{number:'100',name:'Example User',state:'offline',label:'Offline',reason:'Office blocked',next_step:'Review the block',call_status:'Available',last_seen:new Date().toISOString()},{number:'101',name:'<img src=x onerror="bad">',state:'online',label:'Online',reason:'Connected',next_step:'Test sound',call_status:'Away',last_seen:null}],providers:[{id:'test',name:'Example Provider',state:'failed',label:'Connection failed',reason:'No connection',next_step:'Check Voice & Chat'}],office_blocks:[block],issues:[{title:'Office blocked',message:'A security block affects one phone.',first_seen:new Date().toISOString()}],alert_settings:{alerts_enabled:false}};
 (async()=>{
- const browser=await chromium.launch({headless:true});
+ const browser=await chromium.launch({headless:true,executablePath:process.env.OPENWEB_TEST_CHROMIUM||undefined});
  try{
   const page=await browser.newPage();let current=structuredClone(initial),status=200,posts=[],gets=0,postStatus=200,postReply={status:'pending',message:'Recovery requested; waiting for security confirmation.'};const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   const source=fs.readFileSync(path.join(root,'app/pbx_phone_health/index.php'),'utf8');let html=source.slice(source.indexOf('?>')+2).split('<?php require_once')[0];
-  html=html.replace('<script src="/app/pbx_phone_health/health.js?v=1" defer></script>','<script src="/app/pbx_phone_health/health.js?v=1" defer></script>').replace(/<\?= \$e\(\$_SESSION\['domain_uuid'\]\) \?>/g,domain).replace(/<\?= \$e\(\$token\['name'\]\) \?>/g,'test_token').replace(/<\?= \$e\(\$token\['hash'\]\) \?>/g,'test_hash');
+  html=html.replace("<?php if (PHP_OS_FAMILY==='Linux') { ?>",'').replace('<?php } ?>','').replace(/<\?= \$e\(\$_SESSION\['domain_uuid'\]\) \?>/g,domain).replace(/<\?= \$e\(\$token\['name'\]\) \?>/g,'test_token').replace(/<\?= \$e\(\$token\['hash'\]\) \?>/g,'test_hash');
   check(!html.includes('<?'),'Fixture uses complete actual shipped HTML');
   await page.route('https://health.example.test/**',async route=>{
    const url=new URL(route.request().url()),file=url.pathname;
@@ -25,6 +28,9 @@ const initial={domain_uuid:domain,checked_at:new Date().toISOString(),available:
   });
   await page.clock.install();await page.goto('https://health.example.test/');await page.getByText('Example User',{exact:false}).waitFor();
   check(await page.locator('[data-count=blocked_offices]').textContent()==='1','Office block count visible');
+  check(await page.locator('#health-system article').count()===2,'System health renders owned snapshot');
+  check(await page.locator('#health-system').getByText('Needs attention',{exact:true}).count()===1,'Certificate warning is actionable');
+  check(await page.getByRole('link',{name:'Download health summary'}).getAttribute('href')==='/app/pbx_phone_health/api.php?view=diagnostics','Scoped diagnostic export link');
   check(await page.locator('#health-phones img').count()===0,'Display name rendered as text');
   await page.getByRole('button',{name:'Review recovery'}).click();
   check(await page.locator('#health-recovery').isVisible(),'Recovery opens explicit confirmation');
@@ -55,6 +61,9 @@ const initial={domain_uuid:domain,checked_at:new Date().toISOString(),available:
   current=structuredClone(initial);await page.goto('https://health.example.test/admin');await page.getByText('Office phones are blocked.',{exact:true}).waitFor();check(await page.getByRole('link',{name:'Open Phone Health'}).getAttribute('href')==='/app/pbx_phone_health/','Dashboard block warning has direct recovery entry');
   const poll=async()=>{const response=page.waitForResponse(r=>r.url().endsWith('/api.php'));await page.clock.fastForward(15001);await response;};
   current={...current,available:true,summary:{online:2,offline:15,blocked_offices:0,provider_failures:0,issues:0}};await poll();await page.waitForFunction(()=>document.querySelector('.setup-message').hidden);check(await page.locator('.setup-message').isHidden(),'Unprovisioned offline phones do not create dashboard outage banner');
+  current.system_health.checks[1].state='danger';
+  await poll();await page.getByText('A system check needs action.',{exact:true}).waitFor();
+  check(await page.locator('.setup-message').getByText('PBX HTTPS certificate',{exact:false}).isVisible(),'Critical certificate notice is visible on the dashboard');
   current.domain_uuid='foreign';current.summary.blocked_offices=25;await poll();await page.getByText('Phone health checks are unavailable.',{exact:false}).waitFor();check(!(await page.locator('body').textContent()).includes('25 blocked'),'Dashboard rejects foreign PBX status');
   const stoppedAt=gets;await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide')));await page.clock.fastForward(30001);check(gets===stoppedAt,'Dashboard polling stops on leave');
   current=structuredClone(initial);const back=page.waitForResponse(r=>r.url().endsWith('/api.php'));await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));await back;await page.getByText('Office phones are blocked.',{exact:true}).waitFor();check(gets>stoppedAt,'Dashboard resumes after cached-page return');check(errors.length===0,'Dashboard has no browser errors');
