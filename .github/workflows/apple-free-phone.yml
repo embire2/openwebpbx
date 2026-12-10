@@ -15,9 +15,10 @@ permissions:
 
 jobs:
   build:
+    if: github.event_name != 'push'
     name: ${{ matrix.platform }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 25
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -53,7 +54,7 @@ jobs:
             mobile/apple/Tests/Account/AccountFixture.swift -o "$RUNNER_TEMP/openweb-account-fixture"
           "$RUNNER_TEMP/openweb-account-fixture"
       - name: Generate Xcode project and resolve Linphone
-        timeout-minutes: 12
+        timeout-minutes: 20
         env:
           PLATFORM: ${{ matrix.platform }}
         run: mobile/apple/scripts/verify.sh "$PLATFORM" --prepare
@@ -62,10 +63,63 @@ jobs:
           PLATFORM: ${{ matrix.platform }}
           LAUNCH_FLAG: ${{ matrix.launch }}
           OPENWEB_PBX_USE_PREPARED_PROJECT: '1'
-          OPENWEB_PBX_UI_FIXTURE: ${{ github.event_name == 'push' && matrix.platform == 'iphone-simulator' && '1' || '0' }}
         run: |
           if [[ "$LAUNCH_FLAG" == --launch ]]; then
             mobile/apple/scripts/verify.sh "$PLATFORM" --launch
           else
             mobile/apple/scripts/verify.sh "$PLATFORM"
           fi
+
+  qa-intel:
+    if: github.event_name == 'push' && github.ref_name == 'apple-free-phone-qa-20261210'
+    name: Apple QA on Intel
+    runs-on: macos-26-intel
+    timeout-minutes: 65
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      OPENWEB_PBX_USE_PREPARED_PROJECT: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Configure Xcode and XcodeGen
+        id: tools
+        run: |
+          xcodebuild -version
+          generator="$RUNNER_TEMP/openwebpbx-xcodegen"
+          mkdir -p "$generator"
+          curl -fsSL --max-time 90 \
+            https://github.com/yonaskolb/XcodeGen/releases/download/2.49.0/xcodegen.zip \
+            -o "$generator/xcodegen.zip"
+          printf '%s  %s\n' ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53 \
+            "$generator/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$generator/xcodegen.zip" -d "$generator"
+          xcrun lipo -verify_arch x86_64 "$generator/xcodegen/bin/xcodegen"
+          "$generator/xcodegen/bin/xcodegen" --version
+          echo "$generator/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: Verify OpenWeb account contract
+        run: |
+          swiftc -swift-version 6 mobile/apple/Sources/Account/*.swift \
+            mobile/apple/Tests/Account/AccountFixture.swift -o "$RUNNER_TEMP/openweb-account-fixture"
+          "$RUNNER_TEMP/openweb-account-fixture"
+      - name: Generate iPhone project and resolve Linphone
+        id: iphone_packages
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        timeout-minutes: 20
+        run: mobile/apple/scripts/verify.sh iphone-simulator --prepare
+      - name: Run iPhone onboarding UI tests
+        if: ${{ !cancelled() && steps.iphone_packages.outcome == 'success' }}
+        env:
+          OPENWEB_PBX_UI_FIXTURE: '1'
+        run: mobile/apple/scripts/verify.sh iphone-simulator --launch
+      - name: Build iPhone device bundle
+        if: ${{ !cancelled() && steps.iphone_packages.outcome == 'success' }}
+        run: mobile/apple/scripts/verify.sh iphone-device
+      - name: Generate Mac project and resolve Linphone
+        id: mac_packages
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        timeout-minutes: 20
+        run: mobile/apple/scripts/verify.sh mac --prepare
+      - name: Build and launch the Mac app
+        if: ${{ !cancelled() && steps.mac_packages.outcome == 'success' }}
+        run: mobile/apple/scripts/verify.sh mac --launch

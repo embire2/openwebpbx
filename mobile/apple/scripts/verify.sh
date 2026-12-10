@@ -41,7 +41,9 @@ if [[ $# -gt 2 || ( -n "$mode" && "$mode" != --prepare && "$mode" != --launch ) 
 fi
 
 derived="$PWD/DerivedData/$1"
-packages="$derived/SourcePackages"
+package_platform=ios
+if [[ "$1" == mac ]]; then package_platform=macos; fi
+packages="$PWD/DerivedData/SourcePackages/$package_platform"
 if [[ "$mode" == --prepare || ${OPENWEB_PBX_USE_PREPARED_PROJECT:-0} != 1 ]]; then
     xcodegen generate --spec "$spec"
 fi
