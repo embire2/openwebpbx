@@ -120,7 +120,7 @@ version=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$info")
 [[ "$version" == "$expected_version" ]]
 if [[ "$1" == mac ]]; then
     executable=$(/usr/libexec/PlistBuddy -c "Print CFBundleExecutable" "$info")
-    xcrun lipo -verify_arch arm64 x86_64 "$app_path/Contents/MacOS/$executable"
+    xcrun lipo "$app_path/Contents/MacOS/$executable" -verify_arch arm64 x86_64
 fi
 printf 'Verified bundle %s (%s)\n' "$bundle_id" "$version"
 

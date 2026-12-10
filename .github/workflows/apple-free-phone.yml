@@ -94,7 +94,7 @@ jobs:
           printf '%s  %s\n' ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53 \
             "$generator/xcodegen.zip" | shasum -a 256 -c -
           unzip -q "$generator/xcodegen.zip" -d "$generator"
-          xcrun lipo -verify_arch x86_64 "$generator/xcodegen/bin/xcodegen"
+          xcrun lipo "$generator/xcodegen/bin/xcodegen" -verify_arch x86_64
           "$generator/xcodegen/bin/xcodegen" --version
           echo "$generator/xcodegen/bin" >> "$GITHUB_PATH"
       - name: Verify OpenWeb account contract
