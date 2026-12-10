@@ -51,22 +51,33 @@ final class OnboardingTests: XCTestCase {
 
         let account = app.staticTexts["OpenWeb · 4720"]
         XCTAssertTrue(account.waitForExistence(timeout: 15))
-        let tabs = app.tabBars.firstMatch
-        for (tab, fixtureLabel) in [("Contacts", "Fixture Teammate"), ("Recents", "Fixture Recent"),
-                                    ("Voicemail", "Fixture Voicemail")] {
-            let button = tabs.buttons[tab]
-            XCTAssertTrue(button.waitForExistence(timeout: 5))
-            button.tap()
-            let row = app.descendants(matching: .any).matching(
-                NSPredicate(format: "label CONTAINS %@", fixtureLabel)
-            ).firstMatch
-            XCTAssertTrue(row.waitForExistence(timeout: 10), "Missing \(tab) fixture row.")
-        }
+
+        selectTab("Contacts", subtitle: "Your OpenWeb directory", in: app)
+        assertButtonRow("Fixture Teammate", in: app)
+        selectTab("Recents", subtitle: "Calls on this extension", in: app)
+        assertButtonRow("Fixture Recent", in: app)
+        selectTab("Voicemail", subtitle: "Messages for this extension", in: app)
+        let voicemail = app.staticTexts["New · Fixture Voicemail"]
+        XCTAssertTrue(voicemail.waitForExistence(timeout: 20), "Missing synthetic voicemail.")
 
         app.terminate()
         app.launch()
         XCTAssertTrue(account.waitForExistence(timeout: 15))
         XCTAssertFalse(connect.exists)
+    }
+
+    @MainActor
+    private func selectTab(_ title: String, subtitle: String, in app: XCUIApplication) {
+        let tab = app.tabBars.firstMatch.buttons[title]
+        XCTAssertTrue(tab.waitForExistence(timeout: 5), "Missing \(title) tab.")
+        tab.tap()
+        XCTAssertTrue(app.staticTexts[subtitle].waitForExistence(timeout: 10), "Could not open \(title).")
+    }
+
+    @MainActor
+    private func assertButtonRow(_ name: String, in app: XCUIApplication) {
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "Missing synthetic row \(name).")
     }
 
     @MainActor

@@ -70,11 +70,11 @@ jobs:
             mobile/apple/scripts/verify.sh "$PLATFORM"
           fi
 
-  qa-silicon:
+  qa-intel-simulator:
     if: github.event_name == 'push' && github.ref_name == 'apple-free-phone-qa-20261210'
-    name: iPhone simulator QA on Apple silicon
-    runs-on: macos-26
-    timeout-minutes: 50
+    name: iPhone simulator QA on Intel
+    runs-on: macos-26-intel
+    timeout-minutes: 70
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       OPENWEB_PBX_USE_PREPARED_PROJECT: '1'
@@ -93,14 +93,14 @@ jobs:
           printf '%s  %s\n' ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53 \
             "$generator/xcodegen.zip" | shasum -a 256 -c -
           unzip -q "$generator/xcodegen.zip" -d "$generator"
-          xcrun lipo "$generator/xcodegen/bin/xcodegen" -verify_arch arm64
+          xcrun lipo "$generator/xcodegen/bin/xcodegen" -verify_arch x86_64
           "$generator/xcodegen/bin/xcodegen" --version
           echo "$generator/xcodegen/bin" >> "$GITHUB_PATH"
       - name: Generate iPhone project and resolve Linphone
         timeout-minutes: 20
         run: mobile/apple/scripts/verify.sh iphone-simulator --prepare
       - name: Run iPhone onboarding UI tests
-        timeout-minutes: 25
+        timeout-minutes: 45
         env:
           OPENWEB_PBX_UI_FIXTURE: '1'
         run: mobile/apple/scripts/verify.sh iphone-simulator --launch

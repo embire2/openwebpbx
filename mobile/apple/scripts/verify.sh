@@ -125,7 +125,7 @@ print(latest["identifier"])
     test_options=("${build_options[@]}" -destination "platform=iOS Simulator,id=$simulator"
         -parallel-testing-enabled NO CODE_SIGN_IDENTITY=-)
     printf 'Compiling the native iPhone simulator app and XCTest bundle.\n'
-    run_timed 420 xcodebuild "${test_options[@]}" build-for-testing
+    run_timed 750 xcodebuild "${test_options[@]}" build-for-testing
 
     if [[ ${OPENWEB_PBX_UI_FIXTURE:-0} == 1 ]]; then
         printf 'Starting local synthetic PBX fixture.\n'
@@ -139,14 +139,14 @@ print(latest["identifier"])
     fi
     printf 'Booting disposable iPhone simulator.\n'
     run_timed 30 xcrun simctl boot "$simulator"
-    run_timed 450 xcrun simctl bootstatus "$simulator" -b
+    run_timed 600 xcrun simctl bootstatus "$simulator" -b
     if [[ -n "$fixture_state" ]]; then
         xcrun simctl keychain "$simulator" add-root-cert "$fixture_state/ca.pem"
         export TEST_RUNNER_OPENWEB_PBX_UI_FIXTURE=1
         printf 'Synthetic fixture is ready for XCTest.\n'
     fi
     printf 'Running the native iPhone onboarding tests.\n'
-    run_timed 420 xcodebuild "${test_options[@]}" test-without-building
+    run_timed 600 xcodebuild "${test_options[@]}" test-without-building
 else
     xcodebuild "${build_options[@]}" -destination "$destination" CODE_SIGNING_ALLOWED=NO build
 fi
