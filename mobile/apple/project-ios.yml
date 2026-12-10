@@ -1,0 +1,44 @@
+name: OpenWebPBXiPhone
+include:
+  - path: Config/Shared.yml
+    relativePaths: false
+
+packages:
+  Linphone:
+    url: https://gitlab.linphone.org/BC/public/linphone-sdk-swift-ios.git
+    revision: 45d682b2a25a98f6bf588d91967b1f11d54fab59 # 5.5.23
+
+targets:
+  OpenWebPBXiPhone:
+    templates: [Phone]
+    platform: iOS
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.openweb.pbx
+      INFOPLIST_FILE: Config/iPhone-Info.plist
+      INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+      INFOPLIST_KEY_UILaunchScreen_Generation: YES
+      TARGETED_DEVICE_FAMILY: "1"
+      SUPPORTS_MACCATALYST: NO
+      SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+      LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @loader_path/Frameworks"
+
+  OpenWebPBXiPhoneUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: Tests/iPhoneUI
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.openweb.pbx.uitests
+      GENERATE_INFOPLIST_FILE: YES
+      TARGETED_DEVICE_FAMILY: "1"
+    dependencies:
+      - target: OpenWebPBXiPhone
+
+schemes:
+  OpenWebPBXiPhone:
+    build:
+      targets:
+        OpenWebPBXiPhone: all
+    test:
+      targets:
+        - OpenWebPBXiPhoneUITests

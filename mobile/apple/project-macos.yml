@@ -1,0 +1,26 @@
+name: OpenWebPBXMac
+include:
+  - path: Config/Shared.yml
+    relativePaths: false
+
+packages:
+  Linphone:
+    url: https://gitlab.linphone.org/BC/public/linphone-sdk-swift-macos.git
+    revision: 0ef44246268559dac7b01042ac7a7d6761ea6201 # 5.5.23
+
+targets:
+  OpenWebPBXMac:
+    templates: [Phone]
+    platform: macOS
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.openweb.pbx.macos
+      INFOPLIST_FILE: Config/Mac-Info.plist
+      CODE_SIGN_ENTITLEMENTS: Config/Mac.entitlements
+      ENABLE_HARDENED_RUNTIME: YES
+      LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/../Frameworks @loader_path/Frameworks"
+
+schemes:
+  OpenWebPBXMac:
+    build:
+      targets:
+        OpenWebPBXMac: all

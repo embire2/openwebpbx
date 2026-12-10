@@ -1,0 +1,55 @@
+name: Apple Free Phone build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - apple-free-phone-qa-20261210
+  pull_request:
+    paths:
+      - 'mobile/apple/**'
+      - '.github/workflows/apple-free-phone.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.platform }}
+    runs-on: macos-26
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: iphone-simulator
+            launch: --launch
+          - platform: iphone-device
+            launch: ''
+          - platform: mac
+            launch: --launch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Configure Xcode and XcodeGen
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+          xcodegen --version
+      - name: Verify OpenWeb account contract
+        if: matrix.platform == 'mac'
+        run: |
+          swiftc -swift-version 6 mobile/apple/Sources/Account/*.swift \
+            mobile/apple/Tests/Account/AccountFixture.swift -o "$RUNNER_TEMP/openweb-account-fixture"
+          "$RUNNER_TEMP/openweb-account-fixture"
+      - name: Build and run platform checks
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          LAUNCH_FLAG: ${{ matrix.launch }}
+        run: |
+          if [[ "$LAUNCH_FLAG" == --launch ]]; then
+            mobile/apple/scripts/verify.sh "$PLATFORM" --launch
+          else
+            mobile/apple/scripts/verify.sh "$PLATFORM"
+          fi

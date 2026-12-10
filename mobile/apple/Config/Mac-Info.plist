@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>OpenWebPBX Free Phone</string>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>OpenWebPBX Phone Setup</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.openweb.pbx.provisioning</string>
+			</array>
+		</dict>
+	</array>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.productivity</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Use your camera to scan your OpenWebPBX setup code and during video calls.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Use your microphone so people can hear you during OpenWebPBX calls.</string>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.json</string>
+				<string>public.content</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>OpenWebPBX Phone Setup</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.openweb.pbx.provisioning</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>openwebpbx</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/vnd.openwebpbx.config+json</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
+</dict>
+</plist>
