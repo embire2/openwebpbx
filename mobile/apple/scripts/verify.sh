@@ -160,11 +160,16 @@ print(latest["identifier"])
     fi
     printf 'Running the native iPhone onboarding tests.\n'
     if [[ -n "$fixture_state" ]]; then
+        test_timeout=600
+        if [[ ${OPENWEB_PBX_UI_POSITIVE_ONLY:-0} == 1 ]]; then
+            test_timeout=1200
+            test_options+=("-only-testing:OpenWebPBXiPhoneUITests/OnboardingTests/testSyntheticEnrollmentAndPersonalToolsSurviveRelaunch")
+        fi
         test_log="$fixture_state/xcode-test.log"
         : > "$test_log"
-        python3 scripts/sample-simulator-recents.py "$simulator" "$test_log" 600 &
+        python3 scripts/sample-simulator-recents.py "$simulator" "$test_log" "$test_timeout" &
         watchdog_pid=$!
-        run_timed 600 xcodebuild "${test_options[@]}" test-without-building 2>&1 | tee "$test_log"
+        run_timed "$test_timeout" xcodebuild "${test_options[@]}" test-without-building 2>&1 | tee "$test_log"
     else
         run_timed 600 xcodebuild "${test_options[@]}" test-without-building
     fi

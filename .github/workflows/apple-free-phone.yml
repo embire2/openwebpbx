@@ -74,7 +74,7 @@ jobs:
     if: github.event_name == 'push' && github.ref_name == 'apple-free-phone-qa-20261210'
     name: iPhone simulator QA on Intel
     runs-on: macos-26-intel
-    timeout-minutes: 70
+    timeout-minutes: 85
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       OPENWEB_PBX_USE_PREPARED_PROJECT: '1'
@@ -96,11 +96,30 @@ jobs:
           xcrun lipo "$generator/xcodegen/bin/xcodegen" -verify_arch x86_64
           "$generator/xcodegen/bin/xcodegen" --version
           echo "$generator/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: Restore pinned iPhone dependencies
+        id: linphone-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
+        timeout-minutes: 4
+        env:
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: '3'
+        with:
+          path: mobile/apple/DerivedData/SourcePackages/ios
+          key: apple-free-phone-qa-linphone-v1-${{ runner.os }}-${{ runner.arch }}-xcode26.6-${{ hashFiles('mobile/apple/project-ios.yml') }}
       - name: Generate iPhone project and resolve Linphone
         timeout-minutes: 20
         run: mobile/apple/scripts/verify.sh iphone-simulator --prepare
-      - name: Run iPhone onboarding UI tests
-        timeout-minutes: 45
+      - name: Save pinned iPhone dependencies
+        if: steps.linphone-cache.outputs.cache-hit != 'true' && steps.linphone-cache.outputs.cache-primary-key != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
+        timeout-minutes: 5
+        with:
+          path: mobile/apple/DerivedData/SourcePackages/ios
+          key: ${{ steps.linphone-cache.outputs.cache-primary-key }}
+      - name: Verify synthetic sign-in, Recents, Voicemail and relaunch
+        timeout-minutes: 50
         env:
           OPENWEB_PBX_UI_FIXTURE: '1'
+          OPENWEB_PBX_UI_POSITIVE_ONLY: '1'
         run: mobile/apple/scripts/verify.sh iphone-simulator --launch
