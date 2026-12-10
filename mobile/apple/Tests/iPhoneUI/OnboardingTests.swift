@@ -37,7 +37,7 @@ final class OnboardingTests: XCTestCase {
         continueAfterFailure = false
         // Verify the fixture from inside the simulator before entering its credentials.
         let health = URL(string: "https://openweb.openwebpbx.com/__openwebpbx_fixture_health")!
-        let (body, response) = try await URLSession.shared.data(for: URLRequest(url: health, timeoutInterval: 5))
+        let (body, response) = try await URLSession.shared.data(for: URLRequest(url: health, timeoutInterval: 20))
         XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
         XCTAssertEqual(String(decoding: body, as: UTF8.self), "OpenWebPBX simulator fixture")
 

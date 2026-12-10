@@ -311,8 +311,8 @@ def start(state, port):
 def dns_check():
     for hostname in HOSTS:
         resolved = {row[4][0] for row in socket.getaddrinfo(hostname, None, type=socket.SOCK_STREAM)}
-        if "127.0.0.1" not in resolved or resolved - {"127.0.0.1", "::1"}:
-            raise ValueError(f"{hostname} must resolve only to this runner's loopback.")
+        if resolved != {"127.0.0.1"}:
+            raise ValueError(f"{hostname} must resolve only to the fixture listener at 127.0.0.1.")
     print("All PBX fixture hosts resolve to loopback.")
 
 
@@ -324,7 +324,6 @@ def main():
     args = parser.parse_args()
     if args.command == "hosts":
         print("127.0.0.1", *HOSTS)
-        print("::1", *HOSTS)
         return
     if args.command == "dns-check":
         dns_check()
