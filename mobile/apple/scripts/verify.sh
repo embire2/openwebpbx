@@ -84,6 +84,11 @@ except subprocess.TimeoutExpired:
             os.killpg(process.pid, sig)
         except ProcessLookupError:
             break
+        except PermissionError:
+            try:
+                process.send_signal(sig)
+            except (PermissionError, ProcessLookupError):
+                break
         try:
             process.wait(timeout=5)
             break
@@ -108,12 +113,20 @@ print(latest["identifier"])
     simulator=$(xcrun simctl create "OpenWebPBX onboarding" "com.apple.CoreSimulator.SimDeviceType.iPhone-16" "$runtime")
     fixture=Tests/AccountTLS/fixture.py
     fixture_state=
+    watchdog_pid=
     hosts_marker="openwebpbx-ui-$simulator"
     cleanup() {
+        if [[ -n "$watchdog_pid" ]]; then
+            kill "$watchdog_pid" 2>/dev/null || true
+            wait "$watchdog_pid" 2>/dev/null || true
+        fi
         run_timed 30 xcrun simctl shutdown "$simulator" >/dev/null 2>&1 || true
         run_timed 30 xcrun simctl delete "$simulator" >/dev/null 2>&1 || true
         if [[ -n "$fixture_state" ]]; then
             python3 "$fixture" --state-dir "$fixture_state" stop >/dev/null 2>&1 || true
+            if [[ -f "$fixture_state/server.log" ]]; then
+                grep -E '^Fixture request (GET|POST) [a-z_]+ [1-5][0-9]{2}$' "$fixture_state/server.log" | tail -n 40 || true
+            fi
             if grep -Fq " # $hosts_marker" /etc/hosts; then
                 sudo -n sed -i '' "/# $hosts_marker\$/d" /etc/hosts
                 sudo -n dscacheutil -flushcache
@@ -146,7 +159,15 @@ print(latest["identifier"])
         printf 'Synthetic fixture is ready for XCTest.\n'
     fi
     printf 'Running the native iPhone onboarding tests.\n'
-    run_timed 600 xcodebuild "${test_options[@]}" test-without-building
+    if [[ -n "$fixture_state" ]]; then
+        test_log="$fixture_state/xcode-test.log"
+        : > "$test_log"
+        python3 scripts/sample-simulator-recents.py "$simulator" "$test_log" 600 &
+        watchdog_pid=$!
+        run_timed 600 xcodebuild "${test_options[@]}" test-without-building 2>&1 | tee "$test_log"
+    else
+        run_timed 600 xcodebuild "${test_options[@]}" test-without-building
+    fi
 else
     xcodebuild "${build_options[@]}" -destination "$destination" CODE_SIGNING_ALLOWED=NO build
 fi

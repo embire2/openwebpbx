@@ -32,6 +32,10 @@ PASSWORD = "FixturePassword4720"
 QR_CODE = "a" * 64
 FEATURES = ["voicemail", "app_password"]
 READY_TIMEOUT = 45
+AUDITED_ACTIONS = frozenset((
+    "capabilities", "login", "enroll", "bootstrap", "directory", "calls", "voicemail", "voicemail_audio",
+    "revoke", "call_log", "change_password", "voicemail_read", "voicemail_delete",
+))
 
 
 def uid():
@@ -60,6 +64,7 @@ def prepare(state):
     for command in openssl:
         subprocess.run(["openssl", *command], cwd=state, check=True, capture_output=True)
     (state / "ca.key").unlink()
+    (state / "server.log").touch(mode=0o600)
     write_json(state / "fixture.json", {"domain": uid(), "extension": uid(), "control": secrets.token_hex(32)})
     write_json(state / "openweb-fixture.openwebpbx", {
         "type": "openwebpbx", "version": 1, "server": ORIGIN, "extension": EXTENSION, "code": QR_CODE,
@@ -172,7 +177,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(421, {})
         data = self.server.fixture
         if target.path == HEALTH and self.command == "GET":
-            return self.respond(200, b"OpenWebPBX simulator fixture", "text/plain")
+            self.respond(200, b"OpenWebPBX simulator fixture", "text/plain")
+            print("Fixture request GET health 200", flush=True)
+            return
         if target.path == "/fixture-shutdown" and self.command == "POST":
             if not secrets.compare_digest(self.headers.get("X-Fixture-Control", ""), data.control):
                 return self.respond(403, {})
@@ -182,6 +189,8 @@ class Handler(BaseHTTPRequestHandler):
         if target.path != API:
             return self.respond(404, {})
         query = parse_qs(target.query)
+        action = query.get("action", [""])[0]
+        audit_action = action if action in AUDITED_ACTIONS else "unknown"
         values = {}
         if self.command == "POST":
             try:
@@ -194,10 +203,11 @@ class Handler(BaseHTTPRequestHandler):
             except (TypeError, ValueError):
                 return self.respond(400, {})
         with data.lock:
-            status, body = data.response(self.command, query.get("action", [""])[0],
+            status, body = data.response(self.command, action,
                                          self.headers.get("Authorization", "").removeprefix("Bearer "),
                                          values, query.get("id", [""])[0])
             self.respond(status, body)
+            print(f"Fixture request {self.command} {audit_action} {status}", flush=True)
 
     def respond(self, status, payload, kind=None):
         raw = isinstance(payload, bytes)

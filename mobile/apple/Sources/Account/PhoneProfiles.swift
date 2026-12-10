@@ -10,6 +10,9 @@ struct PhoneProfileSnapshot: Codable, Sendable {
     fileprivate var pendingCalls: [UUID: [PhoneCallRecord]] = [:]
 
     var selected: PhoneProfile? { profiles.first { $0.id == selectedID } }
+    fileprivate var profilesWithPendingCalls: Set<UUID> {
+        Set(pendingCalls.lazy.filter { !$0.value.isEmpty }.map(\.key))
+    }
 }
 
 @MainActor
@@ -17,9 +20,13 @@ final class PhoneProfiles {
     private let service = "com.openweb.pbx.apple.profiles.v1"
     private let keychainAccount = "accounts"
     private var flushing: Set<UUID> = []
+    private var profilesWithPendingCalls: Set<UUID>?
 
     func load() throws -> PhoneProfileSnapshot {
-        guard let bytes = try readKeychain() else { return PhoneProfileSnapshot() }
+        guard let bytes = try readKeychain() else {
+            profilesWithPendingCalls = []
+            return PhoneProfileSnapshot()
+        }
         let snapshot: PhoneProfileSnapshot
         do {
             snapshot = try JSONDecoder().decode(PhoneProfileSnapshot.self, from: bytes)
@@ -27,6 +34,7 @@ final class PhoneProfiles {
             throw PhoneAccountError.storage
         }
         try validate(snapshot)
+        profilesWithPendingCalls = snapshot.profilesWithPendingCalls
         return snapshot
     }
 
@@ -118,6 +126,9 @@ final class PhoneProfiles {
     }
 
     func flushCalls(for id: UUID) async throws {
+        // Recents requests a retry when it opens. The last validated load or save
+        // already tells us whether this extension has anything to upload.
+        guard profilesWithPendingCalls?.contains(id) != false else { return }
         guard flushing.insert(id).inserted else { return }
         defer { flushing.remove(id) }
         let snapshot = try load()
@@ -151,6 +162,7 @@ final class PhoneProfiles {
     private func save(_ value: PhoneProfileSnapshot) throws -> PhoneProfileSnapshot {
         try validate(value)
         try writeKeychain(JSONEncoder().encode(value))
+        profilesWithPendingCalls = value.profilesWithPendingCalls
         return value
     }
 
