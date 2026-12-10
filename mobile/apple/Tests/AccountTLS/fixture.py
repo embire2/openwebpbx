@@ -31,6 +31,7 @@ EXTENSION = "4720"
 PASSWORD = "FixturePassword4720"
 QR_CODE = "a" * 64
 FEATURES = ["voicemail", "app_password"]
+READY_TIMEOUT = 45
 
 
 def uid():
@@ -210,12 +211,21 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def serve(state, port):
+    print("Fixture startup: reading generated certificates.", flush=True)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(state / "server.pem", state / "server.key")
-    with ThreadingHTTPServer(("127.0.0.1", port), Handler) as server:
-        server.fixture = Fixture(config(state))
+    fixture = Fixture(config(state))
+    address = ("127.0.0.1", port)
+    print(f"Fixture startup: binding HTTPS to {address[0]}:{port}.", flush=True)
+    try:
+        server = ThreadingHTTPServer(address, Handler)
+    except OSError as error:
+        raise OSError(f"Cannot bind fixture HTTPS to {address[0]}:{port}: {error}") from error
+    with server:
+        server.fixture = fixture
         server.socket = context.wrap_socket(server.socket, server_side=True)
+        print("Fixture startup: serving synthetic account requests.", flush=True)
         server.serve_forever(poll_interval=0.1)
 
 
@@ -242,25 +252,48 @@ def verify(state, port):
 
 def start(state, port):
     config(state)
-    with (state / "server.log").open("ab") as output:
+    log = state / "server.log"
+    with log.open("ab") as output:
+        log_offset = output.tell()
         process = subprocess.Popen(
-            [sys.executable, __file__, "--state-dir", str(state), "--port", str(port), "serve"],
+            [sys.executable, "-u", str(Path(__file__).resolve()),
+             "--state-dir", str(state), "--port", str(port), "serve"],
             stdin=subprocess.DEVNULL, stdout=output, stderr=output, start_new_session=True,
         )
+    deadline = time.monotonic() + READY_TIMEOUT
+    last_error = None
     try:
-        for _ in range(35):
-            if process.poll() is not None:
-                raise ValueError(f"Local server exited. See {state / 'server.log'}.")
+        while time.monotonic() < deadline:
+            status = process.poll()
+            if status is not None:
+                raise ValueError(f"Local server exited with status {status} before its HTTPS probe passed.")
             try:
                 verify(state, port)
                 print(f"Verified synthetic HTTPS fixture on 127.0.0.1:{port}")
                 return
-            except ConnectionRefusedError:
-                time.sleep(0.08)
-        raise ValueError("The synthetic fixture failed to become ready.")
+            except (ConnectionRefusedError, TimeoutError) as error:
+                last_error = error
+                time.sleep(0.2)
+        status = process.poll()
+        state_description = "still running" if status is None else f"exited with status {status}"
+        raise ValueError(f"HTTPS startup timed out after {READY_TIMEOUT}s at 127.0.0.1:{port}. "
+                         f"Child {state_description}. Last probe: {last_error or 'unavailable'}.")
     except BaseException:
         process.terminate()
-        process.wait(timeout=5)
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+        with log.open("rb") as recorded:
+            recorded.seek(log_offset)
+            messages = recorded.read(8192).decode(errors="replace").splitlines()
+        diagnostics = [line for line in messages if line.startswith(("Fixture startup:", "AccountTLS fixture:"))]
+        if diagnostics:
+            print("\n".join(diagnostics), file=sys.stderr)
+        else:
+            print(f"Fixture child exited with status {process.returncode} before logging a startup phase.",
+                  file=sys.stderr)
         raise
 
 

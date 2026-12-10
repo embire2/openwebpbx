@@ -93,17 +93,23 @@ print(latest["identifier"])
     }
     trap cleanup EXIT
 
-    xcrun simctl boot "$simulator"
-    xcrun simctl bootstatus "$simulator" -b
     if [[ ${OPENWEB_PBX_UI_FIXTURE:-0} == 1 ]]; then
+        printf 'Starting local synthetic PBX fixture.\n'
         fixture_state=$(mktemp -d "${TMPDIR:-/tmp}/openwebpbx-ui.XXXXXX")
         python3 "$fixture" --state-dir "$fixture_state" prepare
         sudo -n "$(command -v python3)" "$fixture" --state-dir "$fixture_state" start
         python3 "$fixture" hosts | sed "s/\$/ # $hosts_marker/" | sudo -n tee -a /etc/hosts >/dev/null
         sudo -n dscacheutil -flushcache
         python3 "$fixture" dns-check
+        python3 "$fixture" --state-dir "$fixture_state" verify
+    fi
+    printf 'Booting disposable iPhone simulator.\n'
+    xcrun simctl boot "$simulator"
+    xcrun simctl bootstatus "$simulator" -b
+    if [[ -n "$fixture_state" ]]; then
         xcrun simctl keychain "$simulator" add-root-cert "$fixture_state/ca.pem"
         export TEST_RUNNER_OPENWEB_PBX_UI_FIXTURE=1
+        printf 'Synthetic fixture is ready for XCTest.\n'
     fi
     destination="platform=iOS Simulator,id=$simulator"
     verification=(-parallel-testing-enabled NO CODE_SIGN_IDENTITY=- test)
@@ -121,6 +127,7 @@ version=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$info")
 if [[ "$1" == mac ]]; then
     executable=$(/usr/libexec/PlistBuddy -c "Print CFBundleExecutable" "$info")
     xcrun lipo "$app_path/Contents/MacOS/$executable" -verify_arch arm64 x86_64
+    xcrun lipo "$app_path/Contents/Frameworks/libhidapi.0.dylib" -verify_arch arm64 x86_64
 fi
 printf 'Verified bundle %s (%s)\n' "$bundle_id" "$version"
 

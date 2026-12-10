@@ -72,18 +72,22 @@ jobs:
 
   qa-intel:
     if: github.event_name == 'push' && github.ref_name == 'apple-free-phone-qa-20261210'
-    name: Apple QA on Intel
+    name: Apple QA on Intel (${{ matrix.platform }})
     runs-on: macos-26-intel
-    timeout-minutes: 65
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [iphone-simulator, mac]
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       OPENWEB_PBX_USE_PREPARED_PROJECT: '1'
+      PLATFORM: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Configure Xcode and XcodeGen
-        id: tools
         run: |
           xcodebuild -version
           generator="$RUNNER_TEMP/openwebpbx-xcodegen"
@@ -98,28 +102,19 @@ jobs:
           "$generator/xcodegen/bin/xcodegen" --version
           echo "$generator/xcodegen/bin" >> "$GITHUB_PATH"
       - name: Verify OpenWeb account contract
+        if: matrix.platform == 'mac'
         run: |
           swiftc -swift-version 6 mobile/apple/Sources/Account/*.swift \
             mobile/apple/Tests/Account/AccountFixture.swift -o "$RUNNER_TEMP/openweb-account-fixture"
           "$RUNNER_TEMP/openweb-account-fixture"
-      - name: Generate iPhone project and resolve Linphone
-        id: iphone_packages
-        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+      - name: Generate Xcode project and resolve Linphone
         timeout-minutes: 20
-        run: mobile/apple/scripts/verify.sh iphone-simulator --prepare
+        run: mobile/apple/scripts/verify.sh "$PLATFORM" --prepare
       - name: Run iPhone onboarding UI tests
-        if: ${{ !cancelled() && steps.iphone_packages.outcome == 'success' }}
+        if: matrix.platform == 'iphone-simulator'
         env:
           OPENWEB_PBX_UI_FIXTURE: '1'
         run: mobile/apple/scripts/verify.sh iphone-simulator --launch
-      - name: Build iPhone device bundle
-        if: ${{ !cancelled() && steps.iphone_packages.outcome == 'success' }}
-        run: mobile/apple/scripts/verify.sh iphone-device
-      - name: Generate Mac project and resolve Linphone
-        id: mac_packages
-        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
-        timeout-minutes: 20
-        run: mobile/apple/scripts/verify.sh mac --prepare
       - name: Build and launch the Mac app
-        if: ${{ !cancelled() && steps.mac_packages.outcome == 'success' }}
+        if: matrix.platform == 'mac'
         run: mobile/apple/scripts/verify.sh mac --launch

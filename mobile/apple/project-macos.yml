@@ -12,6 +12,18 @@ targets:
   OpenWebPBXMac:
     templates: [Phone]
     platform: macOS
+    postBuildScripts:
+      - name: Embed Linphone HIDAPI dependency
+        path: scripts/embed-mac-hidapi.sh
+        inputFiles:
+          - "$(SRCROOT)/scripts/embed-mac-hidapi.sh"
+          - "$(SRCROOT)/Vendor/HIDAPI/mac/hid.c"
+          - "$(SRCROOT)/Vendor/HIDAPI/mac/hidapi_darwin.h"
+          - "$(SRCROOT)/Vendor/HIDAPI/hidapi/hidapi.h"
+          - "$(SRCROOT)/Vendor/HIDAPI/LICENSE-bsd.txt"
+        outputFiles:
+          - "$(TARGET_BUILD_DIR)/$(FRAMEWORKS_FOLDER_PATH)/libhidapi.0.dylib"
+          - "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/HIDAPI-LICENSE.txt"
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: com.openweb.pbx.macos
       INFOPLIST_FILE: Config/Mac-Info.plist
