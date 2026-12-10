@@ -16,24 +16,33 @@ permissions:
 jobs:
   build:
     name: ${{ matrix.platform }}
-    runs-on: macos-26
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         include:
           - platform: iphone-simulator
+            runner: macos-26
             launch: --launch
           - platform: iphone-device
+            runner: macos-26
             launch: ''
           - platform: mac
+            runner: macos-15
             launch: --launch
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Configure Xcode and XcodeGen
+        env:
+          PLATFORM: ${{ matrix.platform }}
         run: |
+          if [[ "$PLATFORM" == mac ]]; then
+            export DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer
+            echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          fi
           xcodebuild -version
           brew install xcodegen
           xcodegen --version
@@ -43,10 +52,17 @@ jobs:
           swiftc -swift-version 6 mobile/apple/Sources/Account/*.swift \
             mobile/apple/Tests/Account/AccountFixture.swift -o "$RUNNER_TEMP/openweb-account-fixture"
           "$RUNNER_TEMP/openweb-account-fixture"
+      - name: Generate Xcode project and resolve Linphone
+        timeout-minutes: 12
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: mobile/apple/scripts/verify.sh "$PLATFORM" --prepare
       - name: Build and run platform checks
         env:
           PLATFORM: ${{ matrix.platform }}
           LAUNCH_FLAG: ${{ matrix.launch }}
+          OPENWEB_PBX_USE_PREPARED_PROJECT: '1'
+          OPENWEB_PBX_UI_FIXTURE: ${{ github.event_name == 'push' && matrix.platform == 'iphone-simulator' && '1' || '0' }}
         run: |
           if [[ "$LAUNCH_FLAG" == --launch ]]; then
             mobile/apple/scripts/verify.sh "$PLATFORM" --launch

@@ -142,11 +142,11 @@ extension PhoneIncomingAlerts: @preconcurrency CXProviderDelegate {
             Task { @MainActor in
                 guard let self else { return }
                 if failed {
-                    managed.remove(call.id)
-                    if filtered { engine?.end(call.id) }
-                } else if engine?.calls.contains(where: { $0.id == call.id }) != true {
-                    managed.remove(call.id)
-                    provider.reportCall(with: call.id, endedAt: Date(), reason: .remoteEnded)
+                    self.managed.remove(call.id)
+                    if filtered { self.engine?.end(call.id) }
+                } else if self.engine?.calls.contains(where: { $0.id == call.id }) != true {
+                    self.managed.remove(call.id)
+                    self.provider.reportCall(with: call.id, endedAt: Date(), reason: .remoteEnded)
                 }
             }
         }
