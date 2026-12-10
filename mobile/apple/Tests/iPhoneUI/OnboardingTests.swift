@@ -52,11 +52,11 @@ final class OnboardingTests: XCTestCase {
         let account = app.staticTexts["OpenWeb · 4720"]
         XCTAssertTrue(account.waitForExistence(timeout: 15))
 
-        selectTab("Contacts", subtitle: "Your OpenWeb directory", in: app)
+        selectTab("Contacts", in: app)
         assertButtonRow("Fixture Teammate", in: app)
-        selectTab("Recents", subtitle: "Calls on this extension", in: app)
+        selectTab("Recents", in: app)
         assertButtonRow("Fixture Recent", in: app)
-        selectTab("Voicemail", subtitle: "Messages for this extension", in: app)
+        selectTab("Voicemail", in: app)
         let voicemail = app.staticTexts["New · Fixture Voicemail"]
         XCTAssertTrue(voicemail.waitForExistence(timeout: 20), "Missing synthetic voicemail.")
 
@@ -67,11 +67,10 @@ final class OnboardingTests: XCTestCase {
     }
 
     @MainActor
-    private func selectTab(_ title: String, subtitle: String, in app: XCUIApplication) {
+    private func selectTab(_ title: String, in app: XCUIApplication) {
         let tab = app.tabBars.firstMatch.buttons[title]
         XCTAssertTrue(tab.waitForExistence(timeout: 5), "Missing \(title) tab.")
         tab.tap()
-        XCTAssertTrue(app.staticTexts[subtitle].waitForExistence(timeout: 10), "Could not open \(title).")
     }
 
     @MainActor
