@@ -63,8 +63,37 @@ package_options=(-clonedSourcePackagesDirPath "$packages")
 if [[ ${OPENWEB_PBX_USE_PREPARED_PROJECT:-0} == 1 ]]; then
     package_options+=(-disableAutomaticPackageResolution)
 fi
-verification=(CODE_SIGNING_ALLOWED=NO build)
+build_options=(-project "$scheme.xcodeproj" -scheme "$scheme" -configuration "$configuration"
+    -derivedDataPath "$derived" "${package_options[@]}")
 if [[ "$1" == iphone-simulator && "$mode" == --launch ]]; then
+    run_timed() {
+        python3 - "$@" <<'PY'
+import os
+import signal
+import subprocess
+import sys
+
+seconds, *command = sys.argv[1:]
+process = subprocess.Popen(command, start_new_session=True)
+try:
+    status = process.wait(timeout=int(seconds))
+except subprocess.TimeoutExpired:
+    print(f"{command[0]} exceeded its {seconds}-second timeout.", flush=True, file=sys.stderr)
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(process.pid, sig)
+        except ProcessLookupError:
+            break
+        try:
+            process.wait(timeout=5)
+            break
+        except subprocess.TimeoutExpired:
+            continue
+    status = 124
+raise SystemExit(status)
+PY
+    }
+
     runtime=$(xcrun simctl list runtimes --json | python3 -c '
 import json
 import sys
@@ -81,8 +110,8 @@ print(latest["identifier"])
     fixture_state=
     hosts_marker="openwebpbx-ui-$simulator"
     cleanup() {
-        xcrun simctl shutdown "$simulator" >/dev/null 2>&1 || true
-        xcrun simctl delete "$simulator" >/dev/null 2>&1 || true
+        run_timed 30 xcrun simctl shutdown "$simulator" >/dev/null 2>&1 || true
+        run_timed 30 xcrun simctl delete "$simulator" >/dev/null 2>&1 || true
         if [[ -n "$fixture_state" ]]; then
             python3 "$fixture" --state-dir "$fixture_state" stop >/dev/null 2>&1 || true
             if grep -Fq " # $hosts_marker" /etc/hosts; then
@@ -92,6 +121,11 @@ print(latest["identifier"])
         fi
     }
     trap cleanup EXIT
+
+    test_options=("${build_options[@]}" -destination "platform=iOS Simulator,id=$simulator"
+        -parallel-testing-enabled NO CODE_SIGN_IDENTITY=-)
+    printf 'Compiling the native iPhone simulator app and XCTest bundle.\n'
+    run_timed 420 xcodebuild "${test_options[@]}" build-for-testing
 
     if [[ ${OPENWEB_PBX_UI_FIXTURE:-0} == 1 ]]; then
         printf 'Starting local synthetic PBX fixture.\n'
@@ -104,20 +138,18 @@ print(latest["identifier"])
         python3 "$fixture" --state-dir "$fixture_state" verify
     fi
     printf 'Booting disposable iPhone simulator.\n'
-    xcrun simctl boot "$simulator"
-    xcrun simctl bootstatus "$simulator" -b
+    run_timed 30 xcrun simctl boot "$simulator"
+    run_timed 450 xcrun simctl bootstatus "$simulator" -b
     if [[ -n "$fixture_state" ]]; then
         xcrun simctl keychain "$simulator" add-root-cert "$fixture_state/ca.pem"
         export TEST_RUNNER_OPENWEB_PBX_UI_FIXTURE=1
         printf 'Synthetic fixture is ready for XCTest.\n'
     fi
-    destination="platform=iOS Simulator,id=$simulator"
-    verification=(-parallel-testing-enabled NO CODE_SIGN_IDENTITY=- test)
+    printf 'Running the native iPhone onboarding tests.\n'
+    run_timed 420 xcodebuild "${test_options[@]}" test-without-building
+else
+    xcodebuild "${build_options[@]}" -destination "$destination" CODE_SIGNING_ALLOWED=NO build
 fi
-
-xcodebuild -project "$scheme.xcodeproj" -scheme "$scheme" \
-    -configuration "$configuration" -destination "$destination" \
-    -derivedDataPath "$derived" "${package_options[@]}" "${verification[@]}"
 
 app_path="$derived/Build/Products/$product_dir/OpenWebPBX.app"
 info="$app_path/$info_suffix"
