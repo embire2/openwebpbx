@@ -60,7 +60,8 @@ def prepare(state):
                                   "keyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\n")
     (state / "server.ext").write_text("basicConstraints=critical,CA:FALSE\n"
                                        "keyUsage=critical,digitalSignature,keyEncipherment\n"
-                                       "extendedKeyUsage=serverAuth\nsubjectAltName=DNS:" + HOST + "\n")
+                                       "extendedKeyUsage=serverAuth\nsubjectKeyIdentifier=hash\n"
+                                       "authorityKeyIdentifier=keyid:always\nsubjectAltName=DNS:" + HOST + "\n")
     for command in openssl:
         subprocess.run(["openssl", *command], cwd=state, check=True, capture_output=True)
     (state / "ca.key").unlink()
