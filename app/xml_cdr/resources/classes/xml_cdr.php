@@ -746,6 +746,15 @@ class xml_cdr {
 				}
 			}
 
+			// Keep the admitted DID visible for VC calls. The provider's
+			// request URI or the final transferred extension may differ.
+			if (isset($xml->variables->openweb_vc_origin, $xml->variables->openweb_vc_did)
+				&& urldecode((string) $xml->variables->openweb_vc_origin) === $call_uuid) {
+				$vc_did = urldecode((string) $xml->variables->openweb_vc_did);
+				if (preg_match('/^\+?[0-9]{1,32}$/D', $vc_did)) {
+					$destination_number = $vc_did;
+				}
+			}
 			//misc
 			$this->array[$key][0]['xml_cdr_uuid']       = $call_uuid;
 			$this->array[$key][0]['destination_number'] = $destination_number;
@@ -1110,7 +1119,8 @@ class xml_cdr {
 			}
 
 			//if call recording transcribe is enabled then add the recording to the transcribe queue
-			if ($record_exists && $this->settings->get('call_recordings', 'transcribe_enabled', false)) {
+			if ($record_exists && !str_ends_with((string)$record_path, '/vc-recordings')
+				&& $this->settings->get('call_recordings', 'transcribe_enabled', false)) {
 				//prepare the paramaters
 				$params['domain_uuid'] = $domain_uuid;
 				$params['xml_cdr_uuid'] = $call_uuid;
@@ -2338,6 +2348,8 @@ class xml_cdr {
 		//get call recording from database
 		$sql = "select record_name, record_path from v_xml_cdr ";
 		$sql .= "where xml_cdr_uuid = :xml_cdr_uuid ";
+		// VC recordings have their own playback permissions and expiry.
+		$sql .= "and record_path not like '%/vc-recordings' ";
 		if (!permission_exists('xml_cdr_all')) {
 			$sql .= "and domain_uuid = :domain_uuid ";
 			$parameters['domain_uuid'] = $this->domain_uuid;
@@ -2539,6 +2551,11 @@ class xml_cdr {
 			$parameters['xml_cdr_uuid'] = $record['uuid'];
 			$row                        = $this->database->select($sql, $parameters, 'row');
 			unset($sql, $parameters);
+
+			// Keep the CDR reference until the VC retention worker removes the audio.
+			if (str_ends_with((string)($row['record_path'] ?? ''), '/vc-recordings')) {
+				continue;
+			}
 
 			//delete the call recording (file)
 			$call_recording_path = realpath($row['record_path']);

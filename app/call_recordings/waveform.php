@@ -49,6 +49,7 @@
 		}
 		$sql .= "from view_call_recordings ";
 		$sql .= "where call_recording_uuid = :call_recording_uuid ";
+		$sql .= "and call_recording_path not like '%/vc-recordings' ";
 		$parameters['call_recording_uuid'] = $_GET['id'];
 		$row = $database->select($sql, $parameters, 'row');
 		if (is_array($row) && @sizeof($row) != 0) {

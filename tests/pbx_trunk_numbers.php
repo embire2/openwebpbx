@@ -95,6 +95,15 @@ $aliasRule=['condition'=>'BasedOnDID','number'=>'0800014509','number_aliases'=>[
 foreach(['0800014509','+0800014509','27800014509','+27800014509']as$number)$ok(preg_match('~'.$pattern.'~D',$number)===1,'Explicit canonical/provider presentation missing from XML');
 foreach(['0875500273','08000014509','080000014509','800014509','08000145090']as$number)$ok(preg_match('~'.$pattern.'~D',$number)===0,'Alias XML accepted unrelated/zero-stripped number');
 $plain=$aliasRule;unset($plain['number_aliases']);$ok(pbx_v20_restore::incomingCondition($plain,$aliasTrunk)[1]==='^\\+?0800014509$','No-alias matcher changed existing exact contract');
+$wizard->save($autoId,$saveInput($autoId,['record_all_calls'=>'1']));
+$ok($byId($autoId)['record_all_calls']===true&&$wizard->editor($autoId)['rule']['record_all_calls']===true,'DID recording opt-in did not round-trip');
+$wizard->save($autoId,$saveInput($autoId,['name'=>'Renamed DID']));
+$ok($byId($autoId)['record_all_calls']===true,'A legacy caller clearing no recording setting changed the existing policy');
+$before=$wizardSnapshot();
+$reject(fn()=>$wizard->save($autoId,$saveInput($autoId,['record_all_calls'=>['1']])),'DID wizard accepted an invalid recording setting');
+$ok($wizardSnapshot()===$before,'Invalid recording setting changed rows');
+$wizard->save($autoId,$saveInput($autoId,['record_all_calls'=>'0']));
+$ok($byId($autoId)['record_all_calls']===false,'Unchecking DID recording did not disable it');
 $requestTrunk=$aliasTrunk;$requestTrunk['source_field']='RequestLineURIUser';$ok(pbx_v20_restore::incomingCondition($aliasRule,$requestTrunk)[0]==='${sip_req_user}','Alias changed selected SIP source field');
 foreach(['08000014509',['x'=>'08000014509'],array_fill(0,11,'08000014509'),['+12'],[str_repeat('1',33)],['*14509'],['0800.*'],[''],[8000014509]]as$badAliases)$reject(fn()=>pbx_v20_restore::incomingRuleNumbers(array_replace($aliasRule,['number_aliases'=>$badAliases])),'Malformed provider alias accepted');
 $wizard->save($wizardId,$saveInput($wizardId,['number'=>'0800014509']));$native=$nativeWizard($wizardId);$doc=new DOMDocument;$doc->loadXML($native['plan']['dialplan_xml']);$storedPattern=$doc->getElementsByTagName('condition')[2]->getAttribute('expression');$ok($storedPattern===$pattern&&$wizard->editor($wizardId)['rule']['number_aliases']===['+27800014509'],'Wizard lost explicit alias or generated a different XML selector');

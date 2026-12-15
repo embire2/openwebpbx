@@ -86,6 +86,9 @@
 		$record_path = trim($row["record_path"] ?? '');
 		$record_name = trim($row["record_name"] ?? '');
 		$record_transcription = trim($row["record_transcription"] ?? '');
+		if (str_ends_with($record_path, '/vc-recordings')) {
+			$record_path = $record_name = $record_transcription = '';
+		}
 		$call_disposition = trim($row["call_disposition"] ?? '');
 		$status = trim($row["status"] ?? '');
 	}

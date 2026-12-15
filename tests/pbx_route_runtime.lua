@@ -39,6 +39,9 @@ local function environment(f)
         if self.variables.execute_on_answer_openweb_record=='lua app.lua pbx_setup record_user' then
             assert(loadfile(base..'/app/pbx_setup/index.lua','t',f.env))({'pbx_setup','record_user'})
         end
+        if self.variables.execute_on_answer_openweb_vc=='lua app.lua pbx_setup record_vc' then
+            assert(loadfile(base..'/app/pbx_setup/index.lua','t',f.env))({'pbx_setup','record_vc'})
+        end
     end
     function s:streamFile()end
     function s:playAndGetDigits(min,max,tries,timeout,terminators,prompt,bad,regex,var,digit_timeout)
@@ -58,7 +61,8 @@ local function environment(f)
             f.now=f.now+(f.wait_answer and 2 or f.scheduled_seconds)
             if f.wait_answer then self.variables.cc_agent_bridged='true' end
         elseif application=='phrase' and data=='openweb_callback_intro' then f.now=f.now+(f.intro_delay or 0)
-        elseif application=='record_session' then f.recordings=(f.recordings or 0)+1
+        elseif application=='record_session' then f.recordings=(f.recordings or 0)+1;f.recorded_path=data;f.premature_recording=not f.answered
+        elseif application=='export' and data=='openweb_vc_recording=true' then self.variables.openweb_vc_recording='true'
         elseif application=='lua' and data=='app.lua voicemail' then
             f.voicemail={id=self.variables.voicemail_id,action=self.variables.voicemail_action,domain=self.variables.domain_uuid,realm=self.variables.domain_name}
         elseif application=='bridge' then
@@ -111,8 +115,10 @@ local function environment(f)
         elseif sql:find("set result='calling'",1,true) then if f.audit_claim then callback({audit_uuid=params.id}) end
         elseif sql:find('set result=:result',1,true) then f.audit_result=params.result
         elseif sql:find('select 1 as ok from v_pbx_jobs where job_uuid',1,true) and sql:find('lease_until>now()',1,true) then if f.callback_claim then callback({ok=1}) end
-        elseif sql:find('select r.config from v_pbx_restore',1,true) then
+        elseif sql:find('select r.config,d.domain_name from v_pbx_restore',1,true) then
             assert(sql:find("d.domain_enabled='true'",1,true) and sql:find('not t.enabled',1,true),'Enabled domain and tenant guard missing')
+            if f.active then callback({config='fixture-config',domain_name=f.config.realm}) end
+        elseif sql:find('select r.config from v_pbx_restore',1,true) then
             if f.active then callback({config='fixture-config'}) end
         elseif sql:find('select j.*,r.config',1,true) then
             if f.active then
@@ -151,7 +157,7 @@ local function environment(f)
         return '+OK'
     end
     local fake_os=setmetatable({time=function()return f.now end},{__index=os})
-    local env=setmetatable({os=fake_os,session=s,scripts_dir=base,storage_dir='/nonexistent-fixture-storage',argv={'00000000-0000-4000-a000-000000000030'}},{__index=_G})
+    local env=setmetatable({os=fake_os,session=s,scripts_dir=base,storage_dir='/nonexistent-fixture-storage',recordings_dir='/fixture recordings',argv={'00000000-0000-4000-a000-000000000030'}},{__index=_G})
     f.env=env
     -- Nested helpers must share this isolated runtime environment as well.
     env.loadfile=function(path)if path:find('/directory/contact_realms.lua',1,true)then path='app/switch/resources/scripts/app/xml_handler/resources/scripts/directory/contact_realms.lua'end;return loadfile(path,'t',env)end
@@ -220,6 +226,41 @@ f=fixture();f.config.outbound_rules[1].routes={};f.config.outbound_rules[2]={pre
 check(#f.bridges==0,'Blocking first rule does not fall through to a later matching rule')
 f=fixture();f.variables.sip_network_ip='192.0.2.10';f.variables.sip_to_user='27210000001';f.variables.sip_req_user='27210000009';run(f,'incoming','incoming-one')
 check(#f.transfers==1 and f.transfers[1].number=='200' and f.variables.openweb_provider_origin=='true','Selected To DID routes within tenant and remains provider-origin')
+check(not f.variables.openweb_vc_recording and not f.recordings,'Existing DIDs are never automatically recorded')
+for _,user_records in ipairs({false,true}) do
+    f=fixture();f.variables.sip_network_ip='192.0.2.10';f.variables.sip_to_user='27210000001'
+    f.config.inbound_rules[1].record_all_calls=true;f.config.users['200'].record_calls=user_records
+    run(f,'incoming','incoming-one')
+    check(not f.answered and not f.recordings and not f.recording_rows and #f.transfers==1,
+        'VC arms without answering the provider or opening a file before the destination rings')
+    check(f.variables.openweb_vc_did=='+27210000001' and f.variables.openweb_vc_recording=='true',
+        'VC retains the admitted DID and marks only the authorized call')
+    f.responses={{cause='SUCCESS',protocol='sip:200'}}
+    run(f,'user','200')
+    check(f.recordings==1 and not f.recording_rows and not f.premature_recording
+        and f.recorded_path=='/fixture recordings/'..f.config.realm..'/vc-recordings/'..f.variables.uuid..'.wav',
+        'VC overrides both user preference values and records exactly once under the caller CDR')
+    local env=environment(f)
+    assert(loadfile(base..'/app/pbx_setup/index.lua','t',env))({'pbx_setup','record_vc'})
+    check(f.recordings==1,'Repeated VC answer hook is idempotent')
+end
+f=fixture();f.variables.sip_network_ip='192.0.2.11';f.variables.sip_to_user='27210000001';f.config.inbound_rules[1].record_all_calls=true
+run(f,'incoming','incoming-one')
+check(not f.variables.openweb_vc_recording and not f.recordings,'A rejected provider cannot arm VC recording')
+f=fixture();f.answered=true;f.config.users['200'].record_calls=true
+f.variables.openweb_recording_parent='00000000-0000-4000-a000-000000000011'
+local env=environment(f)
+local api=env.freeswitch.API()
+local execute=api.execute
+function api:execute(command,data)
+    if data==f.variables.openweb_recording_parent..' openweb_vc_recording' then return 'true' end
+    return execute(self,command,data)
+end
+assert(loadfile(base..'/app/pbx_setup/index.lua','t',env))({'pbx_setup','record_user','200'})
+check(not f.recordings and not f.recording_rows,'A shared queue agent skips its user recording on a VC call')
+f.source_foreign=true
+assert(loadfile(base..'/app/pbx_setup/index.lua','t',env))({'pbx_setup','record_user','200'})
+check(f.recordings==1 and #f.recording_rows==1,'Foreign queue caller marker cannot suppress a user recording')
 f=fixture();f.variables.sip_network_ip='192.0.2.11';f.variables.sip_to_user='27210000001';run(f,'incoming','incoming-one')
 check(#f.transfers==0 and f.hangup=='CALL_REJECTED','Foreign provider IP blocked in runtime')
 f=fixture();f.variables.sip_network_ip='192.0.2.10';f.variables.sip_to_user='27210000009';f.variables.destination_number='27210000001';run(f,'incoming','incoming-one')

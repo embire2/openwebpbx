@@ -106,6 +106,8 @@ def deployment_files(package, manifest):
     for service in ['openwebpbx-updater.service', 'openwebpbx-update-recovery.service', 'openwebpbx-backups.service', 'openwebpbx-backups.timer', 'openwebpbx-protection.service', 'openwebpbx-protection.timer']:
         if service in manifest['files']:
             result[Path('/etc/systemd/system') / service] = package / service
+    if 'openwebpbx-vc-recordings.cron' in manifest['files']:
+        result[Path('/etc/cron.d/openwebpbx-vc-recordings')] = package / 'openwebpbx-vc-recordings.cron'
     if 'openwebpbx-call-me-back.conf' in manifest['files']:
         result[Path('/etc/systemd/system/openwebpbx.service.d/call-me-back.conf')]=package/'openwebpbx-call-me-back.conf'
     return result

@@ -131,7 +131,14 @@ elseif($view==='users'):
     $toolbar($newLink('users','Add User'));$rows=[];foreach($c['users'] as $n=>$u)$rows[]=[$editLink('users',$n,$u['name']),$e($n),pbx_user_presence::badge((string)$n,$phoneStates[(string)$n]??[]),pbx_user_presence::callStatus((string)$n,$phoneStates[(string)$n]??[]),$e($u['email']),$e($departmentName($department((string)$n)['name'])),$u['enabled']?'Enabled':'Disabled'];$table(['Name','Extension','Phone','Call Status','Email','Department','Enabled'],$rows);echo '</div>';
 elseif($view==='voice'):
     $toolbar($newLink('provider_setup','Add SIP Trunk'));$rows=[];foreach($c['trunks'] as $n=>$t){$s=$readiness['trunks'][$n];$rows[]=[$editLink('voice',$n,$t['name']),$e($t['main_number']),$e($t['host']),$trunkStatus($s),'<span class="trunk-next">'.$e($s['next_step']).'</span>'];}$table(['SIP Trunk','Main Trunk Number','Server','Status','Next step'],$rows);
-?> <a class="setup-button" href="?view=incoming">DID Numbers</a> <a class="setup-button primary" href="?view=first_calls">First Call Checklist</a>
+?>
+<div class="setup-actions">
+    <a class="setup-button" href="?view=incoming">DID Numbers</a>
+    <?php if (PHP_OS_FAMILY === 'Linux'): ?>
+        <a class="setup-button" href="<?= PROJECT_PATH ?>/app/pbx_vc_recordings/">VC Recordings</a>
+    <?php endif; ?>
+    <a class="setup-button primary" href="?view=first_calls">First Call Checklist</a>
+</div>
 <p class="setup-hint">Registration confirms provider sign-in. Incoming calls, outgoing calls, caller ID and two-way audio must pass before you replace 3CX.</p>
 <?php elseif($view==='phones'):
     require __DIR__.'/phone_domain.php';require __DIR__.'/phone_migration.php';
@@ -149,6 +156,9 @@ elseif($view==='reports'):
     $page=max(0,(int)($_GET['page']??0));$rows=[];foreach($admin->history($page) as $r)$rows[]=[$e($r['start_time']),$e($r['owner_number']),$e($r['party_number']),$e($r['party_name']),$e($r['call_type']),$e($r['end_status'])];$table(['Time','User','Number','Name','Type','Result'],$rows);
 ?> <div class="setup-actions"><?php if($page>0): ?><a class="setup-button" href="?view=reports&amp;page=<?= $page-1 ?>">Previous</a><?php endif; ?><a class="setup-button" href="?view=reports&amp;page=<?= $page+1 ?>">Next</a><a class="setup-button" href="?view=queue_reports">Queue Reports</a><a class="setup-button" href="/app/xml_cdr/xml_cdr.php">Live Call Reports</a></div>
 <?php elseif(in_array($view,['recordings','voicemails'],true)): ?>
+<?php if ($view === 'recordings' && PHP_OS_FAMILY === 'Linux'): ?>
+    <div class="setup-actions"><a class="setup-button" href="<?= PROJECT_PATH ?>/app/pbx_vc_recordings/">VC Recordings</a></div>
+<?php endif; ?>
 <?php if($view==='voicemails'): ?><div class="setup-actions"><a class="setup-button" href="/app/pbx_greetings/?source=text&amp;category=voicemail">Type a voicemail greeting</a></div><?php endif; ?>
 <?php
     $page=max(0,(int)($_GET['page']??0));$rows=[];foreach($admin->media($view,$page) as $r)$rows[]=[$e($r['created_at']??''),$e($r['owner_number']??''),$e($r['title']),'<audio class="admin-audio" controls preload="none" src="?audio='.$e($r['media_uuid']).'">Audio</audio>'];$table(['Time','User','File','Play'],$rows);

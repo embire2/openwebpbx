@@ -159,7 +159,7 @@
 	$sql .= "to_char(timezone(:time_zone, r.call_recording_date), '".$time_format."') as call_recording_time_formatted \n";
 	$sql .= "from view_call_recordings as r, v_domains as d ";
 	//$sql .= "from v_call_recordings as r, v_domains as d ";
-	$sql .= "where true ";
+	$sql .= "where r.call_recording_path not like '%/vc-recordings' ";
 	if ($show != "all" || !permission_exists('call_recording_all')) {
 		$sql .= "and r.domain_uuid = :domain_uuid ";
 		$parameters['domain_uuid'] = $_SESSION['domain_uuid'];

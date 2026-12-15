@@ -38,6 +38,8 @@
         ['Schedule', setupCallback ? 'Existing routing retained during setup' : callback ? 'Call Me Back · all day' : hours.value === 'office' ? `Office hours · ${selected('office_department')}` : 'All day'],
         ['Incoming calls', field('enabled').checked ? 'Enabled' : 'Off']
       ];
+      const recording = form.querySelector('input[type="checkbox"][name="record_all_calls"]');
+      if (recording) lines.push(['Record All Calls', recording.checked ? 'On' : 'Off']);
       if (!callback && hours.value === 'office') lines.push(['When closed', field('outside').value === 'External:' ? `External number · ${field('outside_external').value.trim()}` : selected('outside')]);
       if (form.querySelector('[data-did-holiday]')) lines.push(['Holidays', callback ? 'Saved for normal routing' : 'Existing holiday routing is retained']);
       const list = document.createElement('dl');

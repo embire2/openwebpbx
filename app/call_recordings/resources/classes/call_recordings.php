@@ -150,6 +150,7 @@ class call_recordings {
 						$sql                               = "select call_recording_name, call_recording_path ";
 						$sql                               .= "from view_call_recordings ";
 						$sql                               .= "where call_recording_uuid = :call_recording_uuid ";
+						$sql                               .= "and call_recording_path not like '%/vc-recordings' ";
 						$parameters['call_recording_uuid'] = $record['uuid'];
 						$field                             = $this->database->select($sql, $parameters, 'row');
 						if (is_array($field) && @sizeof($field) != 0) {
@@ -463,6 +464,7 @@ class call_recordings {
 						$sql = "select call_recording_name, call_recording_path, call_direction ";
 						$sql .= "from view_call_recordings ";
 						$sql .= "where call_recording_uuid = :call_recording_uuid ";
+						$sql .= "and call_recording_path not like '%/vc-recordings' ";
 						$sql .= "and call_recording_transcription is null ";
 						$parameters['call_recording_uuid'] = $record['uuid'];
 						$field = $this->database->select($sql, $parameters, 'row');
@@ -572,6 +574,7 @@ class call_recordings {
 					}
 					$sql .= "from view_call_recordings ";
 					$sql .= "where call_recording_uuid = :call_recording_uuid ";
+					$sql .= "and call_recording_path not like '%/vc-recordings' ";
 					if (!permission_exists('call_recording_all')) {
 						$sql .= "and domain_uuid = :domain_uuid ";
 						$parameters['domain_uuid'] = $this->domain_uuid;
@@ -723,6 +726,7 @@ class call_recordings {
 						$parameters['cr_uuid_' . $cr_uuid_index] = $cr_uuid_value;
 					}
 					$sql .= "where call_recording_uuid in (" . implode(',', $cr_uuid_placeholders) . ") ";
+					$sql .= "and call_recording_path not like '%/vc-recordings' ";
 					$parameters['time_zone'] = $time_zone;
 					$rows = $this->database->select($sql, $parameters, 'all');
 					if (!empty($rows) && is_array($rows) && @sizeof($rows) != 0) {

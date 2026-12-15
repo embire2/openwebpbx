@@ -66,7 +66,7 @@ fi
 echo 'Setting up the built-in database on this server for all tenants...'
 if [[ "$installer_apt_updated" != true ]]; then apt-get update; fi
 mapfile -t engine_packages < engine-dependencies.txt
-apt-get install -y nginx postgresql php8.4-fpm php8.4-cli php8.4-pgsql php8.4-sqlite3 php8.4-curl php8.4-mbstring php8.4-xml php8.4-zip php8.4-gd php8.4-intl php8.4-opcache ca-certificates curl zip openssl python3 python3-cryptography openssh-client sox certbot fail2ban libicu76 "${engine_packages[@]}"
+apt-get install -y cron nginx postgresql php8.4-fpm php8.4-cli php8.4-pgsql php8.4-sqlite3 php8.4-curl php8.4-mbstring php8.4-xml php8.4-zip php8.4-gd php8.4-intl php8.4-opcache ca-certificates curl zip openssl python3 python3-cryptography openssh-client sox certbot fail2ban libicu76 "${engine_packages[@]}"
 python3 ./configure.py "$@"
 echo "OpenWeb PBX $(cat VERSION) installation finished."
 echo 'All tenants share this installation’s built-in database. No separate database server is required.'

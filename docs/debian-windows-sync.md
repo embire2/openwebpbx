@@ -1,5 +1,13 @@
 # Debian changes to carry into Windows
 
+## Debian 1.0.33
+
+Port VC destination recording, administrator playback, outgoing mail links
+and seven-day media cleanup together. Qualify Windows recording paths,
+worker scheduling, media permissions and tenant access.
+[VC Recordings](vc-recordings.md)
+
+
 Updated **30 November 2026**. This is the change ledger for Windows catch-up,
 alongside the [release process](independent-platform-releases.md). Add a row
 for every Debian feature, calling fix, migration or deployment change. Keep

@@ -19,6 +19,8 @@ OpenWeb PBX is a nonprofit, open-source project working towards a business phone
 
 There is no OpenWeb software licence fee. You control your server and data; hosting, phone providers and optional external services have their own costs. Businesses, telecom providers, IT teams and self-hosting enthusiasts are welcome.
 
+**Debian 1.0.33 source** adds per-destination recording in Voice & Chat, the VC Recordings page, email playback and seven-day retention. [Release](https://github.com/embire2/openwebpbx/releases/tag/debian-v1.0.33) · [VC Recordings guide](docs/vc-recordings.md)
+
 ## Downloads and platforms
 
 Choose the **server** for your operating system, then a compatible phone app. Components have separate versions and signed feeds. Linux can move ahead while Windows completes its own tests, and Windows can catch up later; matching version numbers do not establish compatibility. [Independent platform releases](docs/independent-platform-releases.md).

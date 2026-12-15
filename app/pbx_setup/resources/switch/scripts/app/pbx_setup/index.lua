@@ -19,6 +19,13 @@ if args and args[2]=='queue_limit' then
     return
 end
 if not session or not session:ready() then return end
+if args and args[2]=='record_vc' then
+    local ok=pcall(function()
+        loadfile(scripts_dir..'/app/pbx_setup/vc_recording.lua')().start(session)
+    end)
+    if not ok then freeswitch.consoleLog('ERR','[OpenWeb PBX] VC recording could not start.\n') end
+    return
+end
 local Database=require 'resources.functions.database'
 local json=require 'resources.functions.lunajson'
 local P=loadfile(scripts_dir..'/app/pbx_setup/policy.lua')()
@@ -35,11 +42,11 @@ local domain=session:getVariable('domain_uuid') or ''
 if not dofile(scripts_dir..'/app/pbx_onboarding/gate.lua').allowed(db,domain)then db:release();session:hangup('CALL_REJECTED');return end
 local capacity=dofile(scripts_dir..'/app/pbx_setup/capacity.lua')
 if args and args[2]=='capacity' then capacity.admit(session,db,domain);db:release();return end
-local config
-db:query([[select r.config from v_pbx_restore r join v_domains d using(domain_uuid)
+local config,domain_name
+db:query([[select r.config,d.domain_name from v_pbx_restore r join v_domains d using(domain_uuid)
     where r.domain_uuid=:domain and d.domain_enabled='true' and not exists
     (select 1 from v_pbx_services s join v_pbx_tenants t using(tenant_uuid) where s.domain_uuid=r.domain_uuid and not t.enabled)]],
-    {domain=domain},function(row) config=json.decode(row.config) end)
+    {domain=domain},function(row) config=json.decode(row.config);domain_name=row.domain_name end)
 if not config then db:release();session:hangup('UNALLOCATED_NUMBER');return end
 local realm=config.realm
 local contact_realms=loadfile(scripts_dir..'/app/xml_handler/resources/scripts/directory/contact_realms.lua')()
@@ -48,7 +55,8 @@ if not P.realm_config(config,owned_realms) then db:release();session:hangup('CAL
 local mode,key=args[2],args[3]
 local internal
 local function record(u,external)
-    if not u or not u.enabled or not u.record_calls or session:getVariable('openweb_recording')=='true' then return end
+    if not u or not u.enabled or not u.record_calls or session:getVariable('openweb_recording')=='true'
+      or session:getVariable('openweb_vc_recording')=='true' then return end
     local owner=tostring(u.number)
     local pending=session:getVariable('openweb_recording_pending')
     if pending and pending~='' and pending~=owner then return end
@@ -81,7 +89,14 @@ if mode=='record_user' then
     local pending=session:getVariable('openweb_recording_pending')
     internal=session:getVariable(pending and pending~='' and 'openweb_recording_internal' or 'openweb_call_internal')=='true'
     local u=config.users[tostring(key or pending)]
-    local ok=pcall(function()record(u,pending and pending~='' and session:getVariable('openweb_recording_external')=='true')end)
+    local ok=pcall(function()
+        local parent=session:getVariable('openweb_recording_parent')
+        if u and u.record_calls and parent and parent~='' then
+            local vc=loadfile(scripts_dir..'/app/pbx_setup/vc_recording.lua')()
+            if vc.caller_is_recorded(api,domain,parent) then return end
+        end
+        record(u,pending and pending~='' and session:getVariable('openweb_recording_external')=='true')
+    end)
     db:release()
     if not ok then freeswitch.consoleLog('ERR','[OpenWeb PBX] Call recording failed for domain '..domain..'\n') end
     return
@@ -164,8 +179,9 @@ local function user_contact(u,timeout,queue)
     end
     local call=queue and '${uuid}' or session:getVariable('uuid');local origin=queue and '${openweb_call_internal}' or tostring(internal)
     local variables='extension_uuid='..u.extension_uuid..',openweb_scope_origin='..(queue and '${openweb_scope_origin}' or tostring(authenticated_user and caller or ''))..',openweb_scope_target='..u.number..',sip_h_X-OpenWeb-Push-ID='..call..',rtp_secure_media=optional:AES_CM_128_HMAC_SHA1_80,leg_timeout='..timeout..',domain_uuid='..domain..',domain_name='..realm..',openweb_call_internal='..origin
-    if u.record_calls and not (u.record_external_only and internal) then
-        variables=variables..",execute_on_answer='lua app.lua pbx_setup record_user "..u.number.."'"
+    if u.record_calls and not (u.record_external_only and internal)
+      and (queue or session:getVariable('openweb_vc_recording')~='true') then
+        variables=variables..",openweb_recording_parent="..call..",execute_on_answer='lua app.lua pbx_setup record_user "..u.number.."'"
     end
     if queue then variables=variables..",api_on_answer='lua app/pbx_setup/core_queue_answer.lua "..domain..' '..queue..' '..call..' '..u.number.."'"
     else variables=variables..",api_on_answer='uuid_setvar "..call..' openweb_scope_target '..u.number.."'" end
@@ -517,6 +533,16 @@ local function run()
         session:setVariable('openweb_call_internal','false')
         session:setVariable('call_direction','inbound');internal=false
         session:setVariable('provider_uuid',trunk.gateway_uuid)
+        if package.config:sub(1,1)=='/' and rule.record_all_calls==true and session:getVariable('openweb_vc_recording')~='true' then
+            local did=rule.condition=='BasedOnDID' and rule.number or ''
+            if not did:match('^%+?%d+$') then
+                did=P.incoming_number(trunk,function(variable) return session:getVariable(variable) end)
+            end
+            local ok=pcall(function()
+                loadfile(scripts_dir..'/app/pbx_setup/vc_recording.lua')().arm(session,recordings_dir,domain_name,did)
+            end)
+            if not ok then freeswitch.consoleLog('ERR','[OpenWeb PBX] VC recording could not be armed.\n') end
+        end
         if loadfile(scripts_dir..'/app/pbx_setup/call_me_back_incoming.lua')().run(session,db,config,rule) then return end
         local destination=rule.office
         local open,_,holiday=P.office(config,rule.office_department or destination.number,clock)

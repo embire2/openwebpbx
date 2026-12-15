@@ -3,7 +3,7 @@
 local filename=os.getenv('OPENWEB_RECORDING_INDEX') or 'app/pbx_setup/resources/switch/scripts/app/pbx_setup/index.lua'
 local file=assert(io.open(filename,'r'));local source=file:read('*a');file:close()
 local first=assert(source:find('local function record(u,external)',1,true))
-local last=source:find('local caller=',first,true) or source:find('local function outbound_contact',first,true)
+local last=source:find("if mode~='mobile' and not capacity.admit",first,true)
 local block=source:sub(first,assert(last)-1)
 local build=assert(load([[return function(session,db,config,mode,key,domain,storage_dir,freeswitch,initial_internal)
 local internal=initial_internal

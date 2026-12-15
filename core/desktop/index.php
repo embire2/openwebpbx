@@ -96,6 +96,10 @@ if ((new pbx_tenants)->installed() && (new pbx_tenants)->workspaceOnly() && !per
 }
 if ((new pbx_staff_access)->owner() && (new pbx_admin)->restored()) {
     $applications['/app/pbx_greetings/'] = ['id'=>'greetings','title'=>'Greetings','url'=>PROJECT_PATH.'/app/pbx_greetings/','group'=>'Admin','icon'=>'fa-solid fa-microphone-lines'];
+    if (PHP_OS_FAMILY === 'Linux') {
+        $applications['/app/pbx_vc_recordings/'] = ['id'=>'vc-recordings','title'=>'VC Recordings',
+            'url'=>PROJECT_PATH.'/app/pbx_vc_recordings/','group'=>'Admin','icon'=>'fa-solid fa-microphone'];
+    }
 }
 if (permission_exists('user_edit') || permission_exists('user_view')) {
     $applications['/core/users/user_profile.php'] = ['id' => 'profile', 'title' => 'My Profile',

@@ -1,6 +1,6 @@
 # OpenWeb PBX working guide
 
-Updated **30 November 2026**. Start with this guide, then read the part of the [roadmap](3CX.md) that covers your task. The roadmap tracks delivered workflows and open acceptance criteria. [Feature coverage](docs/feature-coverage.md)
+Updated **15 December 2026**. Start with this guide, then read the part of the [roadmap](3CX.md) that covers your task. The roadmap tracks delivered workflows and open acceptance criteria. [Feature coverage](docs/feature-coverage.md)
 
 ## Current Debian release
 
@@ -41,6 +41,12 @@ The prior Windows 1.0.23 ordered-updater repair remains available as an additive
 5. **Keep guidance honest and useful.** Update affected roadmap IDs, release notes and operator guides when evidence changes. Preserve the existing 133 goals and **21 accepted / 72 partial / 40 planned** baseline until a relevant acceptance criterion is met. Add substeps under stable IDs for newly discovered work. Keep failures and sensitive evidence outside public summaries.
 
 ## Recent evidence worth carrying forward
+
+### Debian 1.0.33 Voice & Chat recordings
+
+- The destination wizard saves a recording policy per incoming route. VC playback and email settings belong to the selected PBX. Links expire 168 hours after hangup and the cleanup job removes VC audio without affecting ordinary recordings. [Guide](docs/vc-recordings.md)
+- Isolated FreeSWITCH checks confirmed that unanswered calls ring without recording and an answered call yields one stereo WAV and its original DID in the CDR. PostgreSQL tests cover tenant isolation, mail enqueueing, revocation and expiry. HTTP tests cover bearer links and audio seeking. Keep hosted deployment, exact standalone qualification and the signed update channel as separate outcomes.
+
 
 ### Debian 1.0.31
 

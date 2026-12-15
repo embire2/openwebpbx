@@ -157,6 +157,8 @@ def inventory(domains, rows):
     for row in rows.get('v_pbx_media', []):
         if row.get('file_path') and Path(row['file_path']).is_file():
             paths.add(owned_path(row['file_path'], domains,services))
+    if os.name != 'nt':
+        paths = {path for path in paths if not full.vc_recording_path(path, full.MEDIA['recordings'])}
     files = {}
     size = 0
     for i, path in enumerate(sorted(paths)):

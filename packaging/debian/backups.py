@@ -274,6 +274,15 @@ def checksum(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
+def vc_recording_path(path, recordings_root):
+    """Match the reserved VC directory under a single FreeSWITCH realm."""
+    path = Path(path)
+    if not path.is_relative_to(recordings_root):
+        return False
+    parts = path.relative_to(recordings_root).parts
+    return len(parts) >= 2 and parts[1] == 'vc-recordings'
+
+
 def file_inventory(roots):
     files = {}
     total = 0
@@ -284,6 +293,8 @@ def file_inventory(roots):
         paths = ([root / name for name in REGISTRATION_FILES if (root / name).exists() or (root / name).is_symlink()]
                  if label == 'registration-state' else sorted(root.rglob('*')) if root.is_dir() else [root])
         for path in paths:
+            if label == 'recordings' and vc_recording_path(path, root):
+                continue
             if path.is_dir() and not path.is_symlink():
                 continue
             ordinary(path)
@@ -779,6 +790,22 @@ def reconcile_team_admin(settings):
     query(settings, "update v_pbx_team_admin_orders set status='cancelled',cancelled_at=now() where status='pending'")
 
 
+def reconcile_vc_recordings(settings):
+    # Restored recipient settings apply to future calls. Active sharing links
+    # and queued copies of the same emails belong to the original installation.
+    if query(settings, "select to_regclass('v_xml_cdr') is not null and to_regclass('v_email_queue') is not null") != 't':
+        return
+    schema = ordinary(WEB_VERSION.parent / 'app/pbx_vc_recordings/resources/install.sql')
+    query(settings, "BEGIN;\n" + schema.read_text(encoding='utf-8') + """
+        WITH revoked AS (
+            DELETE FROM v_pbx_vc_recording_deliveries RETURNING queue_uuid
+        )
+        DELETE FROM v_email_queue WHERE email_queue_uuid IN (SELECT queue_uuid FROM revoked);
+        UPDATE v_pbx_vc_recording_settings SET changed_at = now();
+        COMMIT;
+        """)
+
+
 def reconcile_hotel_and_phone_health_schema(settings):
     # Full archives supply their original schema. Feature-code authorization is
     # off by default in earlier archives and a recovered wake-up must be
@@ -1097,6 +1124,7 @@ def _restore(source, password, settings, *, dry_run=False, confirm_database=None
             apply_narration_schema(settings)
             reconcile_team_admin(settings)
             reconcile_hotel_and_phone_health_schema(settings)
+            reconcile_vc_recordings(settings)
             restore_meeting(settings)
             if meeting_proxy:
                 reload_meeting_proxy()

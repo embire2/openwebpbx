@@ -149,6 +149,7 @@ write('/etc/php/8.4/fpm/conf.d/99-openwebpbx.ini','upload_max_filesize=2048M\npo
 fresh_support.configure_php_uploads()
 for service in ['freeswitch','openwebpbx']:shutil.copy(service+'.service','/etc/systemd/system/'+service+'.service')
 write('/etc/cron.d/openwebpbx','17 * * * * www-data /usr/bin/php /var/www/fusionpbx/app/pbx_setup/cleanup.php >/dev/null 2>&1\n',0o644)
+write('/etc/cron.d/openwebpbx-vc-recordings',P('openwebpbx-vc-recordings.cron').read_text(),0o644)
 run(['nginx','-t']);run(['systemctl','daemon-reload']);run(['systemctl','enable','--now','freeswitch','openwebpbx','nginx','php8.4-fpm']);run(['systemctl','restart','php8.4-fpm','nginx'])
 (private/'setup-secrets.json').unlink()
 import urllib.request

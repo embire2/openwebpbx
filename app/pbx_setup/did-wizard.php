@@ -21,13 +21,13 @@ $didCurrent=static fn($current)=>is_array($current)?(string)($current['label']??
         $rows=[];foreach($entries as $entry){$r=$entry['rule'];$trunk=$didConfig['trunks'][$r['trunk_id']]??[];$callback=$entry['callback']??null;
             $state=empty($r['enabled'])?'Off':(empty($trunk['enabled'])?'Provider off':'Enabled');
             $schedule=is_array($entry['current'])&&($entry['current']['slot']??'')==='callback'?'Call Me Back · all day':$didSchedule($r);
-            $rows[]=[$editLink('incoming',$r['rule_id'],(($r['condition']??'')==='ForwardAll'||$r['number']==='')?'Otherwise unassigned numbers':$r['number']).'<small class="did-row-note">'.$e($r['name']??'').'</small>',$e($trunk['name']??'Unavailable provider'),$e($didCurrent($entry['current'])),$e($schedule),'<span class="did-status '.($state==='Enabled'?'is-enabled':'is-off').'">'.$e($state).'</span>',$editLink('incoming',$r['rule_id'],'Edit')];
+            $rows[]=[$editLink('incoming',$r['rule_id'],(($r['condition']??'')==='ForwardAll'||$r['number']==='')?'Otherwise unassigned numbers':$r['number']).'<small class="did-row-note">'.$e($r['name']??'').'</small>',$e($trunk['name']??'Unavailable provider'),$e($didCurrent($entry['current'])),$e($schedule),'<span class="did-status '.($state==='Enabled'?'is-enabled':'is-off').'">'.$e($state).'</span>',!empty($r['record_all_calls'])?'On':'Off',$editLink('incoming',$r['rule_id'],'Edit')];
         }return $rows;
     };
-    $table(['DID Number','Provider','Current destination','Schedule','Incoming calls',''],$didListRows($didNumbers));
+    $table(['DID Number','Provider','Current destination','Schedule','Incoming calls','Recording',''],$didListRows($didNumbers));
     ?>
     <p class="setup-hint">Current destination follows this number’s saved schedule. A user’s own forwarding or availability may route the call further.</p>
-    <?php if($didFallbacks): ?><details class="did-fallbacks"><summary>Fallback routes · <?= count($didFallbacks) ?></summary><p>These routes cover otherwise unassigned numbers on a provider. Individual DID numbers are listed above.</p><?php $table(['Fallback','Provider','Current destination','Schedule','Incoming calls',''],$didListRows($didFallbacks)); ?></details><?php endif; ?>
+    <?php if($didFallbacks): ?><details class="did-fallbacks"><summary>Fallback routes · <?= count($didFallbacks) ?></summary><p>These routes cover otherwise unassigned numbers on a provider. Individual DID numbers are listed above.</p><?php $table(['Fallback','Provider','Current destination','Schedule','Incoming calls','Recording',''],$didListRows($didFallbacks)); ?></details><?php endif; ?>
 <?php return;endif;
 
 $didRequestedTrunk=is_string($_GET['trunk']??null)?$_GET['trunk']:'';
@@ -73,10 +73,15 @@ $didRevision=$didValue('revision',(string)$didEditor['revision']);
     ?><div data-did-outside-external><?php $input('outside_external','Closed-hours external number',$didValue('outside_external',(string)($didOutside['external']??'')),'tel','maxlength="32" pattern="\+?[0-9]{1,32}" placeholder="0317102222"'); ?></div></div><p class="setup-hint">Office hours come from this department, or the destination’s department when none is selected.</p></div></div>
 <?php if(!empty($didRule['use_holiday'])): ?><p class="setup-message" data-did-holiday>Existing holiday routing is retained for normal routing: <?= $e(pbx_trunk_routes::label($didRule['holiday']??['type'=>'None'],$didConfig)) ?>. Call Me Back, when selected, answers instead.</p><?php endif; ?>
 <?php $check('enabled','Accept incoming calls on this number',$didEnabled); ?>
+<?php if(PHP_OS_FAMILY==='Linux'): ?>
+<input type="hidden" name="record_all_calls" value="0">
+<?php $check('record_all_calls','Record All Calls',$didValue('record_all_calls',!empty($didRule['record_all_calls'])?'1':'0')==='1'); ?>
+<p class="setup-hint">Records answered calls through this destination regardless of each user’s recording settings. Listen in <a class="admin-link" href="/app/pbx_vc_recordings/">VC Recordings</a> for up to seven days.</p>
+<?php endif; ?>
 <div class="setup-actions" data-did-navigation hidden><button type="button" class="setup-button" data-did-back>Back</button><button type="button" class="setup-button primary" data-did-next>Review</button></div></section>
 <section class="did-step" data-did-step="2" aria-labelledby="did-step-review"><h3 id="did-step-review" tabindex="-1">3. Review &amp; save</h3>
 <div class="did-review" data-did-review aria-live="polite"><p>Review the number, destination and incoming-call setting above before saving.</p></div>
 <p class="setup-hint">Saving updates this incoming route for new calls. The provider connection, outgoing rules and other numbers stay unchanged.</p>
 <?php if(!$didEditor['callbacks']&&!$didFallback): ?><?php $check('setup_callback_next','Set up Call Me Back for this number after saving',!empty($_POST['setup_callback_next'])); ?><p class="setup-hint">You will choose its greeting and accounts next. Saving this number does not turn Call Me Back on.</p><?php endif; ?>
 <div class="setup-actions"><button type="button" class="setup-button" data-did-back hidden>Back</button><button type="submit" class="setup-button primary" data-did-save>Save Incoming Number</button><a class="setup-button" href="?view=incoming">Cancel</a></div></section>
-</form><script src="/app/pbx_setup/did-wizard.js?v=1.0.23" defer></script>
+</form><script src="/app/pbx_setup/did-wizard.js?v=1.0.33" defer></script>

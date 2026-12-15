@@ -62,7 +62,7 @@ local function run()
     local vars='extension_uuid='..u.extension_uuid..',openweb_scope_origin='..scope_origin..',openweb_scope_target='..number..',sip_h_X-OpenWeb-Push-ID='..session:getVariable('uuid')..',domain_uuid='..domain..',domain_name='..config.realm..',rtp_secure_media=optional:AES_CM_128_HMAC_SHA1_80,leg_timeout='..q.ring_timeout
     if uuid(source) then vars=vars..",api_on_answer='lua app/pbx_setup/core_queue_answer.lua "..domain..' '..queue..' '..source..' '..number.."'" end
     if uuid(source) and u.record_calls and not (u.record_external_only and session:getVariable('openweb_call_internal')=='true') then
-        vars=vars..',openweb_call_internal='..tostring(session:getVariable('openweb_call_internal')=='true')..",execute_on_answer='lua app.lua pbx_setup record_user "..number.."'"
+        vars=vars..',openweb_recording_parent='..source..',openweb_call_internal='..tostring(session:getVariable('openweb_call_internal')=='true')..",execute_on_answer='lua app.lua pbx_setup record_user "..number.."'"
     end
     local dial=phone and '['..vars..']user/'..u.auth_id..'@'..config.realm or nil
     if mobile then

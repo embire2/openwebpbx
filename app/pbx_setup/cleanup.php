@@ -33,3 +33,9 @@ expire_setup_uploads(pbx_paths::uploads(), '/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-
 // PHP normally removes these at the end of the request. A killed worker can
 // leave one behind. Only inspect the product-managed Debian directory.
 if (PHP_OS_FAMILY === 'Linux') expire_setup_uploads(pbx_paths::phpUploads(), '/^php[A-Za-z0-9_-]{6,64}$/D');
+
+// Upgraded installations already run this job. The new standalone installer
+// also schedules dedicated one-minute maintenance for prompt email delivery.
+if (!is_file('/etc/cron.d/openwebpbx-vc-recordings') && pbx_vc_recordings::ready($db)) {
+    pbx_vc_recordings::maintain($db);
+}
