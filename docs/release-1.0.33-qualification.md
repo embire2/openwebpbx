@@ -5,8 +5,10 @@ Its 490,748,360-byte archive uses SHA-256 `994457048c6675fbdf4c46d71d9802e42da84
 manifest-listed payload files. The source tag `debian-v1.0.33` points to
 `66a3dc9ab51fbf83bdab0b7024fae9f22b12a894`.
 
-The installer passed the standalone installation contract and archive-integrity
-checks. Anonymous downloads from GitHub matched the uploaded checksums.
+The exact archive passed `./install.sh --check` inside an isolated, clean
+Debian 13 amd64 environment. The command verified the installation contract
+and payload without installing services. Anonymous downloads from GitHub
+matched the uploaded checksums.
 [Install guide](installing-1.0.33.md)
 
 ## Hosted verification
