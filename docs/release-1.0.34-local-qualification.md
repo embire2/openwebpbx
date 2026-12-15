@@ -1,0 +1,11 @@
+# Debian 1.0.34 hosted release and installer verification
+
+Hosted Main at `call.openweb.co.za` runs 1.0.34. The handover preserved eight phone registrations and 27 configuration table comparisons. FreeSWITCH, nginx, PHP-FPM, PostgreSQL, cron and the email queue kept their running service generations. An encrypted PostgreSQL checkpoint was decrypted and compared byte for byte before activation.
+
+The [public API reference](https://openwebpbx.com/api-docs), [hosted API reference](https://call.openweb.co.za/api-docs) and [OpenWeb tenant reference](https://openweb.openwebpbx.com/api-docs) serve API 2.2.0. Trusted HTTPS confirmed the version header, 239 documented paths, all seven plan limits and prices, rejection of an unauthorized browser origin, the account-key requirement and signed webhook verification. The [signup page](https://openwebpbx.com/signup) is live and reports unavailable inventory. Six hidden Whop variants use the configured ZAR prices and have zero stock. The configured Whop webhook remains disabled pending the carrier and settlement pilot.
+
+Isolated acceptance covered 229 PostgreSQL DID-editor controls, 233 call-routing controls, 40 signup/payment/provisioning checks, Chromium signup and payment navigation, and a native timed call with loopback SIP and PostgreSQL. Eight concurrent outbound requests against the four-line plan produced four admissions. The provider delivery, assigned caller ID, and real payment settlement still need a controlled end-to-end test.
+
+The local full-state installer for clean Debian 13 amd64 has 12,395 verified files. Source commit `c3ac98424569095377c3bdcb1141afdd046459a5` added the final tenant documentation route. Archive SHA-256 `588b99b88f65d1071d42a0703763888800980547b3f04a7461b7e5c1b43f99b3`. Fresh installation of this exact archive and public signed distribution are separate checks.
+
+The hosting deployment retains the existing simplified DID controls and CallBunny sitemap entries. Its source payload was built from `bd0845d3c59e8b53309be59e2ad16a1b32fcff7e`, with the final API documentation route applied to the active tenant vhosts and their regeneration template. The private operation location is recorded at `/var/lib/openwebpbx/active-debian134-local-path.txt`.

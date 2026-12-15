@@ -4,23 +4,23 @@ Updated **15 December 2026**. Start with this guide, then read the part of the [
 
 ## Current Debian release
 
-**Debian 1.0.33** is the public standalone installer for clean Debian 13 amd64 and runs on Hosted Main. The signed channel continues to offer 1.0.31 from 1.0.27. [Installation](docs/installing-1.0.33.md) · [Verification](docs/release-1.0.33-qualification.md)
+**Debian 1.0.33** is the public standalone installer for clean Debian 13 amd64. Hosted Main runs **1.0.34**. The signed channel continues to offer 1.0.31 from 1.0.27. [Installation](docs/installing-1.0.33.md) · [Verification](docs/release-1.0.33-qualification.md)
 
 - The original package passed isolated fresh setup. The downloadable package matches its installer and runtime. The signed Debian channel offers 1.0.31 from 1.0.27.
 - Use customer archives only for authorized local inspection and isolated restore qualification. Keep unknown builds gated, imported trunks disabled and unsupported objects visible in Restore Report. Compare credentials and media privately.
 - The owner confirmed calling works on the live test PBX on 21 November. Record that pilot substep independently from carrier failover, an independently guided signup and the physical-device matrix. Use the existing caller and tenant boundaries when recording first-call results. [Roadmap](3CX.md)
 - The goal is functional 3CX-level workflows in an independent OpenWeb implementation. Proprietary 3CX clients and hosted services require OpenWeb equivalents. Keep each platform's delivered status separate from the broader parity goal.
 
-## Debian 1.0.34 candidate
+## Hosted Debian 1.0.34
 
 - The hosted plans pass adds independent API **2.2.0**, scoped tenant API keys, dated DID routes and verified-email signup with Whop checkout. Managed plans use dedicated carrier inventory and native South African call enforcement. See [Hosted plans](docs/hosted-plans.md) and [scheduled DID routing](docs/did-scheduled-destinations.md).
-- Prepare and prove dedicated carrier stock before opening hosted signup. Keep existing tenant registrations, DIDs and provider credentials separate. The paid channel requires confirmed Whop webhook and renewal evidence. Keep synthetic test data and live carrier inventory in separate records.
+- Prepare and prove dedicated carrier stock before opening hosted signup. Keep existing tenant registrations, DIDs and provider credentials separate. The paid channel requires confirmed Whop webhook and renewal evidence. Keep synthetic test data and live carrier inventory in separate records. [Release evidence](docs/release-1.0.34-local-qualification.md)
 
 ## Live systems and public releases
 
 | Component | Current state | Reference |
 | --- | --- | --- |
-| Hosted PBX at `call.openweb.co.za` | Application, native Core and updater **1.0.31**. The handover preserved eight phone registrations and 24 protected tables. | [Qualification](docs/release-1.0.31-local-qualification.md#hosted-acceptance) · [Tenant API](docs/tenant-admin-api.md) |
+| Hosted PBX at `call.openweb.co.za` | Application, native Core and updater **1.0.34**. The handover preserved eight phone registrations and 27 protected tables. | [Qualification](docs/release-1.0.34-local-qualification.md) · [API 2.2.0](https://call.openweb.co.za/api-docs) |
 | Debian PBX server | Public **1.0.33** standalone installer for Debian 13 amd64. The signed Debian channel offers 1.0.31 from 1.0.27. | [Install](docs/installing-1.0.33.md) · [Verification](docs/release-1.0.33-qualification.md) |
 | Windows PBX server | Public **1.0.29** standalone for Windows Server 2025 x64 with Desktop Experience. Existing Windows 1.0.27 installations can choose the signed 1.0.29 update from the Dashboard or Software Updates. | [Install](docs/installing-windows-1.0.29.md), [qualification](docs/release-windows-1.0.29-qualification.md) |
 | Android Free Phone | Public **1.0.19** APK. Google Play publication is pending. | [Android setup](docs/android.md), [tenant addresses](docs/android-tenant-addresses-1.0.18.md) |

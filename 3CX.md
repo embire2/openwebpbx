@@ -1,6 +1,6 @@
 # OpenWeb PBX roadmap to 3CX-level workflows
 
-**Reviewed 15 December 2026.** Debian **1.0.33** is the current standalone download and runs on Hosted Main. It adds VC Recordings to the DID wizard and retains the Hotel Services, system health and Team Admin work. Existing Debian servers still receive the 1.0.31 signed offer. [Debian 1.0.33 verification](docs/release-1.0.33-qualification.md)
+**Reviewed 15 December 2026.** Debian **1.0.33** is the current standalone download. Hosted Main runs **1.0.34**. It adds VC Recordings to the DID wizard and retains the Hotel Services, system health and Team Admin work. Existing Debian servers still receive the 1.0.31 signed offer. [Debian 1.0.33 verification](docs/release-1.0.33-qualification.md)
 
 **133 goals · 21 accepted · 72 partial · 40 planned.** This review updates the evidence and delivery order. It closes no new full-equivalence goal. The counts describe the existing checklist, not a percentage of the work. The detailed earlier release and failure records remain available in the [frozen previous roadmap](https://github.com/embire2/openwebpbx/blob/da38c916eb4bb3cfebf9fd7c060f71c8e94a2c02/3CX.md).
 
@@ -187,7 +187,7 @@ Current import evidence is in [V20 restore](docs/v20-restore.md). The [carrier c
 
 ### Debian 1.0.34 hosted provisioning and API
 
-- [x] **API 2.2.0 candidate** with an independent changelog, tenant API key creation, VC Recordings, system health, hotel workflows and scheduled DID routing. [API operation](docs/reseller-api-v2.md)
+- [x] **API 2.2.0** with an independent changelog, tenant API key creation, VC Recordings, system health, hotel workflows and scheduled DID routing. [API operation](docs/reseller-api-v2.md)
 - [ ] **Hosted signup and monthly service qualification.** The seven plan workflows reserve numbers and dedicated Porta/Vox accounts, confirm Whop payments and apply native allowance limits. Complete public email, DNS/TLS, carrier and Whop qualification with assigned inventory before opening paid checkout. [Hosted plans](docs/hosted-plans.md)
 - [ ] **Dated DID live acceptance.** Isolated routing checks cover date ranges, timezone, internal and external targets, recording, Call Me Back and return to normal routing. Confirm one live scheduled carrier call. [DID schedules](docs/did-scheduled-destinations.md)
 
