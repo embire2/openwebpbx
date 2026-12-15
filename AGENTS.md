@@ -16,6 +16,8 @@ Updated **15 December 2026**. Start with this guide, then read the part of the [
 - The hosted plans pass adds independent API **2.2.0**, scoped tenant API keys, dated DID routes and verified-email signup with Whop checkout. Managed plans use dedicated carrier inventory and native South African call enforcement. See [Hosted plans](docs/hosted-plans.md) and [scheduled DID routing](docs/did-scheduled-destinations.md).
 - Prepare and prove dedicated carrier stock before opening hosted signup. Keep existing tenant registrations, DIDs and provider credentials separate. The paid channel requires confirmed Whop webhook and renewal evidence. Keep synthetic test data and live carrier inventory in separate records. [Release evidence](docs/release-1.0.34-local-qualification.md)
 
+BizVoIP's Porta connector is on Hosted Main with carrier provisioning paused. The authenticated reseller API lists several OpenWeb billing customers. Match the exact intended owner and confirm a compatible minute bundle before opening signup. The scoped handover preserved eight registrations, 12 configuration comparisons and eight service generations. [Carrier setup and tariff controls](docs/bizvoip-porta.md)
+
 ## Live systems and public releases
 
 | Component | Current state | Reference |

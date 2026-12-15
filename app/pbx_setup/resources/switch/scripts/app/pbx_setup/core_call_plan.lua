@@ -21,7 +21,8 @@ else
     result.registered=registered(db,api,P,domain,u,config.realm)~=nil
     local rule,dialled,plan=hosted.route(db,P,config,domain,number,caller)
     if plan and not plan.usable then result.error='Outgoing calls are unavailable while this hosted plan is inactive.'
-    elseif plan and not hosted.number(number) then result.error='This plan accepts standard South African landline, mobile and VoIP numbers.'
+    elseif plan and hosted.international(number) and not rule then result.error='This international number requires an active Porta approval and an outbound rule on this PBX.'
+    elseif plan and not rule and not hosted.number(number) then result.error='Choose a standard South African landline, mobile or VoIP number, or enter an approved international number with + or 00.'
     elseif not rule then result.error='No outgoing rule matches this phone and number. Open Outbound Rules.'
     else
         result.rule=rule.name

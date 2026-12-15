@@ -6,6 +6,12 @@ The [public API reference](https://openwebpbx.com/api-docs), [hosted API referen
 
 Isolated acceptance covered 229 PostgreSQL DID-editor controls, 233 call-routing controls, 40 signup/payment/provisioning checks, Chromium signup and payment navigation, and a native timed call with loopback SIP and PostgreSQL. Eight concurrent outbound requests against the four-line plan produced four admissions. The provider delivery, assigned caller ID, and real payment settlement still need a controlled end-to-end test.
 
-The local full-state installer for clean Debian 13 amd64 has 12,395 verified files. Source commit `c3ac98424569095377c3bdcb1141afdd046459a5` added the final tenant documentation route. Archive SHA-256 `588b99b88f65d1071d42a0703763888800980547b3f04a7461b7e5c1b43f99b3`. Fresh installation of this exact archive and public signed distribution are separate checks.
+The local full standalone installer for clean Debian 13 amd64 has 12,395 verified files. Source commit `c3ac98424569095377c3bdcb1141afdd046459a5` added the final tenant documentation route. Archive SHA-256 `588b99b88f65d1071d42a0703763888800980547b3f04a7461b7e5c1b43f99b3`. Fresh installation of this exact archive and public signed distribution are separate checks.
 
 The hosting deployment retains the existing simplified DID controls and CallBunny sitemap entries. Its source payload was built from `bd0845d3c59e8b53309be59e2ad16a1b32fcff7e`, with the final API documentation route applied to the active tenant vhosts and their regeneration template. The private operation location is recorded at `/var/lib/openwebpbx/active-debian134-local-path.txt`.
+
+## BizVoIP Porta follow-up
+
+The Porta connector and expiry-bound exact-destination tariff gate were added to Hosted Main with signup closed and no rate approvals. All eight service generations and registered phones were preserved. The reseller login, owner lookup, zero-fee stock lookup and pricing simulations passed with live read-only requests. The new provider account, DID and minute bundle writes passed isolated fixtures. They still need confirmation against the selected customer's actual Porta product and allowance package.
+
+On the OpenWeb Reseller rate card the sampled local mobile charge was R1.15 per minute with tax, and the tested UK, US, Australia and Romania destinations were R1.38. The OpenWeb Geographic rate card produced a different ratio. The system evaluates each exact destination against the assigned account’s confirmed tariff and declines calls without a current approval. [Carrier setup](bizvoip-porta.md)

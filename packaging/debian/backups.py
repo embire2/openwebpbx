@@ -774,6 +774,7 @@ def reconcile_hosted_commerce(settings):
             billing_review_required=EXISTS(SELECT 1 FROM v_pbx_commerce_subscriptions);
         UPDATE v_pbx_hosted_call_plans SET active=false;
         DELETE FROM v_pbx_commerce_sessions;
+        DELETE FROM v_pbx_hosted_porta_destinations;
         COMMIT;
     ''')
 

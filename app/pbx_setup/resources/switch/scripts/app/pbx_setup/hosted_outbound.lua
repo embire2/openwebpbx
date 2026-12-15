@@ -50,14 +50,32 @@ function M.number(value)
     return '+27'..national
 end
 
+function M.international(value)
+    if type(value)~='string' then return nil end
+    local digits=value:match('^%+([1-9]%d+)$') or value:match('^00([1-9]%d+)$')
+    if not digits or #digits<7 or #digits>15 or digits:sub(1,2)=='27' then return nil end
+    return '+'..digits
+end
+
+local function approved_international(db,plan,domain,number)
+    if not db or not uuid(domain) or not number or plan.gateway_uuid~=plan.porta_gateway_uuid then return false end
+    local row=read(db,[[select openweb_hosted_outbound_route_budget(cast(:domain as uuid),
+        cast(:gateway as uuid),:number) as seconds]],{domain=domain,gateway=plan.gateway_uuid,number=number})
+    return row and (tonumber(row.seconds) or 0)>0
+end
+
 -- Apply user/department route checks before substituting the one carrier
 -- provisioned for this hosted subscription. Tenant-supplied strip, prepend,
 -- fallback and caller ID cannot override the allowance.
-function M.apply(plan,config,rule,number)
+function M.apply(plan,config,rule,number,db,domain)
     if plan==false then return rule,number end
     if not plan or not plan.usable or not rule then return nil end
-    local canonical=M.number(number)
-    if not canonical then return nil end
+    local domestic=M.number(number)
+    local canonical=domestic
+    if not domestic then
+        canonical=M.international(number)
+        if not approved_international(db,plan,domain,canonical) then return nil end
+    end
     local trunk_id
     for key,trunk in pairs(config.trunks or {}) do
         if trunk.enabled and trunk.gateway_uuid==plan.gateway_uuid then
@@ -67,7 +85,7 @@ function M.apply(plan,config,rule,number)
     end
     if not trunk_id then return nil end
     local dialled=canonical
-    if plan.number_format=='national' then dialled='0'..canonical:sub(4)
+    if plan.number_format=='national' then dialled=domestic and '0'..canonical:sub(4) or '00'..canonical:sub(2)
     elseif plan.number_format=='international' then dialled=canonical:sub(2) end
     return {rule_id=rule.rule_id,name=rule.name,routes={{trunk_id=trunk_id,strip=0,prepend='',caller_id=plan.caller_id_number}}},dialled,canonical
 end
@@ -81,9 +99,14 @@ function M.route(db,policy,config,domain,number,owner,emergency)
             rule=policy.outbound(config,'0'..canonical:sub(4),owner)
               or policy.outbound(config,canonical,owner)
               or policy.outbound(config,canonical:sub(2),owner)
+        else
+            canonical=M.international(number)
+            if canonical then
+                rule=policy.outbound(config,canonical,owner) or policy.outbound(config,'00'..canonical:sub(2),owner)
+            end
         end
     end
-    local result, dialled, canonical=M.apply(plan,config,rule,number)
+    local result, dialled, canonical=M.apply(plan,config,rule,number,db,domain)
     return result,dialled,plan,canonical
 end
 
@@ -115,7 +138,8 @@ end
 
 function M.prepare(db,api,domain,plan,number,contact,leg_id)
     if plan==false then return contact end
-    if not plan or not uuid(domain) or not uuid(plan.gateway_uuid) or not M.number(number)
+    local canonical=M.number(number) or M.international(number)
+    if not plan or not uuid(domain) or not uuid(plan.gateway_uuid) or not canonical or canonical~=number
       or type(contact)~='string' or contact:sub(1,1)~='[' then return nil,nil,'CALL_REJECTED' end
     local prefix=contact:match('[%[, ]origination_uuid=([a-f0-9%-]+)[,%]]')
     if prefix and leg_id and prefix~=leg_id then return nil,nil,'CALL_REJECTED' end

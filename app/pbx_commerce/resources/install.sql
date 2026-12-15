@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS v_pbx_commerce_bundles (
     enabled boolean NOT NULL DEFAULT true,
     added_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE v_pbx_commerce_bundles ADD COLUMN IF NOT EXISTS plan_code text
+    CHECK (plan_code IN ('free','starter','pro','unlimited-10','unlimited-20','unlimited-50','unlimited-100'));
 CREATE TABLE IF NOT EXISTS v_pbx_commerce_numbers (
     did text PRIMARY KEY CHECK (did ~ '^\+27[1-8][0-9]{8}$'),
     bundle_uuid uuid NOT NULL REFERENCES v_pbx_commerce_bundles(bundle_uuid) ON DELETE RESTRICT,

@@ -54,11 +54,11 @@ final class pbx_commerce {
     private function findBundle(array $plan,bool $lock): ?string {
         $unlimited=$plan['unlimited_south_africa_minutes'];
         $sql="select b.bundle_uuid from v_pbx_commerce_bundles b where b.enabled
-            and (b.uncapped_identity is not null)=?
+            and (b.uncapped_identity is not null)=? and (b.plan_code is null or b.plan_code=?)
             and (select count(*) from v_pbx_commerce_numbers n where n.bundle_uuid=b.bundle_uuid)=?
             and not exists(select 1 from v_pbx_commerce_subscriptions s where s.bundle_uuid=b.bundle_uuid)
             order by b.added_at,b.bundle_uuid limit 1";
-        $id=$this->q($sql.($lock?' for update of b skip locked':''),[$unlimited,$plan['did_numbers']])->fetchColumn();
+        $id=$this->q($sql.($lock?' for update of b skip locked':''),[$unlimited,$plan['code'],$plan['did_numbers']])->fetchColumn();
         return $id?:null;
     }
 
@@ -147,7 +147,9 @@ final class pbx_commerce {
     }
 
     /** Only called by the root operator's inventory command. Never clone a live registration. */
-    public function addInventory(array $input): string {
+    public function addInventory(array $input,?string $request=null,?string $planCode=null): string {
+        if ($request!==null&&!is_uuid($request)) throw new InvalidArgumentException('Invalid carrier stock request.');
+        if ($planCode!==null) pbx_commerce_catalog::plan($planCode);
         $label=$input['label']??'';
         $numbers=$input['dids']??[];
         $format=$input['number_format']??'e164';
@@ -174,8 +176,19 @@ final class pbx_commerce {
             $identities[$kind]=hash('sha256',strtolower($user));
         }
         if (count(array_unique($identities))!==count($identities)) throw new DomainException('Use distinct carrier accounts.');
-        return $this->transaction(function()use($label,$numbers,$format,$carriers,$identities):string {
+        return $this->transaction(function()use($label,$numbers,$format,$carriers,$identities,$request,$planCode):string {
             $this->q("select pg_advisory_xact_lock(hashtext('openweb-commerce-inventory'))");
+            if ($request!==null) {
+                $stock=$this->q('select * from v_pbx_commerce_bundles where bundle_uuid=?',[$request])->fetch(PDO::FETCH_ASSOC);
+                if ($stock) {
+                    $dids=$this->q('select did from v_pbx_commerce_numbers where bundle_uuid=? order by ordinal',[$request])->fetchAll(PDO::FETCH_COLUMN);
+                    if ($dids!==$numbers||$stock['plan_code']!==$planCode||$stock['porta_identity']!==$identities['porta']||
+                        $stock['uncapped_identity']!==($identities['uncapped']??null))
+                        throw new DomainException('The carrier request is already recorded with different details.');
+                    return $request;
+                }
+            }
+            $this->q("select pg_advisory_xact_lock(hashtext('openweb-incoming-number'))");
             foreach ($carriers as $link) {
                 if ($this->q('select 1 from v_gateways where lower(username)=lower(?) or lower(auth_username)=lower(?) limit 1',
                     [$link['username'],$link['username']])->fetchColumn())
@@ -189,12 +202,48 @@ final class pbx_commerce {
                     [$digits,'0'.substr($digits,2),'00'.$digits,substr($digits,2)])->fetchColumn())
                     throw new DomainException('A DID already has a PBX destination.');
             }
-            $id=uuid();
-            $this->q('insert into v_pbx_commerce_bundles(bundle_uuid,label,sealed_carriers,porta_identity,uncapped_identity,number_format) values(?,?,?,?,?,?)',
-                [$id,$label,$this->secret(null,$carriers),$identities['porta'],$identities['uncapped']??null,$format]);
+            foreach ($this->q('select config from v_pbx_restore') as $row) {
+                $config=json_decode($row['config'],true,128,JSON_THROW_ON_ERROR);
+                foreach ($config['inbound_rules']??[] as $rule) {
+                    $saved=($rule['condition']??'')==='ForwardAll'
+                        ?pbx_v20_restore::incomingNumbers($config['trunks'][$rule['trunk_id']]??[])
+                        :pbx_v20_restore::incomingRuleNumbers($rule);
+                    foreach ($saved as $existing) foreach ($numbers as $did) {
+                        $canonical=pbx_did_routes::numberForms($did,['country_calling_code'=>'27']);
+                        foreach ($canonical as $form)
+                            if (ltrim($existing,'+')===ltrim($form,'+')||
+                                (str_starts_with($existing,'*')&&str_ends_with(ltrim($form,'+'),ltrim($existing,'*+'))))
+                                throw new DomainException('A DID already matches a saved PBX route or alias.');
+                    }
+                }
+            }
+            $id=$request??uuid();
+            $this->q('insert into v_pbx_commerce_bundles(bundle_uuid,label,sealed_carriers,porta_identity,uncapped_identity,number_format,plan_code) values(?,?,?,?,?,?,?)',
+                [$id,$label,$this->secret(null,$carriers),$identities['porta'],$identities['uncapped']??null,$format,$planCode]);
             foreach($numbers as $index=>$did) $this->q('insert into v_pbx_commerce_numbers values(?,?,?)',[$did,$id,$index+1]);
             return $id;
         });
+    }
+
+    /** Only the operator can approve an exact, recently quoted destination. */
+    public function approvePortaDestination(pbx_porta $provider,string $domain,int $account,string $local,string $destination): array {
+        if (!is_uuid($domain)) throw new InvalidArgumentException('Choose a hosted PBX identifier.');
+        $remote=$provider->account($account);
+        $gateway=$this->q("select coalesce(nullif(g.auth_username,''),g.username)
+            from v_pbx_hosted_call_plans p join v_gateways g on g.gateway_uuid=p.porta_gateway_uuid
+            where p.domain_uuid=? and p.active and p.seconds_limit is not null and g.domain_uuid=p.domain_uuid and g.enabled='true'",
+            [$domain])->fetchColumn();
+        if (!is_string($gateway)||!is_string($remote['id']??null)||!hash_equals($gateway,$remote['id']))
+            throw new DomainException('The Porta account is not the dedicated provider for this metered hosted PBX.');
+        $price=$provider->compare($account,$local,$destination);
+        if (!$price['eligible']) {
+            $this->q('delete from v_pbx_hosted_porta_destinations where domain_uuid=? and number=?',[$domain,$destination]);
+            return $price+['expires_at'=>null];
+        }
+        $expires=$this->q("insert into v_pbx_hosted_porta_destinations(domain_uuid,number,expires_at)
+            values(?,?,now()+interval '30 minutes') on conflict(domain_uuid,number) do update
+            set expires_at=excluded.expires_at returning expires_at",[$domain,$destination])->fetchColumn();
+        return $price+['expires_at'=>$expires];
     }
 
     public function defaultTemplate(): string {

@@ -105,6 +105,10 @@ class pbx_admin {
             }
             $c['trunks'][$trunks[0]]['main_number']=$managedDids[0];
             $c['trunks'][$trunks[0]]['dids']=implode(',',$managedDids);
+            foreach(['+'=>'8-16','00'=>'9-17'] as $prefix=>$lengths){
+                $this->saveOutbound('new',['name'=>'International tariff check '.(string)$prefix,
+                    'prefix'=>(string)$prefix,'lengths'=>$lengths,'routes'=>[['trunk_id'=>$trunks[0]]]],$c);
+            }
             foreach(['0'=>10,'27'=>11,'+27'=>12,'0027'=>13] as $prefix=>$length){
                 $this->saveOutbound('new',['name'=>'South Africa '.(string)$prefix,'prefix'=>(string)$prefix,
                     'lengths'=>(string)$length,'routes'=>[['trunk_id'=>$trunks[0]]]],$c);

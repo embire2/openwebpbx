@@ -11,8 +11,10 @@ DO $$
 DECLARE
     subscriber uuid := gen_random_uuid();
     uncapped uuid := gen_random_uuid();
+    other_subscriber uuid := gen_random_uuid();
     porta uuid := gen_random_uuid();
     other_porta uuid := gen_random_uuid();
+    other_subscriber_porta uuid := gen_random_uuid();
     vox uuid := gen_random_uuid();
     lease uuid := gen_random_uuid();
     leg uuid := gen_random_uuid();
@@ -20,15 +22,18 @@ DECLARE
     prior_lease uuid := gen_random_uuid();
     cycle timestamptz := now()-interval '1 month';
     number text := '+27821234567';
+    foreign_number text := '+442079460012';
     outcome record;
     in_use integer;
 BEGIN
-    INSERT INTO v_domains VALUES (subscriber),(uncapped);
-    INSERT INTO v_gateways VALUES (porta,subscriber,'true'),(other_porta,uncapped,'true'),(vox,uncapped,'true');
+    INSERT INTO v_domains VALUES (subscriber),(uncapped),(other_subscriber);
+    INSERT INTO v_gateways VALUES (porta,subscriber,'true'),(other_porta,uncapped,'true'),(vox,uncapped,'true'),
+        (other_subscriber_porta,other_subscriber,'true');
     INSERT INTO v_pbx_hosted_call_plans(domain_uuid,period_start,seconds_limit,outbound_concurrent,
         porta_gateway_uuid,uncapped_gateway_uuid,caller_id_number)
     VALUES (subscriber,cycle,600,1,porta,NULL,'0871234567'),
-        (uncapped,cycle,NULL,4,other_porta,vox,'0871234568');
+        (uncapped,cycle,NULL,4,other_porta,vox,'0871234568'),
+        (other_subscriber,cycle,600,1,other_subscriber_porta,NULL,'0871234569');
 
     SELECT * INTO outcome FROM openweb_hosted_outbound_reserve(subscriber,lease,leg,other_porta,number);
     ASSERT outcome.decision='route_blocked','cross-tenant gateway admitted';
@@ -71,6 +76,40 @@ BEGIN
         WHERE domain_uuid=subscriber AND finished_at IS NULL;
     SELECT * INTO outcome FROM openweb_hosted_outbound_reserve(subscriber,gen_random_uuid(),gen_random_uuid(),porta,number);
     ASSERT outcome.decision='exhausted';
+
+    UPDATE v_pbx_hosted_call_plans SET seconds_limit=600 WHERE domain_uuid=subscriber;
+    INSERT INTO v_pbx_hosted_porta_destinations VALUES
+        (subscriber,foreign_number,clock_timestamp()+interval '30 seconds'),
+        (uncapped,foreign_number,clock_timestamp()+interval '30 seconds'),
+        (subscriber,'+442079460013',clock_timestamp()-interval '1 second');
+    SELECT * INTO outcome FROM openweb_hosted_outbound_reserve(subscriber,gen_random_uuid(),gen_random_uuid(),porta,'+442079460013');
+    ASSERT outcome.decision='route_blocked','expired quote was used';
+    SELECT * INTO outcome FROM openweb_hosted_outbound_reserve(other_subscriber,gen_random_uuid(),gen_random_uuid(),other_subscriber_porta,foreign_number);
+    ASSERT outcome.decision='route_blocked','another PBX inherited the quote';
+    SELECT * INTO outcome FROM openweb_hosted_outbound_reserve(uncapped,gen_random_uuid(),gen_random_uuid(),vox,foreign_number);
+    ASSERT outcome.decision='route_blocked','Vox must stay domestic after a Porta quote';
+    SELECT * INTO outcome FROM openweb_hosted_outbound_reserve(uncapped,gen_random_uuid(),gen_random_uuid(),other_porta,foreign_number);
+    ASSERT outcome.decision='route_blocked','unlimited PBX must not spend against Porta';
+    lease := gen_random_uuid(); leg := gen_random_uuid();
+    SELECT * INTO outcome FROM openweb_hosted_outbound_reserve(subscriber,lease,leg,porta,foreign_number);
+    ASSERT outcome.decision='admitted' AND outcome.allowed_seconds BETWEEN 28 AND 30,'quote deadline must cap reservation';
+    UPDATE v_pbx_hosted_porta_destinations q SET expires_at=clock_timestamp()-interval '1 second'
+        WHERE q.domain_uuid=subscriber AND q.number=foreign_number;
+    ASSERT NOT EXISTS(SELECT 1 FROM openweb_hosted_outbound_answer(subscriber,lease,leg)),'quote expired while ringing';
+    ASSERT openweb_hosted_outbound_finish(subscriber,lease,leg);
+    UPDATE v_pbx_hosted_porta_destinations q SET expires_at=clock_timestamp()+interval '1 hour'
+        WHERE q.domain_uuid=subscriber AND q.number=foreign_number;
+    lease := gen_random_uuid(); leg := gen_random_uuid();
+    SELECT * INTO outcome FROM openweb_hosted_outbound_reserve(subscriber,lease,leg,porta,foreign_number);
+    ASSERT outcome.decision='admitted' AND outcome.allowed_seconds=600,'foreign calls use the same 600-second balance';
+    UPDATE v_pbx_hosted_porta_destinations q SET expires_at=clock_timestamp()+interval '10 seconds'
+        WHERE q.domain_uuid=subscriber AND q.number=foreign_number;
+    SELECT * INTO outcome FROM openweb_hosted_outbound_answer(subscriber,lease,leg);
+    ASSERT outcome.confirmed AND outcome.allowed_seconds BETWEEN 8 AND 10,'answer must shorten timer to new quote deadline';
+    UPDATE v_pbx_hosted_outbound_leases SET answered_at=clock_timestamp()-interval '4 seconds' WHERE lease_uuid=lease;
+    ASSERT openweb_hosted_outbound_finish(subscriber,lease,leg);
+    SELECT * INTO outcome FROM openweb_hosted_outbound_reserve(subscriber,gen_random_uuid(),gen_random_uuid(),porta,number);
+    ASSERT outcome.decision='admitted' AND outcome.allowed_seconds BETWEEN 595 AND 596,'international and domestic allowances must share debit';
 
     SELECT * INTO outcome FROM openweb_hosted_outbound_reserve(uncapped,gen_random_uuid(),gen_random_uuid(),other_porta,number);
     ASSERT outcome.decision='route_blocked','unlimited plans must use the approved uncapped gateway';

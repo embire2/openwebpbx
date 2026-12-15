@@ -189,6 +189,7 @@ Current import evidence is in [V20 restore](docs/v20-restore.md). The [carrier c
 
 - [x] **API 2.2.0** with an independent changelog, tenant API key creation, VC Recordings, system health, hotel workflows and scheduled DID routing. [API operation](docs/reseller-api-v2.md)
 - [ ] **Hosted signup and monthly service qualification.** The seven plan workflows reserve numbers and dedicated Porta/Vox accounts, confirm Whop payments and apply native allowance limits. Complete public email, DNS/TLS, carrier and Whop qualification with assigned inventory before opening paid checkout. [Hosted plans](docs/hosted-plans.md)
+- [ ] **BizVoIP live stock and allowance.** The reseller connector, zero-fee DID lookup, owner-bound SIP allocation, direct per-account quota validation and tariff simulation passed scoped tests. Confirm the intended Porta billing customer and qualify a compatible hard-block minute bundle with a real call before admitting new hosted clients. [Carrier setup](docs/bizvoip-porta.md)
 - [ ] **Dated DID live acceptance.** Isolated routing checks cover date ranges, timezone, internal and external targets, recording, Call Me Back and return to normal routing. Confirm one live scheduled carrier call. [DID schedules](docs/did-scheduled-destinations.md)
 
 ## P1 — Hotel Services

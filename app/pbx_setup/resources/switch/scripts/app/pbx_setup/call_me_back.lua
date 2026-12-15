@@ -64,7 +64,7 @@ local function deliver()
  if #callback_routes==0 then finish('callback_trunk_unavailable',0);return end
  local callback_canonical
  if plan then
-  rule,number,callback_canonical=hosted_outbound.apply(plan,config,rule,number)
+  rule,number,callback_canonical=hosted_outbound.apply(plan,config,rule,number,db,request.domain_uuid)
   if not rule then finish('caller_route_blocked');return end
   callback_routes=rule.routes
  end
@@ -142,7 +142,7 @@ local function deliver()
  local targetRule,targetOwner,dialled=allowed(target)
  if not targetRule then play('invalid-number');finish('destination_blocked');return end
  local target_canonical
- targetRule,dialled,target_canonical=hosted_outbound.apply(plan,config,targetRule,dialled)
+ targetRule,dialled,target_canonical=hosted_outbound.apply(plan,config,targetRule,dialled,db,request.domain_uuid)
  if not targetRule then play('invalid-number');finish('destination_blocked');return end
  for _,route in ipairs(targetRule.routes) do
   if not call:ready() or not active() then break end
