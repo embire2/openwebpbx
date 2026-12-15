@@ -5,12 +5,12 @@ The complete archive includes local PostgreSQL setup, FreeSWITCH, the PBX web
 console and API, prompts, background services and Software Updates. Debian
 package installation and managed PBX registration require internet access.
 
-## Check the private bundle
+## Verify the download
 
 Place the supplied archive and `SHA256SUMS` in an empty private directory.
 
 ```sh
-sha256sum -c SHA256SUMS
+sha256sum --ignore-missing -c SHA256SUMS
 tar -xzf openwebpbx-1.0.33-debian13-amd64.tar.gz
 cd openwebpbx-1.0.33-debian13-amd64
 ./install.sh --check

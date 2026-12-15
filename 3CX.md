@@ -1,6 +1,6 @@
 # OpenWeb PBX roadmap to 3CX-level workflows
 
-**Reviewed 30 November 2026.** Debian **1.0.31** is the current standalone download and the version on Hosted Main. It adds Dashboard token creation, scoped extension controls, richer meeting and call-history APIs, Team Admin enrollment and configurable text narration. The qualification covers the original clean install and the matching public runtime. Windows 1.0.29 completed its signed upgrade from 1.0.27 through the Dashboard. [Debian installation](docs/installing-1.0.31.md) · [Debian qualification](docs/release-1.0.31-local-qualification.md)
+**Reviewed 15 December 2026.** Debian **1.0.33** is the current standalone download and runs on Hosted Main. It adds VC Recordings to the DID wizard and retains the Hotel Services, system health and Team Admin work. Existing Debian servers still receive the 1.0.31 signed offer. [Debian 1.0.33 verification](docs/release-1.0.33-qualification.md)
 
 **133 goals · 21 accepted · 72 partial · 40 planned.** This review updates the evidence and delivery order. It closes no new full-equivalence goal. The counts describe the existing checklist, not a percentage of the work. The detailed earlier release and failure records remain available in the [frozen previous roadmap](https://github.com/embire2/openwebpbx/blob/da38c916eb4bb3cfebf9fd7c060f71c8e94a2c02/3CX.md).
 
@@ -10,7 +10,7 @@ The Debian pass implements room-phone wake-ups (`HOTEL-03`), housekeeping
 dial codes (`HOTEL-04`) and minibar entry and posting (`HOTEL-05`). It closes
 the scoped Debian workflows for front-desk roles (`HOTEL-09`) and system
 health and alerts (`REPORT-06`). The installation and signed update listing
-continues to identify public 1.0.31. The cross-platform checklist and public
+now identifies public 1.0.33. The cross-platform checklist and public
 release counts retain their broader acceptance criteria.
 [1.0.32 qualification](docs/release-1.0.32-local-qualification.md)
 
@@ -18,7 +18,7 @@ release counts retain their broader acceptance criteria.
 
 | Area | Developed and verified | Still open for 3CX-level use |
 | --- | --- | --- |
-| Server installation | Public **Debian 13 amd64 1.0.31** and **Windows Server 2025 x64 Desktop Experience 1.0.29** standalone installers. Both set up local PostgreSQL on a clean system. [Debian evidence](docs/release-1.0.31-local-qualification.md#complete-installer) · [Windows evidence](docs/release-windows-1.0.29-qualification.md) | Wider network, certificate-renewal, endurance, failover and independent setup usability coverage. |
+| Server installation | Public **Debian 13 amd64 1.0.33** and **Windows Server 2025 x64 Desktop Experience 1.0.29** standalone installers. Both set up local PostgreSQL on a clean system. [Debian evidence](docs/release-1.0.33-qualification.md#complete-installer) · [Windows evidence](docs/release-windows-1.0.29-qualification.md) | Wider network, certificate-renewal, endurance, failover and independent setup usability coverage. |
 | Everyday calling | Extensions, trunks, DIDs, office hours, ring groups, IVRs, queues, voicemail, callbacks, transfers and switchboard. Representative native and software calls have two-way audio. Some hosted real calls are verified within their recorded scope. [Calling](docs/core-calling.md) | A real provider and hardware matrix covering incoming, outgoing, DTMF, transfers, failure routes, long calls, recordings and approved emergency testing. |
 | Migration | Guided import and Restore Report for V20 Update 9 build `20.0.9.995`. Debian 1.0.29 also supports the inspected Update 10 build `20.0.10.1801` and reports more unsupported source objects. [V20 restore](docs/v20-restore.md) | Qualify Update 10 on Windows. Encrypted 3CX inputs, wider media and feature coverage, and independent cutover still need work. |
 | Backup and recovery | Encrypted instance and tenant backup, verification and restore. Debian full-media recovery on a separate system and Windows 1.0.27 same-instance tenant/full restore, reboot and calling have separate evidence. [Backup guide](docs/backups.md), [Windows recovery](docs/windows-backups.md) | Wider off-site storage and recovery drills, cross-OS portability, operator alerts and interruption cases. Keep the explicit Windows post-full-restore phone certificate check for reusable QR access. |

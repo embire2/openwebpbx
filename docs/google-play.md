@@ -1,5 +1,7 @@
 # Publishing OpenWeb PBX on Google Play
 
+For the existing listing, see [production rollout and update prompts](google-play-rollout.md).
+
 For current submission requirements and the candidate tenant/profile changes, use the [18 October 2026 audit](google-play-audit-1.0.17.md). The remaining Console, real-device and reviewer-access gates must be completed before submission.
 
 Android **1.0.17 / code117** is the current submission candidate. It adds policy links on onboarding/Settings, manual tenant-address login, multiple simultaneous accounts, setup-file import and app-password changes. The signed direct APK and Play AAB retain the existing signing identity; they are separate builds. See [tenant phone accounts](tenant-phone-accounts.md) and the [current submission audit](google-play-audit-1.0.17.md). Google Play approval is not confirmed.

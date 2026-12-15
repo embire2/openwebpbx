@@ -1,7 +1,71 @@
 {
-  "reviewed_on": "2026-11-30",
+  "reviewed_on": "2026-12-15",
   "repository": "embire2/openwebpbx",
   "releases": [
+    {
+      "version": "1.0.33",
+      "component": "Debian server",
+      "url": "https://github.com/embire2/openwebpbx/releases/tag/debian-v1.0.33",
+      "published_at": "2026-12-15T12:35:32Z",
+      "publication_status": "published",
+      "prerelease": false,
+      "build_source_commit": "66a3dc9ab51fbf83bdab0b7024fae9f22b12a894",
+      "build_sources": {
+        "debian": "66a3dc9ab51fbf83bdab0b7024fae9f22b12a894"
+      },
+      "public_source_commit": "66a3dc9ab51fbf83bdab0b7024fae9f22b12a894",
+      "source_tags": {
+        "debian": "debian-v1.0.33"
+      },
+      "fresh_install": {
+        "package_type": "full",
+        "previous_installation_required": false,
+        "minimum_existing_version": null,
+        "separate_pbx_patches_required": false,
+        "operating_system": "Debian 13 amd64",
+        "entrypoint": "install.sh",
+        "local_postgresql_setup_included": true
+      },
+      "update_compatibility": {
+        "minimum_installed_version": "1.0.27",
+        "actual_qualified_starting_versions": [
+          "1.0.27"
+        ],
+        "qualification": "docs/release-1.0.31-local-qualification.md#signed-upgrade",
+        "purpose": "Existing Debian servers use the signed 1.0.31 update. The 1.0.33 archive is the standalone installer for a clean Debian 13 server.",
+        "latest_signed_version": "1.0.31",
+        "signed_channel_release": "https://github.com/embire2/openwebpbx/releases/tag/debian-update-v1.0.31"
+      },
+      "qualification": "docs/release-1.0.33-qualification.md",
+      "canonical_tar_mirror": "https://github.com/embire2/openwebpbx/releases/download/v1.0.33/openwebpbx-1.0.33-debian13-amd64.tar.gz",
+      "scope": "Complete standalone installer for clean Debian 13 amd64. Includes VC Recordings, per-destination incoming recording, email playback and seven-day retention.",
+      "assets": [
+        {
+          "name": "SHA256SUMS",
+          "bytes": 298,
+          "sha256": "2c19a263a327aac0c31633c3ba4c94e593897b96a4467654f1c9aeb6ecaa95ab",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/debian-v1.0.33/SHA256SUMS"
+        },
+        {
+          "name": "installing-1.0.33.md",
+          "bytes": 1474,
+          "sha256": "868650887c836006cf9cbfd777c9a2167c08cb4a5258b0ace826e923ba4aca36",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/debian-v1.0.33/installing-1.0.33.md"
+        },
+        {
+          "name": "openwebpbx-1.0.33-debian-source.tar.gz",
+          "bytes": 52571360,
+          "sha256": "54af060c659e5786bcc93b326cf308958e806bab03c992768b8a30e1d13f26cc",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/debian-v1.0.33/openwebpbx-1.0.33-debian-source.tar.gz"
+        },
+        {
+          "name": "openwebpbx-1.0.33-debian13-amd64.tar.gz",
+          "bytes": 490748360,
+          "sha256": "994457048c6675fbdf4c46d71d9802e42da84911b463db6002ed0866c272dcfe",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/debian-v1.0.33/openwebpbx-1.0.33-debian13-amd64.tar.gz"
+        }
+      ]
+    },
     {
       "version": "1.0.31",
       "component": "Debian server",
@@ -365,7 +429,7 @@
       },
       "signed_feed_sequence": 1794929086,
       "canonical_tar_mirror": "https://github.com/embire2/openwebpbx/releases/download/v1.0.27/openwebpbx-1.0.27-debian13-amd64.tar.gz",
-      "scope": "Complete standalone Debian13 installer27: no previous PBX or separate patch required. Actual clean installation, full package/no-write checks, normal verified-owner setup,54UI/API controls, synthetic two-way SIP/RTP and automatic reboot pass. Actual original26→27 signed update preserves195tables/full schema/roles,324private files/media and original credentials; unchanged22/23 transition/rollback evidence is explicitly reused. HostedMain26/Windows23/Android19 and broader roadmap remain separate.",
+      "scope": "Complete standalone Debian13 installer27: no previous PBX or separate patch required. Actual clean installation, full package/no-write checks, normal verified-owner setup,54UI/API controls, synthetic two-way SIP/RTP and automatic reboot pass. Actual original26\u219227 signed update preserves195tables/full schema/roles,324private files/media and original credentials; unchanged22/23 transition/rollback evidence is explicitly reused. HostedMain26/Windows23/Android19 and broader roadmap remain separate.",
       "assets": [
         {
           "name": "debian-update-manifest.json",
@@ -1737,7 +1801,7 @@
       "name": "Debian 13",
       "architecture": "amd64",
       "status": "published complete standalone installer; no previous PBX required",
-      "version": "1.0.31",
+      "version": "1.0.33",
       "fresh_install": {
         "package_type": "full",
         "previous_installation_required": false,
@@ -1753,7 +1817,7 @@
           "1.0.27"
         ],
         "qualification": "docs/release-1.0.31-local-qualification.md#signed-upgrade",
-        "purpose": "Use Admin → System → Updates for the signed 1.0.31 update on an eligible Debian 13 server.",
+        "purpose": "Existing Debian servers use the signed 1.0.31 update. The 1.0.33 archive is the standalone installer for a clean Debian 13 server.",
         "latest_signed_version": "1.0.31",
         "signed_channel_release": "https://github.com/embire2/openwebpbx/releases/tag/debian-update-v1.0.31"
       }
@@ -1822,9 +1886,9 @@
     "package": "https://github.com/embire2/openwebpbx/releases/download/v1.0.19/openwebpbx-1.0.19-admin-update.tar.gz"
   },
   "hosted_core": {
-    "version": "1.0.31",
-    "source_commit": "ec29cacc52d8b3f07cb89b65012feae5d75b7697",
-    "status": "Hosted Debian web application, Core and updater 1.0.31. Token creation from the Dashboard, scoped team phone APIs and Team Admin enrollment are available. The hosted verification and standalone install have separate evidence.",
+    "version": "1.0.33",
+    "source_commit": "66a3dc9ab51fbf83bdab0b7024fae9f22b12a894",
+    "status": "Hosted Debian application, Core and updater 1.0.33. VC Recordings and the DID recording control passed HTTPS verification.",
     "calling_fix_commit": "06f139229881aa7ce87219583fb5c7caef859084"
   },
   "installer_policy": {

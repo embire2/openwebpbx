@@ -4,7 +4,7 @@ Updated **15 December 2026**. Start with this guide, then read the part of the [
 
 ## Current Debian release
 
-**Debian 1.0.31** is the public standalone installer for clean Debian 13 amd64. Hosted Main also runs 1.0.31. [Installation](docs/installing-1.0.31.md) · [Qualification](docs/release-1.0.31-local-qualification.md)
+**Debian 1.0.33** is the public standalone installer for clean Debian 13 amd64 and runs on Hosted Main. The signed channel continues to offer 1.0.31 from 1.0.27. [Installation](docs/installing-1.0.33.md) · [Verification](docs/release-1.0.33-qualification.md)
 
 - The original package passed isolated fresh setup. The downloadable package matches its installer and runtime. The signed Debian channel offers 1.0.31 from 1.0.27.
 - Use customer archives only for authorized local inspection and isolated restore qualification. Keep unknown builds gated, imported trunks disabled and unsupported objects visible in Restore Report. Compare credentials and media privately.
@@ -16,7 +16,7 @@ Updated **15 December 2026**. Start with this guide, then read the part of the [
 | Component | Current state | Reference |
 | --- | --- | --- |
 | Hosted PBX at `call.openweb.co.za` | Application, native Core and updater **1.0.31**. The handover preserved eight phone registrations and 24 protected tables. | [Qualification](docs/release-1.0.31-local-qualification.md#hosted-acceptance) · [Tenant API](docs/tenant-admin-api.md) |
-| Debian PBX server | Public **1.0.31** standalone installer for Debian 13 amd64. The signed Debian channel offers 1.0.31 from 1.0.27. | [Install](docs/installing-1.0.31.md) · [Qualification](docs/release-1.0.31-local-qualification.md) |
+| Debian PBX server | Public **1.0.33** standalone installer for Debian 13 amd64. The signed Debian channel offers 1.0.31 from 1.0.27. | [Install](docs/installing-1.0.33.md) · [Verification](docs/release-1.0.33-qualification.md) |
 | Windows PBX server | Public **1.0.29** standalone for Windows Server 2025 x64 with Desktop Experience. Existing Windows 1.0.27 installations can choose the signed 1.0.29 update from the Dashboard or Software Updates. | [Install](docs/installing-windows-1.0.29.md), [qualification](docs/release-windows-1.0.29-qualification.md) |
 | Android Free Phone | Public **1.0.19** APK. Google Play publication is pending. | [Android setup](docs/android.md), [tenant addresses](docs/android-tenant-addresses-1.0.18.md) |
 | Windows Free Phone | In development on its own branch. Separate from the working Windows server manager. | [Client plan](docs/windows-client-plan.md) |
