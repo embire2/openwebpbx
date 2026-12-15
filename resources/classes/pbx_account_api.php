@@ -55,6 +55,13 @@ class pbx_account_api {
         '/staff/roles/grant'=>['POST','staff:write','Delegate an allowed department role'],
         '/staff/roles/{id}/renew'=>['POST','staff:write','Renew a permitted staff invitation'],
         '/staff/roles/{id}/revoke'=>['POST','staff:write','Revoke a permitted staff assignment'],
+        '/staff/hotel'=>['GET','staff:read','Read the hotel rooms and events allowed by your department role'],
+        '/staff/hotel/room-action'=>['POST','staff:write','Manage a room in your hotel role'],
+        '/staff/hotel/wakeup-calls'=>['GET','staff:read','List permitted wake-up call requests'],
+        '/staff/hotel/wakeup-action'=>['POST','staff:write','Cancel or retry a permitted wake-up call'],
+        '/staff/hotel/minibar'=>['GET','staff:read','List allowed rooms, items and minibar activity'],
+        '/staff/hotel/minibar/folio'=>['POST','staff:write','Link a checked-in room to a hotel folio'],
+        '/staff/hotel/minibar/charge'=>['POST','staff:write','Add a minibar charge to an allowed hotel folio'],
     ];
     public function __construct(private PDO $db,private array $key) {}
     private function need(string $scope): void {if(!in_array($scope,$this->key['scopes'],true))throw new pbx_api_access_denied('This key does not allow this operation.');}
@@ -159,6 +166,7 @@ class pbx_account_api {
         return $c;
     }
     private function staff(string $route,string $id,array $in,pbx_staff_access $a): mixed {
+        if($route==='/staff/hotel'||str_starts_with($route,'/staff/hotel/'))return $this->staffHotel($route,$in,$a);
         $admin=new pbx_admin($this->db,$a);
         return match($route){
             '/staff/overview'=>$this->staffConfig($a,$admin),
@@ -174,6 +182,36 @@ class pbx_account_api {
             '/staff/roles/grant'=>(new pbx_staff_accounts($this->db,$a))->grant($in),
             default=>$this->staffItem($route,$id,$in,$a,$admin),
         };
+    }
+    private function staffHotel(string $route,array $in,pbx_staff_access $access): array {
+        $operations=new pbx_operations($this->db,$access);
+        $minibar=new pbx_hotel_minibar($this->db);
+        switch($route){
+            case '/staff/hotel':
+                return ['rooms'=>$operations->rooms(),'events'=>$operations->events()];
+            case '/staff/hotel/room-action':
+                foreach(['confirm_checkout','confirm_move'] as $field){
+                    if(($in[$field]??null)===true)$in[$field]='1';
+                }
+                $operations->hotelAction($in,true);
+                return ['saved'=>true];
+            case '/staff/hotel/wakeup-calls':
+                return $operations->jobs('wakeup');
+            case '/staff/hotel/wakeup-action':
+                foreach(['id','action','revision'] as $field){
+                    if(!is_string($in[$field]??null)||$in[$field]==='')throw new InvalidArgumentException('Provide the wake-up request and its current revision.');
+                }
+                $operations->jobAction($in['id'],$in['action'],'wakeup',$in['revision']);
+                return ['saved'=>true];
+            case '/staff/hotel/minibar':
+                return $minibar->dashboard($access);
+            case '/staff/hotel/minibar/folio':
+                $minibar->linkFolio($access,$in);
+                return ['saved'=>true];
+            case '/staff/hotel/minibar/charge':
+                return ['event_uuid'=>$minibar->submit($access,$in)];
+        }
+        throw new OutOfBoundsException('Hotel endpoint unavailable.');
     }
     private function staffItem(string $route,string $id,array $in,pbx_staff_access $a,pbx_admin $admin): mixed {
         if(str_starts_with($route,'/staff/audio/'))return $this->audio(['file'=>$admin->mediaFile($id)['file_path'],'type'=>'audio/wav']);

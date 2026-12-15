@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "OpenWeb PBX Tenant Administration API",
-    "version": "2.1.0",
-    "description": "Manage one tenant and all its CloudPBX services. A tenant-wide key has a tenant_uuid and no domain_uuid. Every request also checks the account current permissions and tenant/PBX availability. This reference excludes instance, reseller and personal-account operations. Registration and managed-domain authority remain in API v1. Full tenant administration never grants another tenant or server-wide settings."
+    "version": "2.2.0",
+    "description": "Manage one tenant and all its CloudPBX services. A tenant-wide key has a tenant_uuid and no domain_uuid. The API checks current account permissions and tenant/PBX availability for each administration request. This reference covers tenant operations and version discovery. Public hosted registration is documented at https://openwebpbx.com/api-docs. Full tenant administration never grants another tenant or server-wide settings."
   },
   "servers": [
     {
@@ -4264,7 +4264,7 @@
       "get": {
         "summary": "List dids",
         "operationId": "get_pbx_domain_uuid_dids",
-        "description": "Required key scope: pbx:read. Current account ownership, role and tenant availability are checked on every request.",
+        "description": "Required key scope: pbx:read. Current account ownership, role and tenant availability are checked on every request. Returns scheduled_routes in editor format alongside schedule_timezone and record_all_calls.",
         "x-required-scope": "pbx:read",
         "responses": {
           "200": {
@@ -4366,7 +4366,7 @@
       "post": {
         "summary": "Create dids",
         "operationId": "post_pbx_domain_uuid_dids",
-        "description": "Required key scope: pbx:write. Current account ownership, role and tenant availability are checked on every request. First POST actions/did-editor with id:new and trunk. Use its current revision, then send number,trunk_id,destination (for example Extension:1000 or the Call Me Back choice returned by the editor), external when forwarding, enabled and the chosen hours fields. Existing routes use the same single editor.",
+        "description": "Required key scope: pbx:write. Current account ownership, role and tenant availability are checked on every request. First POST actions/did-editor with id:new and trunk. Use its current revision, then send number,trunk_id,destination (for example Extension:1000 or the Call Me Back choice returned by the editor), external when forwarding, enabled and the chosen hours fields. Existing routes use the same single editor. If the DID changed since the editor was read, a 409 stale_did response requires a fresh revision.",
         "x-required-scope": "pbx:write",
         "responses": {
           "200": {
@@ -4466,7 +4466,23 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DidSave"
+                "$ref": "#/components/schemas/DidCreate"
+              },
+              "example": {
+                "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "number": "0215550100",
+                "trunk_id": "provider-a",
+                "destination": "Extension:1000",
+                "enabled": "1",
+                "record_all_calls": true,
+                "scheduled_routes": [
+                  {
+                    "start_at": "2027-01-05T09:00",
+                    "end_at": "2027-01-05T17:00",
+                    "destination": "External:",
+                    "external": "+27215550110"
+                  }
+                ]
               }
             }
           }
@@ -4480,7 +4496,7 @@
       "get": {
         "summary": "Read dids item",
         "operationId": "get_pbx_domain_uuid_dids_id",
-        "description": "Required key scope: pbx:read. Current account ownership, role and tenant availability are checked on every request.",
+        "description": "Required key scope: pbx:read. Current account ownership, role and tenant availability are checked on every request. Returns scheduled_routes in editor format alongside schedule_timezone and record_all_calls.",
         "x-required-scope": "pbx:read",
         "responses": {
           "200": {
@@ -4591,7 +4607,7 @@
       "post": {
         "summary": "Edit dids item",
         "operationId": "post_pbx_domain_uuid_dids_id",
-        "description": "Required key scope: pbx:write. Current account ownership, role and tenant availability are checked on every request.",
+        "description": "Required key scope: pbx:write. Current account ownership, role and tenant availability are checked on every request. Get the current revision from the DID editor and include the telephone number for an individual DID. If the DID changed since the editor was read, a 409 stale_did response requires a fresh revision.",
         "x-required-scope": "pbx:write",
         "responses": {
           "200": {
@@ -4701,6 +4717,22 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/DidSave"
+              },
+              "example": {
+                "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "number": "0215550100",
+                "trunk_id": "provider-a",
+                "destination": "Extension:1000",
+                "enabled": "1",
+                "record_all_calls": true,
+                "scheduled_routes": [
+                  {
+                    "start_at": "2027-01-05T09:00",
+                    "end_at": "2027-01-05T17:00",
+                    "destination": "External:",
+                    "external": "+27215550110"
+                  }
+                ]
               }
             }
           }
@@ -6510,6 +6542,1257 @@
         ]
       }
     },
+    "/pbx/{domain_uuid}/actions/vc-recordings": {
+      "get": {
+        "summary": "List recent Voice & Chat destination recordings",
+        "operationId": "get_pbx_domain_uuid_actions_vc_recordings",
+        "description": "Required key scope: pbx:read. Current account ownership, role and tenant availability are checked on every request. Returns up to 25 recordings per page. Requires current PBX administrator authority. Page numbering starts at zero.",
+        "x-required-scope": "pbx:read",
+        "responses": {
+          "200": {
+            "description": "Completed read or accepted command; poll queued jobs for completion.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or account refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict, capacity reached, or pbx_not_configured: select a configured PBX service rather than an empty workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "120 requests per minute exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "domain_uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000,
+              "default": 0
+            }
+          }
+        ],
+        "tags": [
+          "PBX administrators"
+        ]
+      }
+    },
+    "/pbx/{domain_uuid}/actions/vc-recording-settings": {
+      "get": {
+        "summary": "Read this PBX recording notification setting",
+        "operationId": "get_pbx_domain_uuid_actions_vc_recording_settings",
+        "description": "Required key scope: pbx:read. Current account ownership, role and tenant availability are checked on every request.",
+        "x-required-scope": "pbx:read",
+        "responses": {
+          "200": {
+            "description": "Completed read or accepted command; poll queued jobs for completion.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or account refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict, capacity reached, or pbx_not_configured: select a configured PBX service rather than an empty workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "120 requests per minute exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "domain_uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "tags": [
+          "PBX administrators"
+        ]
+      }
+    },
+    "/pbx/{domain_uuid}/actions/vc-recording-settings-save": {
+      "post": {
+        "summary": "Set or clear the recording notification email",
+        "operationId": "post_pbx_domain_uuid_actions_vc_recording_settings_save",
+        "description": "Required key scope: pbx:write. Current account ownership, role and tenant availability are checked on every request.",
+        "x-required-scope": "pbx:write",
+        "responses": {
+          "200": {
+            "description": "Completed read or accepted command; poll queued jobs for completion.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or account refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict, capacity reached, or pbx_not_configured: select a configured PBX service rather than an empty workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "120 requests per minute exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "domain_uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "email": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "email",
+                        "maxLength": 254
+                      },
+                      {
+                        "const": ""
+                      }
+                    ],
+                    "description": "Set the recipient or pass an empty string to turn off future notifications."
+                  }
+                },
+                "required": [
+                  "email"
+                ]
+              },
+              "example": {
+                "email": "recordings@example.com"
+              }
+            }
+          }
+        },
+        "tags": [
+          "PBX administrators"
+        ]
+      }
+    },
+    "/pbx/{domain_uuid}/actions/system-health": {
+      "get": {
+        "summary": "Read PBX diagnostics without exposing instance details to PBX-scoped keys",
+        "operationId": "get_pbx_domain_uuid_actions_system_health",
+        "description": "Required key scope: pbx:read. Current account ownership, role and tenant availability are checked on every request. Available on Debian. Service-level information is limited to the selected PBX. Host-wide diagnostics require an instance key with system:manage.",
+        "x-required-scope": "pbx:read",
+        "responses": {
+          "200": {
+            "description": "Completed read or accepted command; poll queued jobs for completion.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or account refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict, capacity reached, or pbx_not_configured: select a configured PBX service rather than an empty workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "120 requests per minute exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "domain_uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "tags": [
+          "PBX administrators"
+        ]
+      }
+    },
+    "/pbx/{domain_uuid}/actions/hotel-phone-settings": {
+      "get": {
+        "summary": "Read guest wake-up and housekeeping phone settings",
+        "operationId": "get_pbx_domain_uuid_actions_hotel_phone_settings",
+        "description": "Required key scope: pbx:read. Current account ownership, role and tenant availability are checked on every request.",
+        "x-required-scope": "pbx:read",
+        "responses": {
+          "200": {
+            "description": "Completed read or accepted command; poll queued jobs for completion.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or account refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict, capacity reached, or pbx_not_configured: select a configured PBX service rather than an empty workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "120 requests per minute exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "domain_uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "tags": [
+          "PBX administrators"
+        ]
+      }
+    },
+    "/pbx/{domain_uuid}/actions/hotel-phone-settings-save": {
+      "post": {
+        "summary": "Save hotel phone menu codes and allowed staff phones",
+        "operationId": "post_pbx_domain_uuid_actions_hotel_phone_settings_save",
+        "description": "Required key scope: pbx:write. Current account ownership, role and tenant availability are checked on every request.",
+        "x-required-scope": "pbx:write",
+        "responses": {
+          "200": {
+            "description": "Completed read or accepted command; poll queued jobs for completion.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or account refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict, capacity reached, or pbx_not_configured: select a configured PBX service rather than an empty workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "120 requests per minute exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "domain_uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "wake_code": {
+                    "type": "string",
+                    "pattern": "^(\\*88[0-9]{3})?$",
+                    "description": "Use *88 and three digits, or leave blank to switch this menu off."
+                  },
+                  "housekeeping_code": {
+                    "type": "string",
+                    "pattern": "^(\\*88[0-9]{3})?$",
+                    "description": "Use *88 and three digits, or leave blank to switch this menu off."
+                  },
+                  "housekeeping_phones": {
+                    "type": "array",
+                    "maxItems": 250,
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "description": "Use authorised phone UUIDs from hotel-phone-settings."
+                  }
+                },
+                "required": [
+                  "wake_code",
+                  "housekeeping_code",
+                  "housekeeping_phones"
+                ]
+              },
+              "example": {
+                "wake_code": "*88123",
+                "housekeeping_code": "*88124",
+                "housekeeping_phones": [
+                  "11111111-1111-4111-8111-111111111111"
+                ]
+              }
+            }
+          }
+        },
+        "tags": [
+          "PBX administrators"
+        ]
+      }
+    },
+    "/pbx/{domain_uuid}/actions/hotel-minibar": {
+      "get": {
+        "summary": "List minibar rooms, items and recent charge activity",
+        "operationId": "get_pbx_domain_uuid_actions_hotel_minibar",
+        "description": "Required key scope: pbx:read. Current account ownership, role and tenant availability are checked on every request.",
+        "x-required-scope": "pbx:read",
+        "responses": {
+          "200": {
+            "description": "Completed read or accepted command; poll queued jobs for completion.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or account refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict, capacity reached, or pbx_not_configured: select a configured PBX service rather than an empty workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "120 requests per minute exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "domain_uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "tags": [
+          "PBX administrators"
+        ]
+      }
+    },
+    "/pbx/{domain_uuid}/actions/hotel-minibar-item": {
+      "post": {
+        "summary": "Save a minibar catalogue item",
+        "operationId": "post_pbx_domain_uuid_actions_hotel_minibar_item",
+        "description": "Required key scope: pbx:write. Current account ownership, role and tenant availability are checked on every request.",
+        "x-required-scope": "pbx:write",
+        "responses": {
+          "200": {
+            "description": "Completed read or accepted command; poll queued jobs for completion.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or account refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict, capacity reached, or pbx_not_configured: select a configured PBX service rather than an empty workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "120 requests per minute exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "domain_uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "item_code": {
+                    "type": "string",
+                    "pattern": "^[A-Z0-9][A-Z0-9_-]{0,31}$"
+                  },
+                  "item_name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "item_code",
+                  "item_name",
+                  "enabled"
+                ]
+              },
+              "example": {
+                "item_code": "WATER",
+                "item_name": "Mineral water",
+                "enabled": true
+              }
+            }
+          }
+        },
+        "tags": [
+          "PBX administrators"
+        ]
+      }
+    },
+    "/pbx/{domain_uuid}/actions/hotel-minibar-folio": {
+      "post": {
+        "summary": "Link a room stay to its hotel folio",
+        "operationId": "post_pbx_domain_uuid_actions_hotel_minibar_folio",
+        "description": "Required key scope: pbx:write. Current account ownership, role and tenant availability are checked on every request.",
+        "x-required-scope": "pbx:write",
+        "responses": {
+          "200": {
+            "description": "Completed read or accepted command; poll queued jobs for completion.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or account refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict, capacity reached, or pbx_not_configured: select a configured PBX service rather than an empty workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "120 requests per minute exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "domain_uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "room_number": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,10}$"
+                  },
+                  "stay_uuid": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "folio_reference": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$"
+                  }
+                },
+                "required": [
+                  "room_number",
+                  "stay_uuid",
+                  "folio_reference"
+                ]
+              },
+              "example": {
+                "room_number": "701",
+                "stay_uuid": "11111111-1111-4111-8111-111111111111",
+                "folio_reference": "HOTEL:2027-01-05"
+              }
+            }
+          }
+        },
+        "tags": [
+          "PBX administrators"
+        ]
+      }
+    },
+    "/pbx/{domain_uuid}/actions/hotel-minibar-charge": {
+      "post": {
+        "summary": "Submit an idempotent minibar charge for an active stay",
+        "operationId": "post_pbx_domain_uuid_actions_hotel_minibar_charge",
+        "description": "Required key scope: pbx:write. Current account ownership, role and tenant availability are checked on every request. Keep event_uuid and the same request fields when retrying an existing charge.",
+        "x-required-scope": "pbx:write",
+        "responses": {
+          "200": {
+            "description": "Completed read or accepted command; poll queued jobs for completion.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or account refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict, capacity reached, or pbx_not_configured: select a configured PBX service rather than an empty workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "120 requests per minute exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "domain_uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "room_number": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,10}$"
+                  },
+                  "stay_uuid": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "folio_reference": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$"
+                  },
+                  "event_uuid": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "item_code": {
+                    "type": "string",
+                    "pattern": "^[A-Z0-9][A-Z0-9_-]{0,31}$"
+                  },
+                  "quantity": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 99
+                  }
+                },
+                "required": [
+                  "room_number",
+                  "stay_uuid",
+                  "folio_reference",
+                  "event_uuid",
+                  "item_code",
+                  "quantity"
+                ]
+              },
+              "example": {
+                "room_number": "701",
+                "stay_uuid": "11111111-1111-4111-8111-111111111111",
+                "folio_reference": "HOTEL:2027-01-05",
+                "event_uuid": "22222222-2222-4222-8222-222222222222",
+                "item_code": "WATER",
+                "quantity": 1
+              }
+            }
+          }
+        },
+        "tags": [
+          "PBX administrators"
+        ]
+      }
+    },
     "/pbx/{domain_uuid}/actions/media": {
       "get": {
         "summary": "Paginated recordings, voicemail and prompts",
@@ -8018,7 +9301,7 @@
       "post": {
         "summary": "Get the single DID editor, choices and current revision",
         "operationId": "post_pbx_domain_uuid_actions_did_editor",
-        "description": "Required key scope: pbx:read. Current account ownership, role and tenant availability are checked on every request.",
+        "description": "Required key scope: pbx:read. Current account ownership, role and tenant availability are checked on every request. Returns the current revision, scheduled_routes and their schedule_timezone. Times use YYYY-MM-DDTHH:MM without a UTC offset.",
         "x-required-scope": "pbx:read",
         "responses": {
           "200": {
@@ -8118,7 +9401,22 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Input"
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "Existing DID rule UUID, or new when preparing to add a number."
+                  },
+                  "trunk": {
+                    "type": "string",
+                    "description": "Optional provider ID for a new DID."
+                  }
+                },
+                "required": []
+              },
+              "example": {
+                "id": "new"
               }
             }
           }
@@ -9780,7 +11078,39 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Input"
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "action": {
+                    "enum": [
+                      "cancel",
+                      "retry"
+                    ]
+                  },
+                  "kind": {
+                    "enum": [
+                      "callback",
+                      "wakeup"
+                    ]
+                  },
+                  "revision": {
+                    "type": "string",
+                    "description": "Optional current revision returned by the jobs list to reject a stale command."
+                  }
+                },
+                "required": [
+                  "id",
+                  "action"
+                ]
+              },
+              "example": {
+                "id": "11111111-1111-4111-8111-111111111111",
+                "kind": "wakeup",
+                "action": "cancel"
               }
             }
           }
@@ -10030,7 +11360,74 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Input"
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "action": {
+                    "enum": [
+                      "add_room",
+                      "remove_room",
+                      "check_in",
+                      "check_out",
+                      "update_guest",
+                      "move_room",
+                      "room_settings",
+                      "housekeeping_status",
+                      "wakeup"
+                    ]
+                  },
+                  "number": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,10}$"
+                  },
+                  "room_revision": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "room_name": {
+                    "type": "string"
+                  },
+                  "guest_name": {
+                    "type": "string"
+                  },
+                  "destination_number": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,10}$"
+                  },
+                  "destination_revision": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "room_status": {
+                    "enum": [
+                      "clean",
+                      "dirty",
+                      "inspected",
+                      "maintenance"
+                    ]
+                  },
+                  "do_not_disturb": {
+                    "type": "boolean"
+                  },
+                  "wake_at": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$"
+                  },
+                  "timezone": {
+                    "type": "string",
+                    "example": "Africa/Johannesburg"
+                  }
+                },
+                "required": [
+                  "action",
+                  "number"
+                ]
+              },
+              "example": {
+                "action": "housekeeping_status",
+                "number": "701",
+                "room_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "room_status": "clean"
               }
             }
           }
@@ -19811,6 +21208,249 @@
           "PBX administrators"
         ]
       }
+    },
+    "/version": {
+      "get": {
+        "summary": "Read the API and software versions",
+        "operationId": "get_version",
+        "description": "Discover the current API contract without an API key. The server software version has its own release sequence.",
+        "x-required-scope": "Public",
+        "responses": {
+          "200": {
+            "description": "Completed read or accepted command; poll queued jobs for completion.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "request_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "api_version",
+                        "software_version",
+                        "base_path",
+                        "documentation",
+                        "changelog"
+                      ],
+                      "properties": {
+                        "api_version": {
+                          "type": "string"
+                        },
+                        "software_version": {
+                          "type": "string"
+                        },
+                        "base_path": {
+                          "type": "string"
+                        },
+                        "documentation": {
+                          "type": "string"
+                        },
+                        "changelog": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-OpenWebPBX-API-Version": {
+                "$ref": "#/components/headers/ApiVersion"
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or account refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict or capacity reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "120 requests per minute exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/pbx/{domain_uuid}/vc-recording-audio/{id}": {
+      "get": {
+        "summary": "Download an authorised VC recording",
+        "operationId": "get_pbx_domain_uuid_vc_recording_audio_id",
+        "description": "Required key scope: pbx:read. Current account ownership, role and tenant availability are checked on every request. Requires current PBX administrator authority. Use the recording UUID returned by the VC Recordings list.",
+        "x-required-scope": "pbx:read",
+        "responses": {
+          "200": {
+            "description": "Completed read or accepted command; poll queued jobs for completion.",
+            "content": {
+              "audio/wav": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or account refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict, capacity reached, or pbx_not_configured: select a configured PBX service rather than an empty workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "120 requests per minute exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "domain_uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -20977,34 +22617,42 @@
         "type": "object",
         "properties": {
           "revision": {
-            "type": "string"
-          },
-          "number_country": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "Read the current revision from the DID editor before saving."
           },
           "trunk_id": {
-            "type": "string"
-          },
-          "enabled": {
-            "type": [
-              "boolean",
-              "string"
-            ]
+            "type": "string",
+            "maxLength": 40
           },
           "number": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 60
           },
           "name": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 100
+          },
+          "number_country": {
+            "enum": [
+              "",
+              "27",
+              "exact"
+            ]
           },
           "destination": {
-            "type": "string"
-          },
-          "hours_mode": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 50,
+            "description": "A destination from the editor, such as Extension:1000, External:, or a CallMeBack choice for this DID."
           },
           "external": {
             "type": "string"
+          },
+          "hours_mode": {
+            "enum": [
+              "always",
+              "office"
+            ]
           },
           "office_department": {
             "type": "string"
@@ -21022,20 +22670,76 @@
             "type": "string"
           },
           "use_holiday": {
-            "type": [
-              "boolean",
-              "string"
-            ]
+            "const": "1",
+            "description": "Include when sending a holiday destination that should be active."
+          },
+          "confirm_callback": {
+            "const": "1",
+            "description": "Confirm enabling Call Me Back on this number when requested by the editor."
+          },
+          "enabled": {
+            "const": "1",
+            "description": "Include to accept calls. Omit to keep the incoming number switched off."
+          },
+          "record_all_calls": {
+            "type": "boolean",
+            "description": "Override extension recording settings for calls to this destination on Debian. Omit to retain the current policy."
+          },
+          "scheduled_routes": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "start_at",
+                "end_at",
+                "destination"
+              ],
+              "properties": {
+                "start_at": {
+                  "type": "string",
+                  "pattern": "^[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$"
+                },
+                "end_at": {
+                  "type": "string",
+                  "pattern": "^[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$"
+                },
+                "destination": {
+                  "type": "string",
+                  "pattern": "^(Extension:[0-9]{2,10}|External:)$"
+                },
+                "external": {
+                  "type": "string",
+                  "pattern": "^(\\+?[0-9]{1,32})?$"
+                }
+              },
+              "if": {
+                "properties": {
+                  "destination": {
+                    "const": "External:"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "external"
+                ],
+                "properties": {
+                  "external": {
+                    "type": "string",
+                    "pattern": "^\\+?[0-9]{1,32}$"
+                  }
+                }
+              }
+            },
+            "description": "Non-overlapping windows in the PBX schedule_timezone. Starts are inclusive and ends exclusive. Omit to retain, or send [] to clear. Active Call Me Back takes priority, then the active window, followed by the normal office or holiday route."
           }
         },
         "required": [
           "revision",
-          "number",
-          "trunk_id",
           "destination"
-        ],
-        "additionalProperties": true,
-        "description": "Validated dashboard fields. Send the complete intended settings on edits. Department assignment and references must belong to this PBX; secrets are write-only. Optional additional fields include the corresponding dashboard destination/routing fields."
+        ]
       },
       "ScriptSave": {
         "type": "object",
@@ -21086,6 +22790,145 @@
             "format": "uuid"
           }
         }
+      },
+      "DidCreate": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "Read the current revision from the DID editor before saving."
+          },
+          "trunk_id": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "number": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "number_country": {
+            "enum": [
+              "",
+              "27",
+              "exact"
+            ]
+          },
+          "destination": {
+            "type": "string",
+            "maxLength": 50,
+            "description": "A destination from the editor, such as Extension:1000, External:, or a CallMeBack choice for this DID."
+          },
+          "external": {
+            "type": "string"
+          },
+          "hours_mode": {
+            "enum": [
+              "always",
+              "office"
+            ]
+          },
+          "office_department": {
+            "type": "string"
+          },
+          "outside": {
+            "type": "string"
+          },
+          "outside_external": {
+            "type": "string"
+          },
+          "holiday": {
+            "type": "string"
+          },
+          "holiday_external": {
+            "type": "string"
+          },
+          "use_holiday": {
+            "const": "1",
+            "description": "Include when sending a holiday destination that should be active."
+          },
+          "confirm_callback": {
+            "const": "1",
+            "description": "Confirm enabling Call Me Back on this number when requested by the editor."
+          },
+          "enabled": {
+            "const": "1",
+            "description": "Include to accept calls. Omit to keep the incoming number switched off."
+          },
+          "record_all_calls": {
+            "type": "boolean",
+            "description": "Override extension recording settings for calls to this destination on Debian. Omit to retain the current policy."
+          },
+          "scheduled_routes": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "start_at",
+                "end_at",
+                "destination"
+              ],
+              "properties": {
+                "start_at": {
+                  "type": "string",
+                  "pattern": "^[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$"
+                },
+                "end_at": {
+                  "type": "string",
+                  "pattern": "^[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$"
+                },
+                "destination": {
+                  "type": "string",
+                  "pattern": "^(Extension:[0-9]{2,10}|External:)$"
+                },
+                "external": {
+                  "type": "string",
+                  "pattern": "^(\\+?[0-9]{1,32})?$"
+                }
+              },
+              "if": {
+                "properties": {
+                  "destination": {
+                    "const": "External:"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "external"
+                ],
+                "properties": {
+                  "external": {
+                    "type": "string",
+                    "pattern": "^\\+?[0-9]{1,32}$"
+                  }
+                }
+              }
+            },
+            "description": "Non-overlapping windows in the PBX schedule_timezone. Starts are inclusive and ends exclusive. Omit to retain, or send [] to clear. Active Call Me Back takes priority, then the active window, followed by the normal office or holiday route."
+          }
+        },
+        "required": [
+          "revision",
+          "destination",
+          "number",
+          "trunk_id"
+        ]
+      }
+    },
+    "headers": {
+      "ApiVersion": {
+        "description": "Version of the API contract used by this response, independent of the server release.",
+        "schema": {
+          "type": "string",
+          "example": "2.2.0"
+        }
       }
     }
   },
@@ -21106,6 +22949,30 @@
       "name": "Instance administrators"
     }
   ],
+  "x-changelog": [
+    {
+      "version": "2.2.0",
+      "changes": [
+        "Added API version discovery and a version header. Existing /api/v2 URLs remain valid.",
+        "Added public plan discovery, email-verified PBX registration, registration status and authenticated checkout for paid subscriptions.",
+        "Added dated incoming destination overrides and DID recording controls.",
+        "Added VC Recording listing and audio, email settings, PBX health diagnostics, and hotel phone and minibar administration.",
+        "Added a PBX-scoped API Keys shortcut to the admin navigation."
+      ]
+    },
+    {
+      "version": "2.1.0",
+      "changes": [
+        "Added scoped extension settings, team administration, conference controls and richer calling history.",
+        "Standardised limited key delegation and safe responses for unconfigured CloudPBX workspaces."
+      ]
+    }
+  ],
+  "x-response-headers": {
+    "X-OpenWebPBX-API-Version": {
+      "$ref": "#/components/headers/ApiVersion"
+    }
+  },
   "x-tenant-admin-scopes": [
     "pbx:read",
     "pbx:write",

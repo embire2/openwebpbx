@@ -10,7 +10,7 @@ class config{static function load(){return new self;}function get($key,$default=
 class cache{static array $deleted=[];function delete($key){self::$deleted[]=$key;}}
 class event_socket{static array $commands=[];static function api($s){self::$commands[]=$s;throw new RuntimeException('No SIP engine is available in this isolated test.');}}
 class database{static function new(){return(object)['db'=>$GLOBALS['db']];}}
-foreach(['pbx_staff_access','pbx_setup','pbx_tenants','pbx_admin','pbx_call_me_back','pbx_trunk_routes','pbx_did_routes','pbx_schedule','pbx_departments','pbx_v20_restore','token'] as $class)require PROJECT_ROOT.'/resources/classes/'.$class.'.php';
+foreach(['pbx_staff_access','pbx_setup','pbx_tenants','pbx_admin','pbx_call_me_back','pbx_trunk_routes','pbx_did_routes','pbx_did_schedule','pbx_schedule','pbx_departments','pbx_v20_restore','token'] as $class)require PROJECT_ROOT.'/resources/classes/'.$class.'.php';
 $dsn=getenv('OPENWEB_TEST_DSN');if(!is_string($dsn)||!preg_match('/^pgsql:host=127\.0\.0\.1;port=[0-9]{4,5};dbname=postgres$/D',$dsn))throw new RuntimeException('Use a disposable loopback PostgreSQL cluster through OPENWEB_TEST_DSN.');
 $db=new PDO($dsn,'postgres',null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);$GLOBALS['db']=$db;
 $schema='did_'.bin2hex(random_bytes(6));$db->exec('create schema '.$schema);$db->exec('set search_path to '.$schema);
@@ -121,6 +121,47 @@ $beforeExact=$byId($postCountryId);$wizard->save($postCountryId,$saveInput($post
 $setupBefore=$byId($wizardId);$serviceRows=$q('select row_to_json(s)::text from v_pbx_cmb_services s order by service_uuid')->fetchAll(PDO::FETCH_COLUMN);$setupResult=$wizard->save($wizardId,$saveInput($wizardId,['destination'=>'CallMeBack:setup','hours_mode'=>'always','office_department'=>'']));$setupAfter=$byId($wizardId);$normalKeys=array_flip(['office','outside','holiday','use_outside','use_holiday','hours','office_department','enabled']);$ok($setupResult===$wizardId&&array_intersect_key($setupAfter,$normalKeys)===array_intersect_key($setupBefore,$normalKeys)&&$q('select row_to_json(s)::text from v_pbx_cmb_services s order by service_uuid')->fetchAll(PDO::FETCH_COLUMN)===$serviceRows,'Existing DID setup changed normal routing/hours or created callback service');
 $newSetup=array_replace($wizardInput,['revision'=>$wizard->editor('new','fixture')['revision'],'number'=>'0801112233','destination'=>'CallMeBack:setup']);unset($newSetup['enabled']);$newSetupId=$wizard->save('new',$newSetup);$newSetupRule=$byId($newSetupId);$nativeSetup=$nativeWizard($newSetupId);$ok(is_uuid($newSetupId)&&!$newSetupRule['enabled']&&$newSetupRule['office']===['type'=>'None','number'=>'','external'=>'']&&!$nativeSetup['route']['destination_enabled']&&!$nativeSetup['plan']['dialplan_enabled']&&isset(pbx_call_me_back::incomingChoices($admin->config(),$cmb->dashboard()['services'])[$newSetupId])&&$q('select row_to_json(s)::text from v_pbx_cmb_services s order by service_uuid')->fetchAll(PDO::FETCH_COLUMN)===$serviceRows,'New DID setup did not remain off/End Call/selectable without a callback service');
 $before=$wizardSnapshot();$reject(fn()=>$wizard->save($id,$saveInput($id,['destination'=>'CallMeBack:setup'])),'Setup sentinel accepted an existing callback binding');$ok($wizardSnapshot()===$before,'Rejected existing callback setup changed rows');
+
+// Saved dated windows are atomic, local to this route and independent of normal destinations.
+$firstWindow=['start_at'=>'2027-01-02T18:00','end_at'=>'2027-01-03T07:00','destination'=>'External:','external'=>'+27315550000'];
+$secondWindow=['start_at'=>'2027-01-03T07:00','end_at'=>'2027-01-03T09:00','destination'=>'Extension:1000','external'=>''];
+$normalBefore=$byId($autoId);
+$wizard->save($autoId,$saveInput($autoId,['scheduled_routes'=>[$secondWindow,$firstWindow],'record_all_calls'=>'1']));
+$stored=$byId($autoId);
+$clock=static fn(string $time):int=>(new DateTimeImmutable($time,new DateTimeZone('Africa/Johannesburg')))->getTimestamp();
+$ok($wizard->editor($autoId)['scheduled_routes']===[$firstWindow,$secondWindow],'Scheduled destinations did not sort and round-trip in the PBX timezone');
+$row=array_values(array_filter($wizard->listing()['rows'],static fn(array $item):bool=>$item['rule']['rule_id']===$autoId))[0];
+$ok($row['scheduled_routes']===[$firstWindow,$secondWindow],'Scheduled destinations missing from DID listing');
+$ok($stored['office']===$normalBefore['office']&&$stored['enabled']===$normalBefore['enabled']&&$stored['record_all_calls']===true,'Scheduling changed normal routing or recording policy');
+$ok($stored['scheduled_routes'][0]['starts_at']===$clock('2027-01-02T18:00'),'Schedule saved wrong timestamp');
+$local=$admin->config();
+$ok(pbx_trunk_routes::current($stored,$local,$clock('2027-01-02T17:59'))['slot']==='office','Preview applied schedule early');
+$ok(pbx_trunk_routes::current($stored,$local,$clock('2027-01-02T18:00'))['destination']['external']==='+27315550000','Preview omitted the inclusive start');
+$ok(pbx_trunk_routes::current($stored,$local,$clock('2027-01-03T07:00'))['destination']['number']==='1000','Adjacent schedule did not take over at the exact boundary');
+$ok(pbx_trunk_routes::current($stored,$local,$clock('2027-01-03T09:00'))['slot']==='office','Preview omitted the exclusive end and fallback');
+$wizard->save($autoId,$saveInput($autoId,['name'=>'Scheduled rename']));
+$ok($byId($autoId)['scheduled_routes']===$stored['scheduled_routes'],'An old client editing a DID cleared its schedule');
+foreach([
+    null, 'anything', ['wrong'=>$firstWindow], array_fill(0,21,$firstWindow),
+    [$firstWindow,array_replace($secondWindow,['start_at'=>'2027-01-03T06:59'])],
+    [array_replace($firstWindow,['start_at'=>'2027-02-30T18:00'])],
+    [array_replace($firstWindow,['end_at'=>'2027-01-02T18:00'])],
+    [array_replace($firstWindow,['destination'=>'Extension:9999'])],
+    [array_replace($firstWindow,['destination'=>'Extension:1001'])],
+    [array_replace($firstWindow,['external'=>'031;5550000'])],
+    [array_replace($firstWindow,['destination'=>'IVR:8001'])],
+    [array_replace($firstWindow,['extra'=>'unexpected'])],
+]as$bad){
+    $before=$wizardSnapshot();
+    $reject(fn()=>$wizard->save($autoId,$saveInput($autoId,['scheduled_routes'=>$bad])),'Invalid scheduled route accepted');
+    $ok($wizardSnapshot()===$before,'Rejected scheduled route changed persisted records');
+}
+foreach(['2027-03-14T02:15','2027-11-07T01:30']as$invalidLocal){
+    $reject(fn()=>pbx_did_schedule::normalize([array_replace($firstWindow,['start_at'=>$invalidLocal,'end_at'=>'2027-12-01T09:00'])],['timezone'=>'America/New_York']),
+        'Skipped or repeated wall-clock time accepted');
+}
+$wizard->save($autoId,$saveInput($autoId,['scheduled_routes_present'=>'1']));
+$ok($wizard->editor($autoId)['scheduled_routes']===[]&&$byId($autoId)['record_all_calls']===true,'Clearing all scheduled routes changed other settings');
 
 // Captured objects cannot follow an unrelated current owner into another tenant.
 $freshBoundInput=$saveInput($wizardId);$_SESSION=$session($foreignOwner,$f);foreach([fn()=>$wizard->editor($wizardId),fn()=>$wizard->listing(),fn()=>$wizard->save($wizardId,$freshBoundInput),fn()=>$admin->saveDid($wizardId,$freshBoundInput)]as$foreignCall)$reject($foreignCall,'Captured DID object crossed tenant session');$_SESSION=$session($owner,$d);

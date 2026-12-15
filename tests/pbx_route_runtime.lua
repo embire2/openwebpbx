@@ -85,11 +85,16 @@ local function environment(f)
     end
     local db={}
     function db:query(sql,params,callback)
+        if type(params)=='function' then callback,params=params,{} end
         if sql:find("to_regclass('v_pbx_sip_domains')",1,true)then callback({relation=f.owned_aliases and 'v_pbx_sip_domains' or nil})
+        elseif sql:find("to_regclass('v_pbx_onboarding_policy')",1,true) then callback({installed=false})
+        elseif sql:find("to_regclass('v_pbx_hosted_call_plans')",1,true) then callback({installed=false})
         elseif sql:find('from v_domains d where',1,true)then
             if params.domain==f.config.realm then callback({domain_uuid=domain,domain_name=f.config.realm,domain_enabled=f.active and 'true' or 'false',suspended='false'})end
         elseif sql:find('select a.sip_domain',1,true)then for _,alias in ipairs(f.owned_aliases or {})do callback({sip_domain=alias})end
         elseif sql:find('r.config,(d.domain_enabled',1,true) then callback({config='fixture-config',allowed=f.active})
+        elseif sql:find('select service_uuid from v_pbx_cmb_services',1,true) then
+            if f.did_callback then callback({service_uuid='00000000-0000-4000-a000-000000000086'}) end
         elseif sql:find('from v_call_center_agents',1,true) then if not f.native_foreign then callback({ok=1})end
         elseif sql:find('select 1 as ok from v_pbx_jobs',1,true) and sql:find('agent_number=:number',1,true) then if f.reserved then callback({ok=1})end
         elseif sql:find('insert into v_pbx_queue_tickets',1,true) then
@@ -158,6 +163,10 @@ local function environment(f)
     end
     local fake_os=setmetatable({time=function()return f.now end},{__index=os})
     local env=setmetatable({os=fake_os,session=s,scripts_dir=base,storage_dir='/nonexistent-fixture-storage',recordings_dir='/fixture recordings',argv={'00000000-0000-4000-a000-000000000030'}},{__index=_G})
+    env.io=setmetatable({open=function(path,...)
+        if path:match('/onboarding%-required$') then return nil,'Fixture has no installation marker',2 end
+        return io.open(path,...)
+    end},{__index=io})
     f.env=env
     -- Nested helpers must share this isolated runtime environment as well.
     env.loadfile=function(path)if path:find('/directory/contact_realms.lua',1,true)then path='app/switch/resources/scripts/app/xml_handler/resources/scripts/directory/contact_realms.lua'end;return loadfile(path,'t',env)end
@@ -227,6 +236,35 @@ check(#f.bridges==0,'Blocking first rule does not fall through to a later matchi
 f=fixture();f.variables.sip_network_ip='192.0.2.10';f.variables.sip_to_user='27210000001';f.variables.sip_req_user='27210000009';run(f,'incoming','incoming-one')
 check(#f.transfers==1 and f.transfers[1].number=='200' and f.variables.openweb_provider_origin=='true','Selected To DID routes within tenant and remains provider-origin')
 check(not f.variables.openweb_vc_recording and not f.recordings,'Existing DIDs are never automatically recorded')
+local function scheduledFixture(now)
+    local result=fixture()
+    result.now=now
+    result.variables.sip_network_ip='192.0.2.10'
+    result.variables.sip_to_user='27210000001'
+    local rule=result.config.inbound_rules[1]
+    rule.scheduled_routes={
+        {starts_at=1000,ends_at=1060,destination={type='Extension',number='100',external=''}},
+        {starts_at=1060,ends_at=1120,destination={type='External',number='',external='0123456789'}}
+    }
+    result.config.outbound_rules[1].departments={}
+    result.responses={{cause='SUCCESS',protocol='sip:200'}}
+    return result
+end
+f=scheduledFixture(999);run(f,'incoming','incoming-one')
+check(#f.transfers==1 and f.transfers[1].number=='200','Dated route does not start ahead of time')
+f=scheduledFixture(1000);f.config.inbound_rules[1].record_all_calls=true;run(f,'incoming','incoming-one')
+check(#f.transfers==1 and f.transfers[1].number=='100' and f.variables.openweb_vc_recording=='true','Scheduled extension takes over at its start with VC policy intact')
+f=scheduledFixture(1060);run(f,'incoming','incoming-one')
+check(#f.transfers==0 and #f.bridges==1 and f.bridges[1]:find(gateway1..'/+27123456789',1,true),'Scheduled external destination uses normal outbound handling')
+f=scheduledFixture(1120);run(f,'incoming','incoming-one')
+check(#f.transfers==1 and f.transfers[1].number=='200' and #f.bridges==0,'Dated route returns to regular handling at its end')
+f=scheduledFixture(1000);f.config.users['100'].enabled=false;run(f,'incoming','incoming-one')
+check(#f.transfers==1 and f.transfers[1].number=='200','Unavailable scheduled extension falls back to normal destination')
+f=scheduledFixture(1000);f.variables.sip_network_ip='192.0.2.11';run(f,'incoming','incoming-one')
+check(#f.transfers==0 and #f.bridges==0 and f.hangup=='CALL_REJECTED','Schedule cannot bypass provider authorization')
+f=scheduledFixture(1000);f.did_callback=true;run(f,'incoming','incoming-one')
+check(#f.transfers==0 and #f.bridges==0 and f.hangup=='NORMAL_TEMPORARY_FAILURE','Active Call Me Back still owns the DID')
+
 for _,user_records in ipairs({false,true}) do
     f=fixture();f.variables.sip_network_ip='192.0.2.10';f.variables.sip_to_user='27210000001'
     f.config.inbound_rules[1].record_all_calls=true;f.config.users['200'].record_calls=user_records

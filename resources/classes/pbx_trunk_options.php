@@ -42,6 +42,7 @@ class pbx_trunk_options {
     private function idle(): void {$r=json_decode($this->engine('show channels as json'),true);if(!is_array($r)||!array_key_exists('row_count',$r)||!is_numeric($r['row_count'])||(int)$r['row_count']!==0)throw new RuntimeException('Wait until current calls have ended before changing this connection.');}
     /** Return an honest status if a saved connection cannot be refreshed immediately. */
     public function save(string $key,array $in): string {
+        if(pbx_commerce::managedDomain($this->db,$this->domain))throw new DomainException('Your hosted plan manages its SIP trunk options.');
         $this->owner();$revision=$this->text($in,'options_revision',64);$locked=false;$refresh=false;$native=[];$savedOptions=[];$savedTrunk=[];
         // Keep this form's post-commit scoped reconnects in order, without an engine-wide lock.
         $lock='trunk-options:'.$this->domain.':'.$key;

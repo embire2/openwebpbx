@@ -1,1 +1,2 @@
 * * * * * www-data /usr/bin/php /var/www/fusionpbx/app/pbx_vc_recordings/maintain.php 2>&1 | /usr/bin/logger -t openwebpbx-vc-recordings
+* * * * * www-data /usr/bin/php /var/www/fusionpbx/app/pbx_commerce/worker.php 2>&1 | /usr/bin/logger -t openwebpbx-hosted-signup

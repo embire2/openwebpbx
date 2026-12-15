@@ -9,9 +9,9 @@ class pbx_operations {
     private readonly string $domain;
     private readonly pbx_staff_access $access;
 
-    public function __construct(?PDO $db = null) {
+    public function __construct(?PDO $db = null, ?pbx_staff_access $access = null) {
         $this->db = $db ?? database::new()->db;
-        $this->access = new pbx_staff_access($this->db);
+        $this->access = $access ?? new pbx_staff_access($this->db);
         $this->domain = $this->access->domain;
     }
 

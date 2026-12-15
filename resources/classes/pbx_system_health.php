@@ -7,7 +7,7 @@ final class pbx_system_health {
         return ['id'=>$id,'title'=>$title,'state'=>$state,'message'=>$message,'next_step'=>$next]+$detail;
     }
 
-    public function snapshot(string $domain): array {
+    public function snapshot(string $domain,bool $allowInstanceDetails=true): array {
         if ($domain!==($_SESSION['domain_uuid']??null) || !(new pbx_staff_access($this->db,$domain))->owner()) {
             throw new DomainException('PBX administrator access is required.');
         }
@@ -29,7 +29,7 @@ final class pbx_system_health {
                 (string)$scope['domain_name'],pbx_paths::host(),$_SERVER['HTTP_HOST']??null
             )),$now),
         ];
-        $instance=(new pbx_backups($this->db))->canView();
+        $instance=$allowInstanceDetails&&(new pbx_backups($this->db))->canView();
         if ($instance) {
             $checks[]=self::volume('state-storage','System storage',pbx_paths::state());
             $checks[]=self::volume('phone-storage','Phone media storage',pbx_paths::storage());

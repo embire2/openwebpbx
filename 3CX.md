@@ -185,6 +185,12 @@ The five Android features originally targeted 1.0.8 and now form part of release
 
 Current import evidence is in [V20 restore](docs/v20-restore.md). The [carrier cutover guide](docs/carrier-cutover.md) separates configuration, connectivity and actual call qualification. Operational backup requirements use the [3CX backup and storage workflow](https://www.3cx.com/docs/manual/backup/) as a comparison.
 
+### Debian 1.0.34 hosted provisioning and API
+
+- [x] **API 2.2.0 candidate** with an independent changelog, tenant API key creation, VC Recordings, system health, hotel workflows and scheduled DID routing. [API operation](docs/reseller-api-v2.md)
+- [ ] **Hosted signup and monthly service qualification.** The seven plan workflows reserve numbers and dedicated Porta/Vox accounts, confirm Whop payments and apply native allowance limits. Complete public email, DNS/TLS, carrier and Whop qualification with assigned inventory before opening paid checkout. [Hosted plans](docs/hosted-plans.md)
+- [ ] **Dated DID live acceptance.** Isolated routing checks cover date ranges, timezone, internal and external targets, recording, Call Me Back and return to normal routing. Confirm one live scheduled carrier call. [DID schedules](docs/did-scheduled-destinations.md)
+
 ## P1 — Hotel Services
 
 - [ ] **HOTEL-01 — Guest identity on phones (Partial).** Update and clear guest names in directories and supported handsets during check-in/out. Done when reprovisioning updates the actual room phone and the next guest sees no previous identity.

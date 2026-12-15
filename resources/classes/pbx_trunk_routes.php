@@ -28,7 +28,10 @@ class pbx_trunk_routes {
     }
     /** The first selected destination, following the same schedule order as incoming Lua. */
     public static function current(array $rule,array $c,?int $now=null): array {
-        $now??=time();$dest=$rule['office'];$dept=pbx_schedule::department($c,(string)($rule['office_department']??$dest['number']??''));
+        $now??=time();
+        $scheduled=pbx_did_schedule::current($rule,$c,$now);
+        if($scheduled!==null)return ['slot'=>'scheduled','destination'=>$scheduled,'label'=>self::label($scheduled,$c)];
+        $dest=$rule['office'];$dept=pbx_schedule::department($c,(string)($rule['office_department']??$dest['number']??''));
         $clock=(new DateTimeImmutable('@'.$now))->setTimezone(new DateTimeZone($c['timezone']??'UTC'));
         $office=$dept?pbx_schedule::office($dept,$c['timezone']??'UTC',$now):['open'=>pbx_schedule::inside($c['default_hours']??[],(int)$clock->format('w'),$clock->format('H:i')),'holiday'=>false];
         if(($rule['hours']['type']??'OfficeHours')!=='OfficeHours')$office['open']=pbx_schedule::inside($rule['hours']??[],(int)$clock->format('w'),$clock->format('H:i'));

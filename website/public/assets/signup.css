@@ -1,0 +1,30 @@
+.signup-window .window-titlebar{cursor:default}
+.signup-intro{background:var(--panel);border-bottom:1px solid var(--line);padding:clamp(20px,4vw,45px);}
+.signup-intro h1{font-size:clamp(29px,5vw,46px);margin:0 0 14px}
+.signup-intro p{color:var(--muted);font-size:15px;max-width:46rem}
+.signup-content{min-height:0;padding:clamp(20px,4vw,45px)}
+.signup-tabs{margin-bottom:20px;max-width:34rem}
+.signup-plan-set{border:0;margin:0;padding:0;min-inline-size:0}
+.signup-plan-set legend{font-weight:650;margin-bottom:9px}
+.signup-plan-grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr))}
+.signup-content label.signup-plan{display:grid;gap:6px;padding:13px;margin:0;border:1px solid var(--line);background:var(--panel);border-radius:8px;font-size:14px;line-height:1.45;cursor:pointer}
+.signup-plan:has(input:checked){outline:2px solid var(--blue);outline-offset:-2px}
+.signup-plan:has(input:disabled){cursor:default}
+.signup-content .signup-plan input[type=radio]{appearance:auto;vertical-align:middle;accent-color:var(--blue);margin:0 8px 0 0;width:16px;height:16px;min-height:0}
+.signup-plan .signup-plan-price{font-size:20px;color:var(--ink)}
+.signup-plan span:not(.signup-plan-name,.signup-plan-price){font-size:12px;color:var(--muted);font-weight:400}
+.signup-form-fields{margin-top:19px;max-width:33rem}
+.signup-content [hidden]{display:none!important}
+.signup-actions{display:flex;flex-wrap:wrap;gap:9px}
+.signup-actions .button{margin-top:8px}
+.signup-content .wizard-address input{padding-inline:8px}
+.signup-content a:hover{text-decoration:underline}
+.signup-plan-note{max-width:42rem;color:var(--muted)}
+.hosted-comparison{background:var(--panel);border-top:1px solid var(--line)}
+.hosted-comparison>p{color:var(--muted);max-width:62ch}
+.hosted-plan-scroll{overflow-x:auto;margin:16px 0;border:1px solid var(--line);border-radius:8px}
+.hosted-plan-table{border-collapse:collapse;background:var(--canvas);min-width:560px;width:100%;text-align:left;font-size:14px}
+.hosted-plan-table th,.hosted-plan-table td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+.hosted-plan-table thead{background:var(--panel)}
+.hosted-plan-table tr:last-child td,.hosted-plan-table tr:last-child th{border-bottom:0}
+.hosted-plan-table a{color:var(--blue-deep);text-decoration:underline}

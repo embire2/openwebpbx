@@ -11,6 +11,11 @@ Updated **15 December 2026**. Start with this guide, then read the part of the [
 - The owner confirmed calling works on the live test PBX on 21 November. Record that pilot substep independently from carrier failover, an independently guided signup and the physical-device matrix. Use the existing caller and tenant boundaries when recording first-call results. [Roadmap](3CX.md)
 - The goal is functional 3CX-level workflows in an independent OpenWeb implementation. Proprietary 3CX clients and hosted services require OpenWeb equivalents. Keep each platform's delivered status separate from the broader parity goal.
 
+## Debian 1.0.34 candidate
+
+- The hosted plans pass adds independent API **2.2.0**, scoped tenant API keys, dated DID routes and verified-email signup with Whop checkout. Managed plans use dedicated carrier inventory and native South African call enforcement. See [Hosted plans](docs/hosted-plans.md) and [scheduled DID routing](docs/did-scheduled-destinations.md).
+- Prepare and prove dedicated carrier stock before opening hosted signup. Keep existing tenant registrations, DIDs and provider credentials separate. The paid channel requires confirmed Whop webhook and renewal evidence. Keep synthetic test data and live carrier inventory in separate records.
+
 ## Live systems and public releases
 
 | Component | Current state | Reference |

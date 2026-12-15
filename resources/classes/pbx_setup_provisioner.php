@@ -242,6 +242,7 @@ class pbx_setup_provisioner {
     public function apply(string $domainUuid, string $domainName, array $plan, ?string $timezone = null): array {
         if (!$this->db->inTransaction()) throw new LogicException('Setup provisioning requires a caller-owned transaction.');
         if (!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/Di', $domainUuid)) throw new InvalidArgumentException('Invalid PBX domain identifier.');
+        if (pbx_commerce::managedDomain($this->db,$domainUuid)) throw new DomainException('Your hosted plan manages this PBX setup.');
         $domainName = strtolower($this->text($domainName, 'PBX domain', 253));
         if (!preg_match('/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D', $domainName)) throw new InvalidArgumentException('Invalid PBX domain name.');
         // V20 keeps dialled numbers in its routing table, separately from SIP accounts.

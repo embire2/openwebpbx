@@ -26,7 +26,16 @@ class pbx_protection {
         $instance=$this->instance();$reseller=$this->reseller();
         return $this->q('select tenant_uuid,tenant_name,home_domain_uuid from v_pbx_tenants where enabled'.($instance?'':($reseller?' and (owner_user_uuid=? or reseller_user_uuid=?)':' and owner_user_uuid=?')).' order by tenant_name',$instance?[]:($reseller?[$actor,$actor]:[$actor]))->fetchAll(PDO::FETCH_ASSOC);
     }
-    private function tenant(string $id): array {if(!is_uuid($id))throw new InvalidArgumentException('Choose a tenant.');foreach($this->tenants() as $t)if($t['tenant_uuid']===$id)return $t;throw new DomainException('This tenant is unavailable.');}
+    private function tenant(string $id): array {
+        if(!is_uuid($id))throw new InvalidArgumentException('Choose a tenant.');
+        foreach($this->tenants() as $t)if($t['tenant_uuid']===$id) {
+            if($this->q("select to_regclass('v_pbx_commerce_subscriptions')")->fetchColumn()
+                &&$this->q('select 1 from v_pbx_commerce_subscriptions where tenant_uuid=?',[$id])->fetchColumn())
+                throw new DomainException('The hosting operator manages encrypted recovery for this hosted plan.');
+            return $t;
+        }
+        throw new DomainException('This tenant is unavailable.');
+    }
     private function seal(string $password): string {
         $key=@file_get_contents(pbx_paths::key());if(!is_string($key)||strlen($key)!==32)throw new RuntimeException('Private backup encryption is not configured.');
         $nonce=random_bytes(12);$tag='';$cipher=openssl_encrypt($password,'aes-256-gcm',hash('sha256',$key.'/openwebpbx/backups/v1',true),OPENSSL_RAW_DATA,$nonce,$tag,'openwebpbx-backup-settings-v1');

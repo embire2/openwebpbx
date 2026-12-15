@@ -9,6 +9,7 @@ local Q=loadfile(scripts_dir..'/app/pbx_setup/core_queue.lua')()
 local queue_runtime=loadfile(scripts_dir..'/app/pbx_setup/queue_runtime.lua')()
 local agent_contact=loadfile(scripts_dir..'/app/pbx_setup/core_agent_contact.lua')()
 local mobile_contact=loadfile(scripts_dir..'/app/pbx_setup/mobile_contact.lua')()
+local hosted_outbound=loadfile(scripts_dir..'/app/pbx_setup/hosted_outbound.lua')()
 local contact_realms=loadfile(scripts_dir..'/app/xml_handler/resources/scripts/directory/contact_realms.lua')()
 local db=Database.new('system')
 local api=freeswitch.API()
@@ -65,11 +66,14 @@ local function outbound(number,agent,q)
     -- An inbound caller ID must never be able to reach an internal extension or feature code.
     number=(q.callback_prefix or '')..number
     if not number:match('^%+?%d+$') then return nil end
-    local rule=P.outbound(config,number,agent)
+    local rule,dialled,plan,canonical=hosted_outbound.route(db,P,config,job.domain_uuid,number,agent)
     if not rule then return nil end
     local routes={}
     local usable=false
-    for _,r in ipairs(rule.routes) do routes[#routes+1]={number=number,route=r,agent=agent};if gateway_contact(number,agent,r) then usable=true end end
+    for _,r in ipairs(rule.routes) do
+        routes[#routes+1]={number=dialled,route=r,agent=agent,plan=plan,canonical=canonical}
+        if gateway_contact(dialled,agent,r) then usable=true end
+    end
     if usable then return routes end
 end
 local function deliver()
@@ -165,10 +169,19 @@ local function deliver()
             local observation=not candidate.contact and attempts.begin(db,api,call,job.domain_uuid,config.trunks[tostring(candidate.route.trunk_id)],agent.number,candidate.number,contact~=nil) or nil
             contact=attempts.contact(observation,contact)
             if contact then
+                local claim,rejection
                 if not candidate.contact then call:setVariable('provider_uuid',config.trunks[tostring(candidate.route.trunk_id)].gateway_uuid) end
                 if candidate.contact then contact='[rtp_secure_media=optional:AES_CM_128_HMAC_SHA1_80,domain_uuid='..job.domain_uuid..',domain_name='..config.realm..',origination_caller_id_name=Queue Callback]'..contact end
                 contact=P.track_answer(contact,call:getVariable('uuid'))
                 if not contact then break end
+                if not candidate.contact then
+                    contact,claim,rejection=hosted_outbound.prepare(db,api,job.domain_uuid,candidate.plan,candidate.canonical,contact,observation and observation.leg)
+                    if not contact then
+                        attempts.finish(db,observation,rejection or 'CALL_REJECTED',nil,nil,false,call:ready(),false)
+                        if call:ready() then call:hangup('NORMAL_CLEARING') end
+                        retry('Hosted outbound call allowance unavailable');return
+                    end
+                end
                 contact=contact:gsub('^%[','[leg_timeout=45,',1)
                 call:setVariable('originate_disposition','')
                 call:setVariable('bridge_hangup_cause','')
@@ -176,6 +189,7 @@ local function deliver()
                 call:setVariable('sip_invite_failure_status','')
                 call:setVariable('openweb_provider_answered','false')
                 call:execute('bridge',contact)
+                hosted_outbound.done(db,api,claim)
                 local cause=call:getVariable('originate_disposition')
                 local answered;cause,answered=P.provider_result(cause,call:getVariable('last_bridge_proto_specific_hangup_cause'),call:getVariable('openweb_provider_answered'),call:getVariable('bridge_hangup_cause'))
                 local retry=call:ready() and active() and not answered and P.failover(cause,call:getVariable('last_bridge_proto_specific_hangup_cause'),call:getVariable('openweb_provider_answered'),call:getVariable('sip_invite_failure_status'))

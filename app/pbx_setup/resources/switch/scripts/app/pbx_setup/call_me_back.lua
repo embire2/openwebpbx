@@ -3,9 +3,11 @@ require 'resources.functions.config'
 local Database=require 'resources.functions.database';local json=require 'resources.functions.lunajson'
 local P=loadfile(scripts_dir..'/app/pbx_setup/policy.lua')()
 local C=loadfile(scripts_dir..'/app/pbx_setup/cmb_policy.lua')()
+local hosted_outbound=loadfile(scripts_dir..'/app/pbx_setup/hosted_outbound.lua')()
 local Crypto=loadfile(scripts_dir..'/app/pbx_setup/cmb_crypto.lua')()
 local id=argv and argv[1];if not C.uuid(id) then return end
 local db=Database.new('system');local api=freeswitch.API();local request,config,call,service,destination_call;local scripts={}
+local plan,callback_claim,destination_claim
 local function query(sql,values,fn)return db:query(sql,values,fn)end
 local function sound(name)return scripts[name] or sounds_dir..'/openwebpbx/voices/1.0.2/call-me-back/'..name..'.wav'end
 local function finish(result,seconds)
@@ -42,6 +44,9 @@ local function deliver()
  where s.domain_uuid=:d and s.service_uuid=:s and s.enabled and s.prompt_state='ready' and d.domain_enabled='true'
  and not exists(select 1 from v_pbx_services p join v_pbx_tenants t using(tenant_uuid) where p.domain_uuid=s.domain_uuid and not t.enabled)]],{d=request.domain_uuid,s=request.service_uuid},function(r)service=r;config=json.decode(r.config)end)
  if not service or not config or not C.cli(request.caller_number) then finish('service_unavailable');return end
+ plan=hosted_outbound.plan(db,request.domain_uuid)
+ if plan==nil or (plan and not plan.usable) then finish('service_unavailable');return end
+ if plan and (tonumber(plan.outbound_concurrent) or 0)<2 then finish('two_outbound_lines_required');return end
  scripts=C.script_files(db,request.domain_uuid,request.service_uuid,storage_dir)
  -- PostgreSQL arrays are decoded through a JSON projection rather than split.
  query('select array_to_json(destination_prefixes) as prefixes from v_pbx_cmb_services where service_uuid=:s',{s=request.service_uuid},function(r)service.destination_prefixes=json.decode(r.prefixes)end)
@@ -57,6 +62,12 @@ local function deliver()
  local f=io.open(greeting,'rb');if not f then finish('greeting_missing');return end;f:close()
  local callback_routes=C.callback_routes(config,service,rule)
  if #callback_routes==0 then finish('callback_trunk_unavailable',0);return end
+ local callback_canonical
+ if plan then
+  rule,number,callback_canonical=hosted_outbound.apply(plan,config,rule,number)
+  if not rule then finish('caller_route_blocked');return end
+  callback_routes=rule.routes
+ end
  local callback_attempted=false
  local capacity=dofile(scripts_dir..'/app/pbx_setup/capacity.lua').origin(db,request.domain_uuid)
  if capacity==nil then finish('capacity_unavailable');return end
@@ -64,9 +75,12 @@ local function deliver()
   if not active() then finish('cancelled');return end
   local leg=contact(number,route,owner)
   if leg then
+   leg,callback_claim=hosted_outbound.prepare(db,api,request.domain_uuid,plan,callback_canonical,leg,request.call_uuid)
+   if not leg then finish('callback_trunk_unavailable',0);return end
    callback_attempted=true
    call=freeswitch.Session('{'..capacity..'origination_uuid='..request.call_uuid..',domain_uuid='..request.domain_uuid..',domain_name='..config.realm..',originate_timeout=25,call_timeout=25,ignore_early_media=true,absolute_timeout=900,hangup_after_bridge=false,continue_on_fail=true,call_direction=outbound,sensitive_dtmf=true}'..leg)
    if call:ready() then break end
+   hosted_outbound.done(db,api,callback_claim)
    if not P.failover(call:hangupCause(),nil,false,nil) then break end
   end
  end
@@ -127,6 +141,9 @@ local function deliver()
  -- DTMF has no '+' key; international numbers must use a configured 00 rule.
  local targetRule,targetOwner,dialled=allowed(target)
  if not targetRule then play('invalid-number');finish('destination_blocked');return end
+ local target_canonical
+ targetRule,dialled,target_canonical=hosted_outbound.apply(plan,config,targetRule,dialled)
+ if not targetRule then play('invalid-number');finish('destination_blocked');return end
  for _,route in ipairs(targetRule.routes) do
   if not call:ready() or not active() then break end
   local leg=contact(dialled,route,targetOwner)
@@ -139,7 +156,10 @@ local function deliver()
    -- Leg variables are server-generated UUIDs only. The destination answer hook
    -- starts both hard timers exactly once; a ringing carrier cannot use quota.
    leg=leg:gsub('^%[','[origination_uuid='..bridge..',openweb_cmb_parent_uuid='..request.call_uuid..',openweb_cmb_limit_seconds='..allowance..',api_on_answer=uuid_setvar '..request.call_uuid..' openweb_cmb_answer_observed true,execute_on_answer=lua app/pbx_setup/call_me_back_answer.lua '..id..',leg_timeout=30,',1)
+   leg,destination_claim=hosted_outbound.prepare(db,api,request.domain_uuid,plan,target_canonical,leg,bridge)
+   if not leg then play('unavailable');finish('destination_blocked');return end
    call:execute('bridge',leg)
+   hosted_outbound.done(db,api,destination_claim)
    local connected=false;local elapsed=0
    query('select connected_at is not null as answered,least(reserved_seconds,greatest(0,ceil(extract(epoch from (now()-connected_at))))) as seconds from v_pbx_cmb_requests where request_uuid=:id',{id=id},function(r)connected=r.answered=='t' or r.answered=='true';elapsed=tonumber(r.seconds) or 0 end)
    if connected then finish('connected',elapsed);return end
@@ -157,6 +177,8 @@ if not ok then
  freeswitch.consoleLog('ERR','[OpenWeb PBX] Call Me Back request failed; no automatic redial.\n')
 end
 if call and call:ready() then call:hangup('NORMAL_CLEARING') end
+hosted_outbound.done(db,api,callback_claim)
+hosted_outbound.done(db,api,destination_claim)
 local ended=not call or not call:ready()
 if ended and destination_call then
  ended=false

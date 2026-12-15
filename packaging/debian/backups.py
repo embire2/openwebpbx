@@ -761,6 +761,23 @@ def restore_database(settings, dump, workspace):
     schema_sql.unlink(missing_ok=True)
 
 
+def reconcile_hosted_commerce(settings):
+    web = WEB_VERSION.parent
+    schema = web / 'app/pbx_commerce/resources/install.sql'
+    if not schema.is_file():
+        return
+    query(settings, ordinary(web / 'app/pbx_hosted/resources/call-policy.sql').read_text(encoding='utf-8'))
+    query(settings, ordinary(schema).read_text(encoding='utf-8'))
+    query(settings, '''
+        BEGIN;
+        UPDATE v_pbx_commerce_channels SET signup_enabled=false,
+            billing_review_required=EXISTS(SELECT 1 FROM v_pbx_commerce_subscriptions);
+        UPDATE v_pbx_hosted_call_plans SET active=false;
+        DELETE FROM v_pbx_commerce_sessions;
+        COMMIT;
+    ''')
+
+
 def apply_voicemail_policy(settings):
     # Successful imports may come from a pre-policy backup. Do not apply this
     # transform during exact factory/disaster recovery of the target itself.
@@ -1125,6 +1142,8 @@ def _restore(source, password, settings, *, dry_run=False, confirm_database=None
             reconcile_team_admin(settings)
             reconcile_hotel_and_phone_health_schema(settings)
             reconcile_vc_recordings(settings)
+            if os.name != 'nt':
+                reconcile_hosted_commerce(settings)
             restore_meeting(settings)
             if meeting_proxy:
                 reload_meeting_proxy()

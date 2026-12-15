@@ -1,0 +1,166 @@
+-- Hosted allowance applies only to PBXs explicitly enrolled in commerce.
+local M={}
+
+local function uuid(value)
+    return type(value)=='string' and value:match('^[0-9a-f][0-9a-f]+%-[0-9a-f]+%-[0-9a-f]+%-[0-9a-f]+%-[0-9a-f]+$')
+        and #value==36 and value:sub(9,9)=='-' and value:sub(14,14)=='-' and value:sub(19,19)=='-' and value:sub(24,24)=='-'
+end
+
+local function boolean(value)
+    return value==true or value=='true' or value=='t' or value=='1'
+end
+
+local function read(db,sql,params)
+    local row
+    local ok=db:query(sql,params,function(v)row=v end)
+    return row,ok
+end
+
+-- nil means a database or configuration error. false means a legacy PBX.
+function M.plan(db,domain)
+    if not uuid(domain) then return nil end
+    local schema=read(db,"select to_regclass('v_pbx_hosted_call_plans') is not null as installed",{})
+    if not schema then return nil end
+    if not boolean(schema.installed) then return false end
+    local plan,ok=read(db,[[select *, active and period_start<=clock_timestamp()
+        and (period_end is null or period_end>clock_timestamp()) as usable
+        from v_pbx_hosted_call_plans where domain_uuid=:domain]],{domain=domain})
+    if not ok then return nil end
+    if not plan then return false end
+    plan.gateway_uuid=plan.uncapped_gateway_uuid
+    if not plan.gateway_uuid or plan.gateway_uuid=='' then plan.gateway_uuid=plan.porta_gateway_uuid end
+    if not uuid(plan.gateway_uuid) or not M.number(plan.caller_id_number)
+      or not ({e164=true,international=true,national=true})[plan.number_format] then return nil end
+    plan.usable=boolean(plan.usable)
+    return plan
+end
+
+-- ICASA national geographic and public mobile/VoIP ranges. Service codes,
+-- premium, shared-cost inbound services and international destinations are
+-- outside this allowance.
+function M.number(value)
+    if type(value)~='string' or not value:match('^%+?%d+$') then return nil end
+    local national
+    if #value==10 and value:sub(1,1)=='0' then national=value:sub(2)
+    elseif #value==11 and value:sub(1,2)=='27' then national=value:sub(3)
+    elseif #value==12 and value:sub(1,3)=='+27' then national=value:sub(4)
+    elseif #value==13 and value:sub(1,4)=='0027' then national=value:sub(5) end
+    if not national or #national~=9
+      or not (national:match('^[1-7]%d+$') or national:match('^8[1-47]%d+$')) then return nil end
+    return '+27'..national
+end
+
+-- Apply user/department route checks before substituting the one carrier
+-- provisioned for this hosted subscription. Tenant-supplied strip, prepend,
+-- fallback and caller ID cannot override the allowance.
+function M.apply(plan,config,rule,number)
+    if plan==false then return rule,number end
+    if not plan or not plan.usable or not rule then return nil end
+    local canonical=M.number(number)
+    if not canonical then return nil end
+    local trunk_id
+    for key,trunk in pairs(config.trunks or {}) do
+        if trunk.enabled and trunk.gateway_uuid==plan.gateway_uuid then
+            if trunk_id then return nil end
+            trunk_id=tostring(key)
+        end
+    end
+    if not trunk_id then return nil end
+    local dialled=canonical
+    if plan.number_format=='national' then dialled='0'..canonical:sub(4)
+    elseif plan.number_format=='international' then dialled=canonical:sub(2) end
+    return {rule_id=rule.rule_id,name=rule.name,routes={{trunk_id=trunk_id,strip=0,prepend='',caller_id=plan.caller_id_number}}},dialled,canonical
+end
+
+function M.route(db,policy,config,domain,number,owner,emergency)
+    local plan=M.plan(db,domain)
+    local rule=emergency or policy.outbound(config,number,owner)
+    if plan and not emergency and not rule then
+        local canonical=M.number(number)
+        if canonical then
+            rule=policy.outbound(config,'0'..canonical:sub(4),owner)
+              or policy.outbound(config,canonical,owner)
+              or policy.outbound(config,canonical:sub(2),owner)
+        end
+    end
+    local result, dialled, canonical=M.apply(plan,config,rule,number)
+    return result,dialled,plan,canonical
+end
+
+local function strip(value)
+    return (value or ''):gsub('%s+$','')
+end
+
+local function finish(db,d,l,b)
+    return read(db,[[select openweb_hosted_outbound_finish(cast(:d as uuid),cast(:l as uuid),cast(:b as uuid)) as finished]],
+        {d=d,l=l,b=b})
+end
+
+-- If the engine loses a channel before its hook runs, verify absence on the
+-- local FreeSWITCH engine before releasing the slot. A recently offered call
+-- may not have created its leg yet and must retain its reservation.
+local function reap(db,api,domain)
+    local gone={}
+    local ok=db:query([[select lease_uuid,leg_uuid from v_pbx_hosted_outbound_leases
+        where domain_uuid=:domain and finished_at is null
+        and (answered_at is not null or created_at<clock_timestamp()-interval '3 minutes')]],
+        {domain=domain},function(row)
+            if uuid(row.lease_uuid) and uuid(row.leg_uuid)
+              and strip(api:execute('uuid_exists',row.leg_uuid))=='false' then gone[#gone+1]=row end
+        end)
+    if not ok then return false end
+    for _,row in ipairs(gone) do finish(db,domain,row.lease_uuid,row.leg_uuid) end
+    return true
+end
+
+function M.prepare(db,api,domain,plan,number,contact,leg_id)
+    if plan==false then return contact end
+    if not plan or not uuid(domain) or not uuid(plan.gateway_uuid) or not M.number(number)
+      or type(contact)~='string' or contact:sub(1,1)~='[' then return nil,nil,'CALL_REJECTED' end
+    local prefix=contact:match('[%[, ]origination_uuid=([a-f0-9%-]+)[,%]]')
+    if prefix and leg_id and prefix~=leg_id then return nil,nil,'CALL_REJECTED' end
+    local leg=prefix or leg_id or strip(api:execute('create_uuid',''))
+    local lease=strip(api:execute('create_uuid',''))
+    if not uuid(leg) or not uuid(lease) or not reap(db,api,domain) then return nil,nil,'NORMAL_TEMPORARY_FAILURE' end
+    local answer=read(db,[[select * from openweb_hosted_outbound_reserve(cast(:domain as uuid),
+        cast(:lease as uuid),cast(:leg as uuid),cast(:gateway as uuid),:number)]],
+        {domain=domain,lease=lease,leg=leg,gateway=plan.gateway_uuid,number=number})
+    if not answer or answer.decision~='admitted' then
+        return nil,nil,answer and (answer.decision=='busy' and 'NORMAL_CIRCUIT_CONGESTION' or 'CALL_REJECTED')
+            or 'NORMAL_TEMPORARY_FAILURE'
+    end
+    -- Only server-owned identifiers enter these native hooks. The timer runs
+    -- on the answered carrier channel, even for a previously answered A-leg.
+    local args=domain..' '..lease..' '..leg
+    local variables=(prefix and '' or 'origination_uuid='..leg..',')
+        .."execute_on_answer_openweb_hosted='lua app/pbx_setup/hosted_outbound_hooks.lua answer "..args.."',"
+        .."api_hangup_hook='lua app/pbx_setup/hosted_outbound_hooks.lua finish "..args.."',"
+    return (contact:gsub('^%[','['..variables,1)),{domain=domain,lease=lease,leg=leg}
+end
+
+function M.done(db,api,claim)
+    if claim and strip(api:execute('uuid_exists',claim.leg))=='false' then
+        finish(db,claim.domain,claim.lease,claim.leg)
+    end
+end
+
+function M.hook(action,session,db,api,domain,lease,leg)
+    if not uuid(domain) or not uuid(lease) or not uuid(leg) then return false end
+    if action=='finish' then return finish(db,domain,lease,leg)~=nil end
+    if action~='answer' or not session or session:getVariable('uuid')~=leg
+      or session:getVariable('domain_uuid')~=domain then return false end
+    if session:getVariable('openweb_hosted_answered')==lease then return true end
+    local response=read(db,[[select * from openweb_hosted_outbound_answer(cast(:d as uuid),cast(:l as uuid),
+        cast(:b as uuid))]],{d=domain,l=lease,b=leg})
+    if not response or not boolean(response.confirmed) then return false end
+    local seconds=tonumber(response.allowed_seconds)
+    if response.allowed_seconds~=nil and response.allowed_seconds~='' then
+        if not seconds or seconds<1 or seconds>30000 or seconds%1~=0 then return false end
+        local task=api:execute('sched_api','+'..seconds..' openweb-hosted-'..lease..' uuid_kill '..leg..' ALLOTTED_TIMEOUT')
+        if type(task)~='string' or not task:match('^%+OK') then return false end
+    end
+    session:setVariable('openweb_hosted_answered',lease)
+    return true
+end
+
+return M

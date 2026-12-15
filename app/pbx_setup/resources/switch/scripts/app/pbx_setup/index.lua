@@ -36,6 +36,7 @@ local Q=loadfile(scripts_dir..'/app/pbx_setup/core_queue.lua')()
 local queue_runtime=loadfile(scripts_dir..'/app/pbx_setup/queue_runtime.lua')()
 local agent_contact=loadfile(scripts_dir..'/app/pbx_setup/core_agent_contact.lua')()
 local mobile_contact=loadfile(scripts_dir..'/app/pbx_setup/mobile_contact.lua')()
+local hosted_outbound=loadfile(scripts_dir..'/app/pbx_setup/hosted_outbound.lua')()
 local db=Database.new('system')
 local api=freeswitch.API()
 local domain=session:getVariable('domain_uuid') or ''
@@ -213,12 +214,12 @@ run_outbound=function(number,owner)
     local room=hotel_room(origin)
     if not emergency and room and room.occupied~='t' and room.occupied~='true' then session:hangup('CALL_REJECTED');return end
     if not number:match('^%+?[%d*#]+$') then session:hangup('UNALLOCATED_NUMBER');return end
-    local rule=emergency or P.outbound(config,number,origin)
+    local rule,dialled,plan,canonical=hosted_outbound.route(db,P,config,domain,number,origin,emergency)
     trace('outgoing_rule',{Rule=rule and rule.rule_id or '',Target=number,Caller=origin})
     if not rule then session:hangup('CALL_REJECTED');return end
     local last_cause='NORMAL_TEMPORARY_FAILURE'
     for _,r in ipairs(rule.routes) do
-        local contact=outbound_contact(number,r,origin)
+        local contact=outbound_contact(dialled,r,origin)
         contact=contact and P.track_answer(contact,session:getVariable('uuid'))
         local observation=attempts.begin(db,api,session,domain,config.trunks[tostring(r.trunk_id)],origin,number,contact~=nil)
         contact=attempts.contact(observation,contact)
@@ -234,6 +235,12 @@ run_outbound=function(number,owner)
             local timeout=60
             if mode=='mobile' then timeout=math.min(timeout,math.max(0,(tonumber(session:getVariable('openweb_mobile_deadline')) or 0)-os.time())) end
             if timeout<=0 then session:hangup('NO_ANSWER');return end
+            local claim,rejection
+            contact,claim,rejection=hosted_outbound.prepare(db,api,domain,plan,canonical,contact,observation and observation.leg)
+            if not contact then
+                attempts.finish(db,observation,rejection or 'CALL_REJECTED',nil,nil,false,session:ready(),false)
+                session:hangup(rejection or 'CALL_REJECTED');return
+            end
             session:setVariable('call_timeout',tostring(timeout))
             contact='{openweb_scope_origin='..origin..',openweb_scope_target='..origin..',originate_timeout='..timeout..',progress_timeout='..timeout..'}'..contact:gsub('^%[','[leg_timeout='..timeout..',',1)
             if config.users[origin] then record(config.users[origin],true) end
@@ -243,6 +250,7 @@ run_outbound=function(number,owner)
             session:setVariable('sip_invite_failure_status','')
             session:setVariable('openweb_provider_answered','false')
             session:execute('bridge',contact)
+            hosted_outbound.done(db,api,claim)
             local cause=session:getVariable('originate_disposition')
             trace('provider_result',{Trunk=r.trunk_id,Cause=cause or ''})
             local answered;cause,answered=P.provider_result(cause,session:getVariable('last_bridge_proto_specific_hangup_cause'),session:getVariable('openweb_provider_answered'),session:getVariable('bridge_hangup_cause'))
@@ -544,6 +552,14 @@ local function run()
             if not ok then freeswitch.consoleLog('ERR','[OpenWeb PBX] VC recording could not be armed.\n') end
         end
         if loadfile(scripts_dir..'/app/pbx_setup/call_me_back_incoming.lua')().run(session,db,config,rule) then return end
+        if rule.scheduled_routes then
+            local scheduled=loadfile(scripts_dir..'/app/pbx_setup/did_schedule.lua')().current(rule,config,os.time())
+            if scheduled then
+                trace('incoming_destination',{Target=scheduled.number or '',Mode=scheduled.type,Scheduled=true})
+                route(scheduled)
+                return
+            end
+        end
         local destination=rule.office
         local open,_,holiday=P.office(config,rule.office_department or destination.number,clock)
         if rule.hours.type~='OfficeHours' then local d,t=clock(config.timezone);open=P.in_hours(rule.hours,d,t) end

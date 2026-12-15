@@ -28,7 +28,7 @@ class pbx_tenants {
         if(!empty($_SESSION['authorized'])&&pbx_onboarding::required($this->db)&&!pbx_onboarding::allowsDomain($this->db,(string)($_SESSION['domain_uuid']??''))){
             $path=parse_url($_SERVER['REQUEST_URI']??'',PHP_URL_PATH);$repair=false;
             foreach(['/app/pbx_onboarding/','/app/pbx_updates/','/app/pbx_backups/','/app/pbx_protection/','/app/pbx_api_keys/','/app/tenant_services/','/core/users/user_profile.php']as $prefix)if(is_string($path)&&str_starts_with($path,$prefix))$repair=true;
-            if(!in_array($path,['/login.php','/logout.php'],true)&&!$repair){header('Location: /app/pbx_onboarding/',true,303);exit;}
+            if(!in_array($path,['/login.php','/logout.php','/api-docs','/api-docs/','/api-docs/index.php'],true)&&!$repair){header('Location: /app/pbx_onboarding/',true,303);exit;}
         }
         if (!$this->installed() || empty($_SESSION['authorized']) || $this->allowed('domain_all')) return;
         $t=$this->tenant(); if (!$t) return;
@@ -38,7 +38,7 @@ class pbx_tenants {
         if ($this->publicSignup($t) && (!is_string($path) || !self::publicApplicationPath($path))) {
             http_response_code(403);exit('Use the OpenWeb PBX Desktop to manage this self-service account. Legacy administration pages are unavailable.');
         }
-        if($this->workspaceOnly() && !str_starts_with($path,'/app/tenant_services/') && !str_starts_with($path,'/app/pbx_setup/') && !str_starts_with($path,'/app/pbx_staff/') && !str_starts_with($path,'/app/pbx_updates/') && !str_starts_with($path,'/app/pbx_protection/') && !str_starts_with($path,'/app/pbx_api_keys/') && !str_starts_with($path,'/app/pbx_reseller/') && !str_starts_with($path,'/core/desktop/') && !in_array($path,['/','/index.php','/login.php','/logout.php','/core/users/user_profile.php','/core/dashboard/','/tenantadmin','/tenantadmin/','/tenantadmin/index.php'],true)) {
+        if($this->workspaceOnly() && !str_starts_with($path,'/app/tenant_services/') && !str_starts_with($path,'/app/pbx_setup/') && !str_starts_with($path,'/app/pbx_staff/') && !str_starts_with($path,'/app/pbx_updates/') && !str_starts_with($path,'/app/pbx_protection/') && !str_starts_with($path,'/app/pbx_api_keys/') && !str_starts_with($path,'/app/pbx_reseller/') && !str_starts_with($path,'/core/desktop/') && !in_array($path,['/','/index.php','/login.php','/logout.php','/core/users/user_profile.php','/core/dashboard/','/tenantadmin','/tenantadmin/','/tenantadmin/index.php','/api-docs','/api-docs/','/api-docs/index.php'],true)) {
             http_response_code(403);exit('Create or open a PBX service from Tenant Services to use this application.');
         }
     }
@@ -51,7 +51,7 @@ class pbx_tenants {
             if (str_starts_with($path,$prefix)) return true;
         }
         return in_array($path,['/','/index.php','/login.php','/logout.php','/core/dashboard/',
-            '/core/dashboard/index.php','/tenantadmin','/tenantadmin/','/tenantadmin/index.php'],true);
+            '/core/dashboard/index.php','/tenantadmin','/tenantadmin/','/tenantadmin/index.php','/api-docs','/api-docs/','/api-docs/index.php'],true);
     }
     public function tenants(): array {
         if ($this->platform()) return $this->query('select t.*, (select count(*) from v_pbx_services s where s.tenant_uuid=t.tenant_uuid) service_count from v_pbx_tenants t order by created_at desc')->fetchAll(PDO::FETCH_ASSOC);
@@ -258,16 +258,26 @@ class pbx_tenants {
     private function domainSetting(string $domain,string $category,string $subcategory,string $type,string $value): void {
         $this->insert('v_domain_settings',['domain_setting_uuid'=>uuid(),'domain_uuid'=>$domain,'domain_setting_category'=>$category,'domain_setting_subcategory'=>$subcategory,'domain_setting_name'=>$type,'domain_setting_value'=>$value,'domain_setting_enabled'=>'true','domain_setting_order'=>100]);
     }
+    protected function managedHostedProvisioning(): bool { return false; }
+    protected function managedHostedNumbers(): array { return []; }
+
     public function provision(array $input, bool $deferCommit = false): string {
         if ($deferCommit && !$this->db->inTransaction()) throw new LogicException('A caller transaction is required.');
         if (!$deferCommit && $this->db->inTransaction()) throw new LogicException('Service provisioning requires its own transaction.');
         if(!$this->allowed('pbx_service_create'))throw new RuntimeException('Service creation permission is required.');
-        $tenant=$this->assertTenant($input['tenant_uuid']??'',true);$template=$this->template($input['template_uuid']??'');
+        $tenant=$this->assertTenant($input['tenant_uuid']??'',true);
+        $managed=$this->managedHostedProvisioning();
+        if(!$managed&&$this->query("select to_regclass('v_pbx_commerce_subscriptions')")->fetchColumn()
+            &&$this->query('select 1 from v_pbx_commerce_subscriptions where tenant_uuid=:id',['id'=>$tenant['tenant_uuid']])->fetchColumn())
+            throw new DomainException('Your hosted plan provisions its own PBX service.');
+        $template=$this->template($input['template_uuid']??'');
         if($template['tenant_uuid']!==null&&$template['tenant_uuid']!==$tenant['tenant_uuid']&&!($this->reseller()&&($tenant['reseller_user_uuid']??null)===($_SESSION['user_uuid']??null)&&$template['tenant_uuid']===($this->tenant()['tenant_uuid']??null)))throw new RuntimeException('This template belongs to another tenant.');
         $name=$this->label($input['service_name']??'');$slug=$this->slug($input['slug']??'');$request=$this->id($input['request_uuid']??'');$c=$template['config'];
         foreach($c['trunks'] as $i=>&$g){foreach(['username','password'] as $key){$v=$input['credentials'][$i][$key]??'';if($v!=='')$g[$key]=$v;}if($g['register']&&($g['username']===''||$g['password']===''))$g['enabled']=false;}unset($g);$c=$this->config($c);
         $entitlements=(bool)$this->query("select 1 from information_schema.tables where table_schema=current_schema() and table_name='v_pbx_service_entitlements'")->fetchColumn();$package=null;$hosted=false;
-        if($entitlements){$policy=$this->query('select * from v_pbx_reseller_settings where singleton')->fetch(PDO::FETCH_ASSOC);$hosted=(bool)$policy['hosted'];$plan=$template['resource_plan_uuid']??($tenant['resource_plan_uuid']??$policy['default_plan_uuid']);
+        if($managed&&!$entitlements)throw new RuntimeException('PBX capacity settings are unavailable.');
+        if($managed){$hosted=true;}
+        elseif($entitlements){$policy=$this->query('select * from v_pbx_reseller_settings where singleton')->fetch(PDO::FETCH_ASSOC);$hosted=(bool)$policy['hosted'];$plan=$template['resource_plan_uuid']??($tenant['resource_plan_uuid']??$policy['default_plan_uuid']);
             if($hosted&&!$this->platform()){$approved=$tenant['resource_plan_uuid']??$policy['default_plan_uuid'];if(!$approved||($plan&&$plan!==$approved))throw new RuntimeException('Ask your administrator to assign a resource package before creating this hosted PBX.');$plan=$approved;}
             if($plan){$package=$this->query('select * from v_pbx_resource_plans where plan_uuid=:id and enabled',['id'=>$this->id($plan)])->fetch(PDO::FETCH_ASSOC);if(!$package)throw new RuntimeException('The template resource package is unavailable.');$c['extension_limit']=(int)$package['extension_limit'];$c['concurrent_calls']=(int)$package['concurrent_calls'];if($c['extension_count']>$c['extension_limit'])throw new RuntimeException('Initial extensions exceed this package.');}
             if($hosted&&$this->reseller()&&!$this->platform()){$ceiling=(new pbx_reseller($this->db))->ceiling();if($ceiling&&($c['extension_limit']>$ceiling['extension_limit']||$c['concurrent_calls']>$ceiling['concurrent_calls']))throw new RuntimeException('This PBX exceeds your operator-approved reseller allowance.');}
@@ -288,7 +298,8 @@ class pbx_tenants {
             if($entitlements)$this->insert('v_pbx_service_entitlements',['domain_uuid'=>$domain,'plan_uuid'=>$package['plan_uuid']??null,'extension_limit'=>$c['extension_limit'],'concurrent_calls'=>$c['concurrent_calls'],'billable'=>$hosted?'true':'false','updated_by'=>$_SESSION['user_uuid']]);
             foreach($c['settings'] as $s)if(!pbx_voicemail_policy::retiredSetting($s['category'],$s['subcategory']))$this->domainSetting($domain,$s['category'],$s['subcategory'],$s['type'],$s['value']);
             if($entitlements){$pid=uuid();$xml='<extension name="OpenWeb resource allowance" continue="true"><condition><action application="set" data="domain_uuid='.$domain.'"/><action application="lua" data="app.lua pbx_setup capacity"/></condition></extension>';$this->insert('v_dialplans',['dialplan_uuid'=>$pid,'domain_uuid'=>$domain,'dialplan_name'=>'OpenWeb resource allowance','dialplan_number'=>'','dialplan_context'=>$realm,'dialplan_order'=>'001','dialplan_continue'=>'true','dialplan_enabled'=>'true','dialplan_xml'=>$xml,'dialplan_description'=>'Package capacity applies once to each caller.']);}
-            $modern=!$deferCommit&&(bool)$this->query("select 1 from information_schema.tables where table_schema=current_schema() and table_name='v_pbx_restore'")->fetchColumn();
+            $modern=(!$deferCommit||$managed)&&(bool)$this->query("select 1 from information_schema.tables where table_schema=current_schema() and table_name='v_pbx_restore'")->fetchColumn();
+            if($managed&&!$modern)throw new RuntimeException('Hosted call policy is unavailable.');
             if(!$modern){
             for($i=0;$i<$c['extension_count'];$i++){$number=(string)($c['extension_start']+$i);pbx_service_codes::assertAvailable($number);$this->insert('v_extensions',['extension_uuid'=>uuid(),'domain_uuid'=>$domain,'extension'=>$number,'password'=>bin2hex(random_bytes(16)),'accountcode'=>$realm,'user_context'=>$realm,'dial_domain'=>$realm,'effective_caller_id_name'=>$c['caller_id_name']?:$tenant['tenant_name'],'effective_caller_id_number'=>$number,'outbound_caller_id_name'=>$c['caller_id_name'],'outbound_caller_id_number'=>$c['caller_id_number'],'enabled'=>'true','directory_visible'=>'true','directory_exten_visible'=>'true','call_timeout'=>'30','max_registrations'=>'1','limit_max'=>'5','limit_destination'=>'!USER_BUSY','extension_type'=>'default','description'=>'Created from '.$template['template_name']]);
                 $this->insert('v_voicemails',['voicemail_uuid'=>uuid(),'domain_uuid'=>$domain,'voicemail_id'=>$number,'voicemail_password'=>null,'voicemail_enabled'=>'true','voicemail_tutorial'=>'true','voicemail_file'=>'attach','voicemail_local_after_email'=>'true']);}
@@ -298,7 +309,7 @@ class pbx_tenants {
                 foreach([['condition','destination_number',$r['pattern'],10],['action','bridge',$bridge,20]] as $detail)$this->insert('v_dialplan_details',['dialplan_detail_uuid'=>uuid(),'domain_uuid'=>$domain,'dialplan_uuid'=>$pid,'dialplan_detail_tag'=>$detail[0],'dialplan_detail_type'=>$detail[1],'dialplan_detail_data'=>$detail[2],'dialplan_detail_order'=>$detail[3],'dialplan_detail_group'=>0,'dialplan_detail_enabled'=>'true']);}
             }
             $this->insert('v_pbx_services',['service_uuid'=>$service,'tenant_uuid'=>$tenant['tenant_uuid'],'domain_uuid'=>$domain,'template_uuid'=>$template['template_uuid'],'template_name'=>$template['template_name'],'template_version'=>$template['version'],'service_name'=>$name,'request_uuid'=>$request,'created_by'=>$_SESSION['user_uuid']]);
-            if($modern){$saved=$_SESSION;try{$_SESSION['domain_uuid']=$domain;$_SESSION['domain_name']=$realm;(new pbx_admin($this->db))->initializeTemplate($realm,$c);}finally{$_SESSION=$saved;}}
+            if($modern){$saved=$_SESSION;try{$_SESSION['domain_uuid']=$domain;$_SESSION['domain_name']=$realm;(new pbx_admin($this->db))->initializeTemplate($realm,$c,$managed?$this->managedHostedNumbers():[]);}finally{$_SESSION=$saved;}}
             if (!$deferCommit) $this->db->commit();
         }catch(Throwable $e){if(!$deferCommit && $this->db->inTransaction())$this->db->rollBack();throw $e;}
         if ($deferCommit) return $service;

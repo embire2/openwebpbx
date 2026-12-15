@@ -13,16 +13,17 @@ def reference(source):
     spec = deepcopy(source)
     spec['info'] = {
         'title': 'OpenWeb PBX Tenant Administration API', 'version': source['info']['version'],
-        'description': 'Manage one tenant and all its CloudPBX services. A tenant-wide key has a tenant_uuid and no domain_uuid. Every request also checks the account current permissions and tenant/PBX availability. This reference excludes instance, reseller and personal-account operations. Registration and managed-domain authority remain in API v1. Full tenant administration never grants another tenant or server-wide settings.'}
+        'description': 'Manage one tenant and all its CloudPBX services. A tenant-wide key has a tenant_uuid and no domain_uuid. The API checks current account permissions and tenant/PBX availability for each administration request. This reference covers tenant operations and version discovery. Public hosted registration is documented at https://openwebpbx.com/api-docs. Full tenant administration never grants another tenant or server-wide settings.'}
     spec['servers'] = [{'url': 'https://call.openweb.co.za/api/v2', 'description': 'This PBX installation. Use its API Keys page to create a tenant-scoped key.'}]
     spec['paths'] = {}
     for path, methods in source['paths'].items():
         selected = {method: deepcopy(operation) for method, operation in methods.items()
-                    if operation.get('x-required-scope') in [*TENANT_SCOPES, 'any']}
+                    if path == '/version' or operation.get('x-required-scope') in [*TENANT_SCOPES, 'any']}
         if selected:
             spec['paths'][path] = selected
     # Delegation from a full-tenant key is limited to this profile's nine scopes.
     spec['components']['schemas']['KeyCreate']['properties']['scopes']['items']['enum'] = TENANT_SCOPES
+    spec['components']['securitySchemes'].pop('registrationToken', None)
     spec['x-tenant-admin-scopes'] = TENANT_SCOPES
     # Keep only schemas actually referenced by the selected operations.
     required = set()

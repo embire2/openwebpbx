@@ -4,13 +4,14 @@ local Database=require 'resources.functions.database'
 local json=require 'resources.functions.lunajson'
 local db=Database.new('system');local api=freeswitch.API()
 local P=loadfile(scripts_dir..'/app/pbx_setup/policy.lua')()
+local hosted_outbound=loadfile(scripts_dir..'/app/pbx_setup/hosted_outbound.lua')()
 local registered=loadfile(scripts_dir..'/app/pbx_setup/registered.lua')()
 local realms=loadfile(scripts_dir..'/app/xml_handler/resources/scripts/directory/contact_realms.lua')()
 local recorder=loadfile(scripts_dir..'/app/pbx_greetings/recording.lua')()
 local id=argv and argv[1] or ''
 local function uuid(v)return type(v)=='string' and #v==36 and v:match('^[a-f0-9%-]+$')end
 if not uuid(id) then db:release();return end
-local greeting,config,call,partial,finished
+local greeting,config,call,partial,finished,claim
 local function q(sql,args,callback)return db:query(sql,args,callback)end
 local function fail(message)
     if greeting then q([[update v_pbx_greetings set state='failed',last_result=:message,lease_until=null,updated_at=now()
@@ -29,13 +30,15 @@ local function run()
     local target=greeting.target_number;local owner=config.users[greeting.caller_extension]
     if not owner or not owner.enabled then fail('The calling extension is unavailable.');return end
     local contact
+    local plan,canonical
     local user=config.users[target]
     if user then
         if not user.enabled then fail('The recording extension is disabled.');return end
         contact=registered(db,api,P,greeting.domain_uuid,user,config.realm)
         if contact then contact='[domain_uuid='..greeting.domain_uuid..',domain_name='..config.realm..',rtp_secure_media=optional:AES_CM_128_HMAC_SHA1_80,origination_caller_id_name=Greetings,origination_caller_id_number='..owner.number..']'..contact end
     elseif type(target)=='string' and target:match('^%+?%d+$') and #target>=7 and #target<=19 then
-        local rule=P.outbound(config,target,greeting.caller_extension)
+        local rule
+        rule,target,plan,canonical=hosted_outbound.route(db,P,config,greeting.domain_uuid,target,greeting.caller_extension)
         if rule then
             for _,route in ipairs(rule.routes or {}) do
                 local trunk=config.trunks[tostring(route.trunk_id)];local native
@@ -52,6 +55,10 @@ local function run()
     end
     if not contact or contact:sub(1,1)~='[' then fail('The recording phone is offline or its outside-call route is unavailable.');return end
     contact=contact:gsub('^%[','[origination_uuid='..greeting.call_uuid..',leg_timeout=45,ignore_early_media=true,',1)
+    if not user then
+        contact,claim=hosted_outbound.prepare(db,api,greeting.domain_uuid,plan,canonical,contact,greeting.call_uuid)
+        if not contact then fail('The hosted outside-call allowance is unavailable.');return end
+    end
     call=freeswitch.Session(contact)
     if not call:ready() then fail('The recording phone did not answer.');return end
     if call:getVariable('uuid')~=greeting.call_uuid then fail('The recording call identity changed.');return end
@@ -103,5 +110,6 @@ end
 local ok=pcall(run)
 if not ok then fail('The greeting could not be saved. No existing greetings were changed. Choose Retry.') end
 if call and call:ready() then call:hangup() end
+hosted_outbound.done(db,api,claim)
 if partial and not finished then os.remove(partial) end
 db:release()

@@ -2,6 +2,7 @@
 require 'resources.functions.config'
 local Database=require 'resources.functions.database';local json=require 'resources.functions.lunajson'
 local P=loadfile(scripts_dir..'/app/pbx_setup/policy.lua')();local registered=loadfile(scripts_dir..'/app/pbx_setup/registered.lua')()
+local hosted=loadfile(scripts_dir..'/app/pbx_setup/hosted_outbound.lua')()
 local domain,trunk,owner,number,id=argv[1],argv[2],argv[3],argv[4],argv[5]
 local function uuid(v)return type(v)=='string' and #v==36 and v:match('^[a-f0-9%-]+$')end
 if not uuid(domain) or not uuid(id) or not trunk or not trunk:match('^[%w%-]+$') or #trunk>40 or not owner or not owner:match('^%d%d%d*$') or #owner>10 or not number or not number:match('^%+?%d+$') or #number>32 then return end
@@ -16,11 +17,11 @@ local ok=pcall(function()
     local u=config and config.users[owner];if not u or not u.enabled or config.users[number] or P.emergency(config,number) then return end
     for _,kind in ipairs({'queues','ring_groups','receptionists','scripts','specials'}) do if P.find(config[kind],number) then return end end
     local live_contact=registered(db,api,P,domain,u,config.realm);if not live_contact then return end
-    local rule=P.outbound(config,number,owner);local selected
+    local rule,dialled=hosted.route(db,P,config,domain,number,owner);local selected
     if not rule then return end
     for _,r in ipairs(rule.routes) do local t=config.trunks[tostring(r.trunk_id)];local native
         if t then db:query('select enabled,register,from_domain,from_user,username,proxy,outbound_proxy,register_transport,profile from v_gateways where domain_uuid=:d and gateway_uuid=:id',{d=domain,id=t.gateway_uuid},function(row)native=row end) end
-        if t and native and P.gateway_available(native,api:execute('sofia','status gateway '..t.gateway_uuid)) and P.outbound_leg(t,r,number,u,owner,domain,config.realm,native,config) then selected=tostring(r.trunk_id);break end
+        if t and native and P.gateway_available(native,api:execute('sofia','status gateway '..t.gateway_uuid)) and P.outbound_leg(t,r,dialled,u,owner,domain,config.realm,native,config) then selected=tostring(r.trunk_id);break end
     end
     if tostring(rule.routes[1].trunk_id)~=trunk or not selected or selected~=trunk then return end
     local vars='origination_uuid='..id..',domain_uuid='..domain..',domain_name='..config.realm..',originate_timeout=30,call_timeout=30,absolute_timeout=180,ignore_early_media=true,rtp_secure_media=optional:AES_CM_128_HMAC_SHA1_80,origination_caller_id_name=First Call Test,origination_caller_id_number='..owner

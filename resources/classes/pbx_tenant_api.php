@@ -101,6 +101,12 @@ class pbx_tenant_api {
         $this->q('insert into v_pbx_api_audit(audit_uuid,tenant_uuid,user_uuid,action,target_uuid) values(:id,:tenant,:user,:action,:target)',
             ['id'=>uuid(),'tenant'=>$account['tenant_uuid']??null,'user'=>$account['user_uuid']??null,'action'=>$action,'target'=>$target]);
     }
+    protected function registrationFlow(): string { return 'tenant'; }
+    protected function hasRegistrationFlows(): bool {
+        return (bool)$this->q("select to_regclass('v_pbx_commerce_signups')")->fetchColumn();
+    }
+    protected function verifiedRegistration(array $registration, array $account): void {}
+
     public function register(array $input,string $ip): array {
         if (!$this->policy['registration_enabled']) $this->fail(403,'registration_disabled','Public registration is not enabled on this instance.');
         $this->fields($input,['tenant_name','slug','email','password','accept_terms'],['tenant_name','slug','email','password','accept_terms']);
@@ -119,10 +125,11 @@ class pbx_tenant_api {
             if (!$exists) {
                 // Each retry invalidates older codes for this email; it never
                 // changes a live identity or reserves a public DNS address.
-                $this->q('delete from v_pbx_api_registrations where lower(email)=:email and verified_at is null',['email'=>$email]);
+                $flow=$this->hasRegistrationFlows()?['flow'=>$this->registrationFlow()]:[];
+                $this->q('delete from v_pbx_api_registrations where lower(email)=:email and verified_at is null'.($flow?' and registration_flow=:flow':''),['email'=>$email]+$flow);
                 $registration=['registration_uuid'=>uuid(),'tenant_name'=>$name,'slug'=>$slug,'email'=>$email];
-                $this->q("insert into v_pbx_api_registrations(registration_uuid,tenant_name,slug,email,password_hash,verification_hash,expires_at) values(:id,:name,:slug,:email,:password,:token,now()+interval '30 minutes')",
-                    ['id'=>$registration['registration_uuid'],'name'=>$name,'slug'=>$slug,'email'=>$email,'password'=>$passwordHash,'token'=>hash('sha256',$token)]);
+                $this->q("insert into v_pbx_api_registrations(registration_uuid,tenant_name,slug,email,password_hash,verification_hash,expires_at".($flow?',registration_flow':'').") values(:id,:name,:slug,:email,:password,:token,now()+interval '30 minutes'".($flow?',:flow':'').")",
+                    ['id'=>$registration['registration_uuid'],'name'=>$name,'slug'=>$slug,'email'=>$email,'password'=>$passwordHash,'token'=>hash('sha256',$token)]+$flow);
                 $this->queueVerification($registration,$token);
             }
             $this->db->commit(); return self::SIGNUP_RESPONSE;
@@ -136,7 +143,8 @@ class pbx_tenant_api {
         $this->db->beginTransaction();
         try {
             $this->q("select pg_advisory_xact_lock(hashtextextended('openweb-api-signup',0))");
-            $r=$this->q('select * from v_pbx_api_registrations where verification_hash=:hash and verified_at is null and expires_at>now() for update',['hash'=>hash('sha256',$token)])->fetch(PDO::FETCH_ASSOC);
+            $flow=$this->hasRegistrationFlows()?['flow'=>$this->registrationFlow()]:[];
+            $r=$this->q('select * from v_pbx_api_registrations where verification_hash=:hash and verified_at is null and expires_at>now()'.($flow?' and registration_flow=:flow':'').' for update',['hash'=>hash('sha256',$token)]+$flow)->fetch(PDO::FETCH_ASSOC);
             if (!$r || !password_verify($password,$r['password_hash'])) $this->fail(400,'verification_invalid','The verification code or registration password is invalid or expired.');
             if ((int)$this->q('select count(*) from v_pbx_api_registrations where verified_at is not null')->fetchColumn()>=$this->policy['max_public_tenants']) $this->fail(503,'registration_capacity','New tenant registration is temporarily at capacity.');
             if ($this->q('select 1 from v_users where lower(username)=:email or lower(user_email)=:email union all select 1 from v_pbx_tenants where lower(invite_email)=:email or slug=:slug limit 1',['email'=>$r['email'],'slug'=>$r['slug']])->fetchColumn()) $this->fail(409,'registration_conflict','The requested company name or account is unavailable. Contact the instance administrator.');
@@ -150,11 +158,11 @@ class pbx_tenant_api {
             $this->q('insert into v_pbx_tenants(tenant_uuid,tenant_name,slug,home_domain_uuid,owner_user_uuid,invite_email,service_limit) values(:id,:name,:slug,:domain,:user,:email,:limit)',
                 ['id'=>$tenant,'name'=>$r['tenant_name'],'slug'=>$r['slug'],'domain'=>$domain,'user'=>$user,'email'=>$r['email'],'limit'=>$this->policy['service_limit']]);
             $this->q('update v_pbx_api_registrations set verified_at=now(),tenant_uuid=:tenant,verification_hash=null,password_hash=\'\' where registration_uuid=:id',['tenant'=>$tenant,'id'=>$r['registration_uuid']]);
-            $account=$this->owner($tenant,$user);$issued=$this->issueToken($account,'Initial API key',90);$this->audit($account,'tenant_registered',$tenant);
+            $account=$this->owner($tenant,$user);$this->verifiedRegistration($r,$account);$issued=$this->issueToken($account,'Initial API key',90);$this->audit($account,'tenant_registered',$tenant);
             $this->db->commit();return ['tenant'=>$this->tenantView($account)]+$issued;
         }catch(Throwable $ex){if($this->db->inTransaction())$this->db->rollBack();throw $ex;}
     }
-    private function owner(string $tenant,string $user): array {
+    protected function owner(string $tenant,string $user): array {
         $r=$this->q("select t.tenant_uuid,t.tenant_name,t.slug,t.invite_email,t.home_domain_uuid,t.service_limit,t.owner_user_uuid user_uuid
             from v_pbx_tenants t join v_users u on u.user_uuid=t.owner_user_uuid and u.user_uuid=:user
             where t.tenant_uuid=:tenant and t.enabled=true and u.user_enabled='true'
@@ -170,7 +178,7 @@ class pbx_tenant_api {
         $out=['token_uuid'=>$r['token_uuid']]; foreach(['created_at','expires_at','revoked_at','last_used_at'] as $key)$out[$key]=isset($r[$key])?(new DateTimeImmutable($r[$key]))->format(DATE_RFC3339):null;
         $out['name']=$r['token_name'];return $out;
     }
-    private function issueToken(array $account,string $name,int $days): array {
+    protected function issueToken(array $account,string $name,int $days): array {
         if (!$this->db->inTransaction()) throw new LogicException('Token issuance requires a transaction.');
         $this->q('select tenant_uuid from v_pbx_tenants where tenant_uuid=:tenant for update',['tenant'=>$account['tenant_uuid']]);
         if ((int)$this->q('select count(*) from v_pbx_api_tokens where tenant_uuid=:tenant and user_uuid=:user and revoked_at is null and expires_at>now()',['tenant'=>$account['tenant_uuid'],'user'=>$account['user_uuid']])->fetchColumn()>=10) $this->fail(409,'token_limit','Revoke an unused API key before creating another.');
@@ -180,6 +188,7 @@ class pbx_tenant_api {
         $this->audit($account,'token_created',$row['token_uuid']);
         return ['access_token'=>$secret,'token_type'=>'Bearer','expires_at'=>(new DateTimeImmutable($row['expires_at']))->format(DATE_RFC3339),'token'=>$this->tokenView($row)];
     }
+    protected function authorizeLogin(array $account): void {}
     public function login(array $input,string $ip): array {
         $this->fields($input,['email','password'],['email','password']);$email=$this->email($input['email']);
         if(!is_string($input['password'])||strlen($input['password'])<1||strlen($input['password'])>72||preg_match('/[\x00-\x1f\x7f]/',$input['password']))$this->fail(401,'invalid_credentials','The email or password is incorrect.');
@@ -189,7 +198,7 @@ class pbx_tenant_api {
         $dummy='$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi.';
         if(!password_verify($input['password'],$r['password']??$dummy)||!$r)$this->fail(401,'invalid_credentials','The email or password is incorrect.');
         $this->db->beginTransaction();try{
-            $a=$this->owner($r['tenant_uuid'],$r['user_uuid']);$issued=$this->issueToken($a,'Login API key',90);$this->db->commit();return ['tenant'=>$this->tenantView($a)]+$issued;
+            $a=$this->owner($r['tenant_uuid'],$r['user_uuid']);$this->authorizeLogin($a);$issued=$this->issueToken($a,'Login API key',90);$this->db->commit();return ['tenant'=>$this->tenantView($a)]+$issued;
         }catch(Throwable $ex){if($this->db->inTransaction())$this->db->rollBack();throw $ex;}
     }
     public function authenticate(string $authorization): array {

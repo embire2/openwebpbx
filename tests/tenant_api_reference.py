@@ -16,7 +16,10 @@ for path,operations in actual['paths'].items():
     assert not path.startswith(('/instance','/resellers','/me','/staff'))
     for method,operation in operations.items():
         assert operation==source['paths'][path][method]
-        assert operation['x-required-scope'] in [*export.TENANT_SCOPES,'any']
+        if path == '/version':
+            assert method == 'get' and operation['security'] == []
+        else:
+            assert operation['x-required-scope'] in [*export.TENANT_SCOPES,'any']
         checks+=2
         for content in operation.get('requestBody',{}).get('content',{}).values():
             if 'example' in content:

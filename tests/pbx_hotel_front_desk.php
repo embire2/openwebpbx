@@ -13,7 +13,7 @@ class settings { public static function clear_cache(): void {} }
 class cache { public function delete(string $key): void {} }
 
 $root = dirname(__DIR__);
-foreach (['pbx_setup','pbx_tenants','pbx_departments','pbx_staff_access','pbx_staff_accounts','pbx_operations','token'] as $class) {
+foreach (['pbx_setup','pbx_tenants','pbx_departments','pbx_staff_access','pbx_staff_accounts','pbx_operations','pbx_hotel_minibar','pbx_access_keys','pbx_account_api','token'] as $class) {
     require $root.'/resources/classes/'.$class.'.php';
 }
 class pbx_paths { public static function host(): string { return 'test-hotel.invalid'; } }
@@ -173,6 +173,14 @@ SQL);
         $operation->hotelAction($fields + ['action'=>$action,'number'=>$number,'room_revision'=>$rooms()[$number]['revision'] ?? ''],true);
     };
     $check(count($rooms())===2 && $operation->rooms('East 101','clean')[0]['number']==='101','Room search stays within complete departmental membership');
+    $receptionApiKey=['domain_uuid'=>$a,'owner_user_uuid'=>$staff['receptionist'],'scopes'=>['staff:read','staff:write']];
+    $receptionApi = new pbx_account_api($db,$receptionApiKey);
+    $readApi = new pbx_account_api($db,array_replace($receptionApiKey,['scopes'=>['staff:read']]));
+    $apiRooms = $readApi->handle('GET','/staff/hotel',[]);
+    $check(array_column($apiRooms['rooms'],'number')===['100','101'],'Hotel API accounts read only permitted rooms');
+    $refuse(fn()=>$readApi->handle('POST','/staff/hotel/room-action',['action'=>'check_out','number'=>'100']),pbx_api_access_denied::class,'Read-only account key cannot mutate a room');
+    $refuse(fn()=>$receptionApi->handle('POST','/staff/hotel/room-action',['action'=>'check_out','number'=>'100','room_revision'=>$rooms()['100']['revision']]),InvalidArgumentException::class,'API checkout also requires explicit mailbox clearing confirmation');
+    $refuse(fn()=>$receptionApi->handle('POST','/staff/hotel/room-action',['action'=>'check_in','number'=>'102','room_revision'=>'','guest_name'=>'Outside department']),pbx_staff_denied::class,'Hotel account API enforces department membership');
     $check($operation->events()[0]['detail']==='' && $operation->events()[0]['staff_name']==='admin@example.invalid','Legacy guest name hidden from activity and actor traceable');
     $refuse(fn()=>$act('check_in','102',['guest_name'=>'Blocked']),pbx_staff_denied::class,'Foreign department write refused');
     $refuse(fn()=>$act('check_in','103',['guest_name'=>'Blocked']),pbx_staff_denied::class,'Shared room requires access to all its departments');
@@ -229,7 +237,8 @@ SQL);
         !str_contains($html,'Wake-up Calls') && !str_contains($html,'Recent Activity'),'Housekeeping markup includes only permitted room controls');
     $roomInput = ['number'=>'101','room_revision'=>$houseRooms['101']['revision'],'room_status'=>'maintenance','do_not_disturb'=>'1'];
     $refuse(fn()=>$housekeeping->hotelAction(['action'=>'room_settings']+$roomInput,true),pbx_staff_denied::class,'Housekeeping cannot edit reception settings');
-    $housekeeping->hotelAction(['action'=>'housekeeping_status']+$roomInput,true);
+    $housekeepingApi=new pbx_account_api($db,['domain_uuid'=>$a,'owner_user_uuid'=>$staff['housekeeping'],'scopes'=>['staff:read','staff:write']]);
+    $check($housekeepingApi->handle('POST','/staff/hotel/room-action',['action'=>'housekeeping_status']+$roomInput)['saved'],'Housekeeping can save its allowed room status through the API');
     $refuse(fn()=>$housekeeping->hotelAction(['action'=>'housekeeping_status']+$roomInput,true),InvalidArgumentException::class,'A duplicate housekeeping form cannot create repeated entries');
     $desk = $query("select guest_name,do_not_disturb,room_status from v_pbx_hotel_rooms where domain_uuid=? and number='101'",[$a])->fetch(PDO::FETCH_ASSOC);
     $check($desk===['guest_name'=>'New Guest','do_not_disturb'=>false,'room_status'=>'maintenance'],'Housekeeping does not change guest identity or DND');
@@ -242,9 +251,11 @@ SQL);
     $refuse(fn()=>(new pbx_operations($db))->rooms(),pbx_staff_denied::class,'Ordinary staff cannot list rooms');
     $login($staff['housekeeping'],$b);
     $refuse(fn()=>(new pbx_operations($db))->rooms(),pbx_staff_denied::class,'Same-number room cannot cross a tenant');
+    $refuse(fn()=>$receptionApi->handle('GET','/staff/hotel',[]),pbx_api_access_denied::class,'Hotel API account keys cannot switch context');
     $login($staff['housekeeping'],$a);
     $query('update v_pbx_staff_roles set enabled=false where user_uuid=?',[$staff['housekeeping']]);
     $refuse(fn()=>(new pbx_operations($db))->rooms(),pbx_staff_denied::class,'Role revocation applies to the next request');
+    $refuse(fn()=>$housekeepingApi->handle('GET','/staff/hotel',[]),pbx_api_access_denied::class,'Hotel API also checks current roles after revocation');
 
     $formKey = '/app/pbx_staff/index.php';
     $form = new token;

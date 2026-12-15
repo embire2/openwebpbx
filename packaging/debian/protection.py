@@ -176,6 +176,10 @@ def inventory(domains, rows):
 
 
 def create_tenant(settings, tenant, destination, password, *, key_file=None, version=None):
+    if (full.query(settings, "select to_regclass('v_pbx_commerce_subscriptions') is not null") == 't'
+            and full.query(settings, 'select exists(select 1 from v_pbx_commerce_subscriptions where tenant_uuid='
+                           + full.literal(tenant) + ')') == 't'):
+        raise full.BackupError('The hosting operator manages recovery for this hosted plan.')
     domains = domain_scope(settings, tenant)
     rows = snapshot_rows(settings, tenant, domains)
     files = inventory(domains, rows)
@@ -409,6 +413,10 @@ def recover_tenant_journals(settings):
 
 
 def restore_tenant(settings, tenant, source, password, job, *, key_file=None, version=None, check_calls=True):
+    if (full.query(settings, "select to_regclass('v_pbx_commerce_subscriptions') is not null") == 't'
+            and full.query(settings, 'select exists(select 1 from v_pbx_commerce_subscriptions where tenant_uuid='
+                           + full.literal(tenant) + ')') == 't'):
+        raise full.BackupError('The hosting operator manages recovery for this hosted plan.')
     with verified_tenant(settings, tenant, source, password, key_file=key_file, version=version) as (extracted, body):
         domains = body['domains']; selected = order_tables(settings, body['tables'])
         current_ownership(settings,tenant,body)

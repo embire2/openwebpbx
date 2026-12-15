@@ -59,6 +59,16 @@ class pbx_reseller_api {
         'history'=>['GET','pbx:read','Paginated call history'],
         'routing-destinations'=>['GET','pbx:read','List available destinations for call routing'],
         'queue-report'=>['GET','pbx:read','Queue and callback statistics'],
+        'vc-recordings'=>['GET','pbx:read','List recent Voice & Chat destination recordings'],
+        'vc-recording-settings'=>['GET','pbx:read','Read this PBX recording notification setting'],
+        'vc-recording-settings-save'=>['POST','pbx:write','Set or clear the recording notification email'],
+        'system-health'=>['GET','pbx:read','Read PBX diagnostics without exposing instance details to PBX-scoped keys'],
+        'hotel-phone-settings'=>['GET','pbx:read','Read guest wake-up and housekeeping phone settings'],
+        'hotel-phone-settings-save'=>['POST','pbx:write','Save hotel phone menu codes and allowed staff phones'],
+        'hotel-minibar'=>['GET','pbx:read','List minibar rooms, items and recent charge activity'],
+        'hotel-minibar-item'=>['POST','pbx:write','Save a minibar catalogue item'],
+        'hotel-minibar-folio'=>['POST','pbx:write','Link a room stay to its hotel folio'],
+        'hotel-minibar-charge'=>['POST','pbx:write','Submit an idempotent minibar charge for an active stay'],
         'media'=>['GET','pbx:read','Paginated recordings, voicemail and prompts'],
         'credentials'=>['POST','credentials:read','Read an extension phone configuration'],
         'call-control'=>['POST','calls:control','Transfer, pickup, park, retrieve or end a call'],
@@ -147,6 +157,12 @@ class pbx_reseller_api {
             $out[$k]=self::publicData($v);
         }return $out;
     }
+    private static function didRule(array $rule,array $config): array {
+        $rule['scheduled_routes']=pbx_did_schedule::formRows($rule['scheduled_routes']??[],$config);
+        $rule['schedule_timezone']=$config['timezone']??'UTC';
+        $rule['record_all_calls']=filter_var($rule['record_all_calls']??false,FILTER_VALIDATE_BOOLEAN);
+        return $rule;
+    }
     public static function publicConfig(array $config): array {
         $out=array_intersect_key($config,array_flip(['realm','timezone','origin','company_name','phone_domain','number_country_code','caller_id_name','caller_id_number','users','trunks','queues','ring_groups','receptionists','departments','inbound_rules','outbound_rules','contacts','specials','scripts']));
         $fields=[
@@ -156,6 +172,9 @@ class pbx_reseller_api {
         ];
         foreach($fields as $collection=>$allowed)foreach($out[$collection]??[] as $id=>$row){if(!is_array($row)){unset($out[$collection][$id]);continue;}$out[$collection][$id]=array_intersect_key($row,array_flip($allowed));}
         foreach($out['trunks']??[] as $id=>$row)if(isset($row['options']))$out['trunks'][$id]['options']=array_intersect_key(is_array($row['options'])?$row['options']:[],array_flip(['schema','allow_incoming','allow_outgoing','support_reinvite','scope_department','connection_pending','transport','register','registration','registration_expiry','proxy_port','registrar_port','outbound_proxy_port','supports_reinvite','supports_replaces','pbx_delivers_audio','stun','srtp','srtp_mode','media_encryption','codec','codecs','direction','incoming','outgoing','number_format','use_ip_auth','force_contact','rport']));
+        foreach($out['inbound_rules']??[] as $id=>$rule){
+            if(is_array($rule))$out['inbound_rules'][$id]=self::didRule($rule,$config);
+        }
         return self::publicData($out);
     }
     private function upload(): array {$file=$_FILES['file']??$_FILES['backup']??null;if(!is_array($file)||!is_string($file['tmp_name']??null)||!is_uploaded_file($file['tmp_name']))throw new InvalidArgumentException('Upload the file in a multipart request.');return $file;}
@@ -203,11 +222,11 @@ class pbx_reseller_api {
         return $result;
     }
     private function dispatch(string $method,string $route,array $in): mixed {
-        if($method==='GET'&&$route==='/capabilities')return ['api_version'=>'2.1','software_version'=>pbx_updates::version(),'scopes'=>$this->key['scopes'],'boundary'=>['tenant_uuid'=>$this->key['tenant_uuid'],'domain_uuid'=>$this->key['domain_uuid'],'account_only'=>$this->key['account_only']],'account_endpoints'=>pbx_account_api::ROUTES,'documentation'=>pbx_paths::url().'/api-docs'];
+        if($method==='GET'&&$route==='/capabilities')return ['api_version'=>pbx_api_version::VERSION,'software_version'=>pbx_updates::version(),'scopes'=>$this->key['scopes'],'boundary'=>['tenant_uuid'=>$this->key['tenant_uuid'],'domain_uuid'=>$this->key['domain_uuid'],'account_only'=>$this->key['account_only']],'account_endpoints'=>pbx_account_api::ROUTES,'documentation'=>pbx_paths::url().'/api-docs'];
         if($this->key['account_only']&&!in_array($route,['/','/keys'],true)&&!str_starts_with($route,'/keys/')&&!str_starts_with($route,'/me')&&!str_starts_with($route,'/staff/'))throw new pbx_api_access_denied('Use your account key with personal or department endpoints.');
         if(str_starts_with($route,'/me')||str_starts_with($route,'/staff/'))return (new pbx_account_api($this->db,$this->key))->handle($method,$route,$in);
         if($this->key['domain_uuid']&&!str_starts_with($route,'/pbx/')&&!in_array($route,['/','/keys'],true)&&!str_starts_with($route,'/keys/'))throw new pbx_api_access_denied('Use this service key with its PBX endpoints.');
-        if($method==='GET'&&$route==='/')return ['version'=>'2','software_version'=>pbx_updates::version(),'pbx_resources'=>self::RESOURCES,'operations'=>self::OPERATIONS,'account_endpoints'=>pbx_account_api::ROUTES,'documentation'=>pbx_paths::url().'/api-docs','key'=>['id'=>$this->key['key_uuid'],'tenant_uuid'=>$this->key['tenant_uuid'],'domain_uuid'=>$this->key['domain_uuid'],'scopes'=>$this->key['scopes'],'expires_at'=>$this->key['expires_at']]];
+        if($method==='GET'&&$route==='/')return ['version'=>'2','api_version'=>pbx_api_version::VERSION,'software_version'=>pbx_updates::version(),'pbx_resources'=>self::RESOURCES,'operations'=>self::OPERATIONS,'account_endpoints'=>pbx_account_api::ROUTES,'documentation'=>pbx_paths::url().'/api-docs','key'=>['id'=>$this->key['key_uuid'],'tenant_uuid'=>$this->key['tenant_uuid'],'domain_uuid'=>$this->key['domain_uuid'],'scopes'=>$this->key['scopes'],'expires_at'=>$this->key['expires_at']]];
         if(preg_match('~^/setup/(options|review|draft|create|import-review|import-preview|import-create)$~D',$route,$sm)) {
             $this->need($method==='GET'?'templates:read':'templates:write');$this->permission('pbx_service_create');$setup=new pbx_api_setup($this->db,$this->key);$id=self::text($in,'id');
             if($method==='GET'&&$sm[1]==='options')return self::publicData($setup->options());
@@ -282,6 +301,13 @@ class pbx_reseller_api {
                 }
             }
             if($name==='actions'&&isset(self::OPERATIONS[$id])){[$expected,$scope]=self::OPERATIONS[$id];if($method!==$expected)throw new InvalidArgumentException('Use '.$expected.' for this operation.');$this->need($scope);$value=$this->operation($id,$in);return $value instanceof pbx_api_file?$value:(in_array($id,['credentials','phone-qr','phone-qr-reset','meeting-host','meeting-create','meeting-invite','staff-grant','staff-renew'],true)?$value:self::publicData($value));}
+            if($name==='vc-recording-audio'&&$method==='GET'){
+                $this->need('pbx:read');
+                $domain=$this->vcRecordingDomain();
+                $path=pbx_vc_recordings::audio($this->db,$domain,$id);
+                if($path===null)throw new OutOfBoundsException('The recording is unavailable or has expired.');
+                return $this->audio(['file_path'=>$path]);
+            }
             if($name==='audio'&&$method==='GET'){$this->need('pbx:read');return $this->audio((new pbx_admin($this->db))->mediaFile($id));}
             if($name==='greeting-audio'&&$method==='GET'){$this->need('pbx:read');return $this->audio((new pbx_greetings($this->db))->media($id));}
         }
@@ -325,6 +351,12 @@ class pbx_reseller_api {
         }
         throw new OutOfBoundsException('This instance API endpoint is unavailable.');
     }
+    private function vcRecordingDomain(): string {
+        $scope=new pbx_staff_access($this->db);
+        if(!$scope->owner())throw new pbx_api_access_denied('PBX administrator access is required.');
+        if(!pbx_vc_recordings::ready($this->db))throw new DomainException('VC Recordings is unavailable on this installation.');
+        return $scope->domain;
+    }
     private function operation(string $name,array $in): mixed {
         $id=self::text($in,'id');$number=self::text($in,'number','',32);$trunk=self::text($in,'trunk');$page=self::integer($in,'page');
         switch($name) {
@@ -339,6 +371,43 @@ class pbx_reseller_api {
             case 'network':return (new pbx_core($this->db))->network();
             case 'history':return (new pbx_admin($this->db))->history($page,self::text($in,'owner_number','',33));
             case 'queue-report':return (new pbx_core($this->db))->queueReport(self::integer($in,'days',1,90));
+            case 'vc-recordings':
+                $rows=pbx_vc_recordings::listing($this->db,$this->vcRecordingDomain(),$page,25);
+                $hasNext=count($rows)>25;
+                if($hasNext)array_pop($rows);
+                return ['recordings'=>$rows,'page'=>$page,'page_size'=>25,'has_next'=>$hasNext];
+            case 'vc-recording-settings':
+                return ['email'=>pbx_vc_recordings::email($this->db,$this->vcRecordingDomain())];
+            case 'vc-recording-settings-save':
+                if(!array_key_exists('email',$in)||!is_string($in['email']))throw new InvalidArgumentException('Supply email as a string. Use an empty string to disable notifications.');
+                pbx_vc_recordings::saveEmail($this->db,$this->vcRecordingDomain(),self::text($in,'email','',254));
+                break;
+            case 'system-health':
+                if(PHP_OS_FAMILY!=='Linux')throw new DomainException('System diagnostics require Debian.');
+                $instance=$this->key['instance']&&in_array('system:manage',$this->key['scopes'],true);
+                return (new pbx_system_health($this->db))->snapshot((string)$_SESSION['domain_uuid'],$instance);
+            case 'hotel-phone-settings':
+                $phone=new pbx_hotel_phone($this->db);
+                return ['settings'=>$phone->settings(),'available_staff_phones'=>$phone->phoneChoices()];
+            case 'hotel-phone-settings-save':
+                foreach(['wake_code','housekeeping_code','housekeeping_phones'] as $field){
+                    if(!array_key_exists($field,$in))throw new InvalidArgumentException('Send both codes and the staff phone list.');
+                }
+                (new pbx_hotel_phone($this->db))->save($in);
+                break;
+            case 'hotel-minibar':
+                return (new pbx_hotel_minibar($this->db))->dashboard(new pbx_staff_access($this->db));
+            case 'hotel-minibar-item':
+                $minibar=new pbx_hotel_minibar($this->db);
+                if(!is_bool($in['enabled']??null))throw new InvalidArgumentException('Choose enabled true or false.');
+                $in['enabled']=$in['enabled']?'1':'0';
+                $minibar->saveItem(new pbx_staff_access($this->db),$in);
+                break;
+            case 'hotel-minibar-folio':
+                (new pbx_hotel_minibar($this->db))->linkFolio(new pbx_staff_access($this->db),$in);
+                break;
+            case 'hotel-minibar-charge':
+                return ['event_uuid'=>(new pbx_hotel_minibar($this->db))->submit(new pbx_staff_access($this->db),$in)];
             case 'media':return (new pbx_admin($this->db))->media(self::text($in,'category','recordings'),$page);
             case 'credentials':return (new pbx_admin($this->db))->credentials($number);
             case 'call-control':return ['message'=>(new pbx_core($this->db))->control($in)];
@@ -352,8 +421,18 @@ class pbx_reseller_api {
             case 'provider-check':return (new pbx_admin($this->db))->checkTrunkProvider($trunk);
             case 'add-provider':return (new pbx_admin($this->db))->addProvider($in);
             case 'connect-provider':return ['connected'=>(new pbx_admin($this->db))->connectProvider($trunk,$in)];
-            case 'did-editor':$editor=(new pbx_did_routes($this->db))->editor($id?:'new',$trunk);$editor['config']=self::publicConfig($editor['config']);return $editor;
-            case 'trunk-incoming':$snapshot=(new pbx_trunk_routes($this->db))->snapshot($trunk);$snapshot['config']=self::publicConfig($snapshot['config']);return $snapshot;
+            case 'did-editor':
+                $editor=(new pbx_did_routes($this->db))->editor($id?:'new',$trunk);
+                $editor['schedule_timezone']=$editor['config']['timezone']??'UTC';
+                $editor['rule']=self::didRule($editor['rule'],$editor['config']);
+                $editor['config']=self::publicConfig($editor['config']);
+                return $editor;
+            case 'trunk-incoming':
+                $snapshot=(new pbx_trunk_routes($this->db))->snapshot($trunk);
+                foreach($snapshot['rules'] as &$row)$row['rule']=self::didRule($row['rule'],$snapshot['config']);
+                unset($row);
+                $snapshot['config']=self::publicConfig($snapshot['config']);
+                return $snapshot;
             case 'add-trunk-number':return ['id'=>(new pbx_admin($this->db))->addTrunkNumber($trunk,$in)];
             case 'enable-call-features':(new pbx_admin($this->db))->enableCallFeatures();break;
             case 'greetings':
@@ -369,7 +448,9 @@ class pbx_reseller_api {
             case 'call-me-back':return (new pbx_call_me_back($this->db))->dashboard();
             case 'call-me-back-action':return ['message'=>(new pbx_call_me_back($this->db))->action($in)];
             case 'jobs':return (new pbx_operations($this->db))->jobs(self::text($in,'kind','callback'));
-            case 'job-action':(new pbx_operations($this->db))->jobAction($id,self::text($in,'action'));break;
+            case 'job-action':
+                (new pbx_operations($this->db))->jobAction($id,self::text($in,'action'),self::text($in,'kind')?:null,self::text($in,'revision')?:null);
+                break;
             case 'hotel':$o=new pbx_operations($this->db);return ['rooms'=>$o->rooms(),'events'=>$o->events()];
             case 'hotel-action':(new pbx_operations($this->db))->hotelAction($in);break;
             case 'meetings':return (new pbx_meet($this->db))->meetings();

@@ -1,5 +1,25 @@
 # OpenWeb PBX homepage
 
+## Hosted PBX signup
+
+The homepage compares the Free, Starter, Pro and four Unlimited plans. The
+signup page reads live availability over the existing same-origin `/api/v2/`
+forwarding. It confirms the user's email and shows activation progress. Paid
+customers open a Whop checkout and can sign in again to check their payment.
+The signup page holds its bearer in memory only.
+
+For the managed nginx site, install the [signup location include](../packaging/debian/hosted-signup-nginx.conf)
+in the `openwebpbx.com` HTTPS server block alongside the existing public API
+include. It serves `/signup` and permits same-origin API requests on that page.
+The Apache rules require the same existing API forwarding to the PBX backend.
+Signup needs configured mail delivery and free numbers. Paid availability
+also requires Whop variants, number capacity and verified settlement events.
+
+Run the [Chromium signup fixture](../tests/hosted_signup_browser.cjs) with
+`node tests/hosted_signup_browser.cjs` and Playwright Chromium installed.
+Set `PLAYWRIGHT_MODULE` if Playwright lives outside this checkout. The fixture
+uses synthetic account and payment data and intercepts each browser request.
+
 ## Standalone server downloads
 
 Debian 1.0.31 supports clean Debian 13 amd64 servers. Windows Server 1.0.29

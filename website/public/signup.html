@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="Create a hosted OpenWeb PBX account and choose a South African number and calling plan for your team.">
+  <title>Hosted PBX plans | OpenWeb PBX</title>
+  <link rel="canonical" href="https://openwebpbx.com/signup">
+  <link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/site.css?v=20261025-logo">
+  <link rel="stylesheet" href="/assets/wizard.css?v=20261029">
+  <link rel="stylesheet" href="/assets/privacy.css?v=20261017">
+  <link rel="stylesheet" href="/assets/signup.css?v=1.0.34">
+  <script defer src="/assets/privacy.js?v=20261017"></script>
+  <script defer src="/assets/signup.js?v=1.0.34"></script>
+</head>
+<body class="wizard-desktop signup-desktop">
+<a class="skip-link" href="#signup-main">Skip to hosted plans</a>
+<main class="app-window wizard-window signup-window" id="signup-main">
+  <header class="window-titlebar"><div class="window-title"><img src="/assets/mark.svg" width="20" height="20" alt=""><strong>Hosted OpenWeb PBX</strong></div></header>
+  <nav class="app-navigation" aria-label="Main navigation">
+    <a class="wordmark" href="/"><img class="brand-logo" src="/assets/openwebpbx-logo.png" width="2172" height="724" alt="OpenWeb PBX"></a>
+    <div class="nav-links"><a href="/#hosted-plans">Compare plans</a><a href="/wizard">Set up my server</a><a href="/support.html">Support</a></div>
+  </nav>
+  <header class="signup-intro">
+    <h1>Your hosted phone system</h1>
+    <p>Get a South African phone number and your own PBX address. Every plan includes call routing, voicemail, call queues and the full PBX feature set. Paid subscriptions use Whop checkout.</p>
+  </header>
+  <div class="wizard-content signup-content">
+    <div class="wizard-tabs signup-tabs" role="group" aria-label="Hosted account options" hidden>
+      <button type="button" data-signup-nav="register" aria-pressed="true">Choose a plan</button>
+      <button type="button" data-signup-nav="verify" aria-pressed="false">Confirm email</button>
+      <button type="button" data-signup-nav="login" aria-pressed="false">Sign in</button>
+    </div>
+    <p class="wizard-message" role="alert" data-signup-error hidden></p>
+    <p class="wizard-message wizard-info" role="status" data-signup-notice hidden></p>
+    <noscript><p class="wizard-message">Enable JavaScript to create your hosted PBX account. You can also use the <a href="/api-docs">API</a>.</p></noscript>
+    <section data-signup-panel="register" aria-labelledby="registration-title">
+      <h2 id="registration-title" tabindex="-1">Choose a plan</h2>
+      <p>Calling allowances cover South African numbers. Free includes 10 minutes of signup credit. Paid allowances renew each billing period.</p>
+      <p class="signup-plan-note" role="status" data-signup-plan-status>Checking plan availability…</p>
+      <button type="button" class="button secondary" data-signup-retry hidden>Retry availability check</button>
+      <form data-signup-form="register" method="post" action="/signup" hidden>
+        <fieldset class="signup-plan-set"><legend>Hosted PBX plans</legend><div class="signup-plan-grid" data-signup-plans></div></fieldset>
+        <div class="signup-form-fields" hidden>
+          <label for="signup-name">Company name</label>
+          <input id="signup-name" name="tenant_name" autocomplete="organization" maxlength="120" required>
+          <label for="signup-slug">Choose your PBX address</label>
+          <div class="wizard-address"><input id="signup-slug" name="slug" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="40" pattern="[a-z0-9][a-z0-9\-]{1,38}[a-z0-9]" aria-describedby="slug-help" required><span>.openwebpbx.com</span></div>
+          <small id="slug-help">Use 3 to 40 lowercase letters, numbers or hyphens. Start and end with a letter or number.</small>
+          <label for="signup-email">Work email</label>
+          <input id="signup-email" name="email" type="email" autocomplete="username" maxlength="254" required>
+          <label for="signup-password">Password</label>
+          <input id="signup-password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="72" aria-describedby="signup-password-help" required>
+          <small id="signup-password-help">Use at least 12 characters, including a letter and a number.</small>
+          <label class="wizard-check"><input name="accept_terms" type="checkbox" required><span>I accept the <a href="/terms" target="_blank" rel="noopener noreferrer">terms</a> and have read the <a href="/privacy" target="_blank" rel="noopener noreferrer">privacy policy</a>.</span></label>
+          <button class="button primary" type="submit">Send verification email</button>
+        </div>
+      </form>
+    </section>
+    <section data-signup-panel="verify" aria-labelledby="confirmation-title" hidden>
+      <h2 id="confirmation-title" tabindex="-1">Confirm your email</h2>
+      <p>Enter the code from the verification email and the password you chose. Codes expire after 30 minutes.</p>
+      <form class="signup-form-fields" data-signup-form="verify" method="post" action="/signup">
+        <label for="signup-code">Verification code</label>
+        <input id="signup-code" name="token" autocomplete="one-time-code" spellcheck="false" autocapitalize="none" pattern="[a-fA-F0-9]{64}" maxlength="64" required>
+        <label for="signup-verify-password">Password</label>
+        <input id="signup-verify-password" name="password" type="password" autocomplete="current-password" maxlength="72" required>
+        <button class="button primary" type="submit" disabled>Confirm email</button>
+      </form>
+      <button class="wizard-text-button" type="button" data-signup-nav="register">Start again to request a new code</button>
+    </section>
+    <section data-signup-panel="login" aria-labelledby="signin-title" hidden>
+      <h2 id="signin-title" tabindex="-1">Sign in to your hosted account</h2>
+      <p>Check your PBX setup or finish paying for your plan.</p>
+      <form class="signup-form-fields" data-signup-form="login" method="post" action="/signup">
+        <label for="signup-signin-email">Work email</label>
+        <input id="signup-signin-email" type="email" name="email" autocomplete="username" maxlength="254" required>
+        <label for="signup-signin-password">Password</label>
+        <input id="signup-signin-password" type="password" name="password" autocomplete="current-password" maxlength="72" required>
+        <button class="button primary" type="submit" disabled>Sign in</button>
+      </form>
+    </section>
+    <section data-signup-panel="account" aria-labelledby="account-status-title" hidden>
+      <h2 id="account-status-title" tabindex="-1">Your hosted PBX</h2>
+      <p class="signup-status" role="status" data-signup-state></p>
+      <div class="wizard-server-card signup-dids" data-signup-dids hidden></div>
+      <div class="signup-actions">
+        <a class="button primary" data-signup-admin rel="noreferrer" hidden>Open PBX Admin</a>
+        <a class="button primary" data-signup-checkout-link target="_blank" rel="noopener noreferrer" hidden>Open Whop checkout</a>
+        <button class="button primary" type="button" data-signup-checkout hidden>Prepare secure checkout</button>
+        <button class="button secondary" type="button" data-signup-refresh>Refresh status</button>
+        <button class="button secondary" type="button" data-signup-signout>Sign out</button>
+      </div>
+    </section>
+  </div>
+  <footer class="wizard-footer"><div><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/api-docs">API documentation</a><a href="/support.html">Support</a><button type="button" data-privacy-settings>Privacy choices</button></div></footer>
+</main>
+</body>
+</html>

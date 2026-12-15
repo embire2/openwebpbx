@@ -1,13 +1,14 @@
 <?php
 /** Stateless PBX/reseller administration API. */
 $no_session=true;$_SESSION=[];ini_set('display_errors','0');
+require_once dirname(__DIR__,2).'/resources/classes/pbx_api_version.php';
+header(pbx_api_version::HEADER.': '.pbx_api_version::VERSION);
 header('Content-Type: application/json; charset=utf-8');header('Cache-Control: no-store');header('Referrer-Policy: no-referrer');header('X-Content-Type-Options: nosniff');
 $requestId=bin2hex(random_bytes(16));header('X-Request-ID: '.$requestId);
 function reseller_api_reply(int $status,mixed $data): never {http_response_code($status);echo json_encode($data,JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES);exit;}
 function reseller_api_error(int $status,string $code,string $message): never {global $requestId;reseller_api_reply($status,['error'=>['code'=>$code,'message'=>$message],'request_id'=>$requestId]);}
 try {
     if(!in_array($_SERVER['HTTPS']??'',['on','1'],true))reseller_api_error(403,'https_required','Use HTTPS for the PBX API.');
-    if(isset($_SERVER['HTTP_ORIGIN']))reseller_api_error(403,'origin_not_allowed','Use this administration API from your server.');
     require_once dirname(__DIR__,2).'/resources/classes/config.php';
     $canonical=(string)config::load()->get('openweb.public_host','call.openweb.co.za');
     $host=strtolower((string)($_SERVER['HTTP_HOST']??''));if(str_ends_with($host,':443'))$host=substr($host,0,-4);
@@ -26,6 +27,15 @@ try {
     elseif(str_starts_with($path,'/api/v2/'))$route=substr($path,7);else reseller_api_error(404,'not_found','This API endpoint is unavailable.');
     $method=$_SERVER['REQUEST_METHOD']??'';
     if(!in_array($method,['GET','POST','DELETE'],true)){header('Allow: GET, POST, DELETE');reseller_api_error(405,'method_not_allowed','Use GET, POST or DELETE.');}
+    if(pbx_commerce_api::matches($route)){
+        $data=pbx_commerce_api::dispatch(database::new()->db,$route,$method,$_SERVER,$canonical);
+        reseller_api_reply(200,['data'=>$data,'request_id'=>$requestId]);
+    }
+    if(isset($_SERVER['HTTP_ORIGIN']))reseller_api_error(403,'origin_not_allowed','Use this administration API from your server.');
+    if($route==='/version'){
+        if($method!=='GET'){header('Allow: GET');reseller_api_error(405,'method_not_allowed','Use GET to read the API version.');}
+        reseller_api_reply(200,['data'=>pbx_api_version::info(),'request_id'=>$requestId]);
+    }
     $input=$_GET;unset($input['route']);
     if($method!=='GET') {
         if($input)reseller_api_error(400,'invalid_request','Send request fields in the JSON body.');
@@ -61,12 +71,16 @@ try {
         fpassthru($h);fclose($h);exit;
     }
     reseller_api_reply(200,['data'=>$result,'request_id'=>$requestId]);
+}catch(pbx_tenant_api_error $e){
+    foreach($e->headers as $key=>$value)header($key.': '.$value);
+    reseller_api_error($e->status,$e->apiCode,$e->getMessage());
 }catch(pbx_api_rate_limited){header('Retry-After: 60');reseller_api_error(429,'rate_limited','This key has reached 120 requests per minute. Try again shortly.');}
 catch(pbx_api_access_denied|pbx_staff_denied|pbx_core_access){reseller_api_error(403,'access_denied','This key or account does not allow this action.');}
 catch(pbx_service_not_configured){reseller_api_error(409,'pbx_not_configured','This key targets a workspace without a configured PBX. Select the active PBX service when creating the key.');}
+catch(pbx_did_revision_conflict){reseller_api_error(409,'stale_did','This number changed while you were editing. Read the DID editor again before saving.');}
 catch(JsonException){reseller_api_error(400,'invalid_json','Send a valid JSON object.');}
 catch(InvalidArgumentException){reseller_api_error(400,'invalid_request','Check the supplied details against the API documentation.');}
 catch(OutOfBoundsException){reseller_api_error(404,'not_found','This item or endpoint is unavailable.');}
-catch(OverflowException|DomainException){reseller_api_error(409,'conflict','The requested operation is unavailable or another request is running.');}
+catch(OverflowException|DomainException|UnexpectedValueException){reseller_api_error(409,'conflict','The requested operation is unavailable or another request is running.');}
 catch(PDOException $e){error_log('OpenWeb PBX API v2 '.$requestId.' failed (SQLSTATE '.$e->getCode().').');reseller_api_error(in_array($e->getCode(),['23505','P0001'],true)?409:503,'request_failed','The request could not be completed. Check resource limits and try again.');}
 catch(Throwable $e){error_log('OpenWeb PBX API v2 '.$requestId.' failed ('.get_class($e).').');reseller_api_error(503,'temporarily_unavailable','The request could not be completed. Try again later.');}

@@ -1,6 +1,8 @@
-# PBX, reseller and personal API v2 — Debian 1.0.26
+# PBX, reseller and personal API v2
 
-Manage the installed PBX at `https://<installation-host>/api/v2`. The hosted installation accepts both `https://openwebpbx.com/api/v2` and `https://call.openweb.co.za/api/v2`. Tenant registration, email verification, managed subdomains and self-install authority continue to use the existing `/api/v1` API. Existing v1 tokens do not grant v2 administration access.
+Manage the installed PBX at `https://<installation-host>/api/v2`. The hosted installation accepts both `https://openwebpbx.com/api/v2` and `https://call.openweb.co.za/api/v2`. The v1 API still handles self-install authorisation and managed domains. Public hosted plans use a v2 registration and checkout workflow with separate credentials. [API changelog](https://openwebpbx.com/api-docs#api-changelog)
+
+`GET /version` reports the API contract version and PBX server release. Responses carry `X-OpenWebPBX-API-Version`. Contract 2.2.0 retains the `/api/v2` base path.
 
 Create a key in **API Keys**, available from the PBX and Tenant Admin. Choose the tenant, optional individual PBX, permissions and expiry. The full value appears once. Store it in your integration's secret store; send `Authorization: Bearer <key>`. API-created delegated keys inherit their parent’s expiry ceiling and revocation chain. Revoking or rotating a parent also withdraws its descendants. Rotation replaces the secret immediately and preserves its expiry; revocation takes effect on the next request. Keys do not change phone passwords or QR codes.
 
@@ -10,9 +12,7 @@ Use HTTPS and server-to-server requests. Browser Origin requests, Basic authenti
 
 ## Personal and department accounts
 
-API 2.1 documents **197 paths / 250 HTTP operations**, retaining all 75 named
-PBX actions. [Searchable public reference](https://openwebpbx.com/api-docs) ·
-[1.0.26 verification](api-1.0.26.md).
+The [public API reference](https://openwebpbx.com/api-docs) includes both staff and personal routes. [1.0.26 verification](api-1.0.26.md)
 
 **API Keys** and **API Documentation** appear in Tenant Admin, PBX Administration
 and My PBX. A linked staff/end-user account creates only its own account key.
@@ -24,8 +24,8 @@ Use `GET /capabilities` to inspect the key boundary and operation catalogue.
 | `me:write` | Own availability/queue membership, voicemail read/delete, app password, app-device revocation, personal contacts/speed dials and conference creation/cancellation. |
 | `me:calls` | Call control only for calls involving the current extension. |
 | `me:credentials` | Own reusable QR setup and conference host/invitation material; reset additionally requires write scope and explicit confirmation. |
-| `staff:read` | Department-filtered configuration, calls, reports, media and staff assignments, subject to current role permissions. |
-| `staff:write` | Permitted department user/group/queue/provider/schedule changes, queue rules, hours overrides and staff delegation. |
+| `staff:read` | Department-filtered configuration, calls, reports, media, hotel rooms and staff assignments, subject to current role permissions. |
+| `staff:write` | Permitted department user, group, queue, provider and schedule changes, queue rules, hours overrides, hotel room and minibar changes, and staff delegation. |
 | `staff:calls` | Call control and agent changes allowed by the current department role. |
 
 Account scopes cannot be mixed with administrator scopes. Personal identity is
@@ -67,14 +67,14 @@ Download [the complete OpenAPI document](../website/public/api-openapi-v2.json).
 | Area | Endpoints and behaviour |
 |---|---|
 | Users, trunks, companies, office hours, queues, ring groups, receptionists, outgoing rules, DIDs and scripts | `/pbx/{domain_uuid}/{resource}` and `/{id}`. GET reads; POST creates supported resources or edits the specified item. DELETE is supported for users, queues, ring groups, receptionists and outgoing rules, with `confirm_delete: true`. Trunks and DIDs can be switched off without deleting their identities. Scripts and office hours edit existing imported/configured objects. |
-| Single DID routing editor | POST `actions/did-editor` with `id` (or `new`) and optional `trunk`; use its `revision` and destination choices in the next POST to `/dids/{id}` or `/dids`. This preserves stale-edit protection and the one-route-per-number policy. `actions/trunk-incoming` shows effective destinations; `actions/trunk-options` returns the advanced connection options and `options_revision` value for `actions/trunk-options-save`; `actions/add-trunk-number` uses the existing number wizard. |
+| Single DID routing editor | POST `actions/did-editor` with `id` (or `new`) and optional `trunk`. Use its `revision` and destination choices in the next POST to `/dids/{id}` or `/dids`. Use `scheduled_routes` for dated windows and `record_all_calls` to set the Debian VC Recording policy. `actions/trunk-incoming` shows effective destinations. `actions/trunk-options` returns the connection options and their revision. |
 | Calls and routing | `actions/live`, `call-control`, `agent`, `call-plan`, `route-preview`, `first-calls`, `test-call`, `record-call-check`, `provider-check` and `queue-rules`. Read previews do not originate calls. Call-control and test-call require `calls:control`. |
-| Recordings and voicemail | `actions/media?category=recordings&page=0`, `category=voicemails` or `category=prompts`; GET `/audio/{media_uuid}` streams an authorised file. List replies do not expose server file paths. |
+| Recordings and voicemail | `actions/media?category=recordings&page=0`, `category=voicemails` or `category=prompts`. GET `/audio/{media_uuid}` streams an authorised file. Debian VC Recordings uses `actions/vc-recordings`, `/vc-recording-audio/{id}`, `actions/vc-recording-settings` and `actions/vc-recording-settings-save`. |
 | Greetings | `greetings` returns the tenant library, readiness and voice choices. `greeting-create` accepts a `voice_key` for text narration and defaults to `keoma`. `greeting-rename`, `greeting-action`, `greeting-assign`, `greeting-unassign` and `greeting-uses` use the dashboard's authorization. GET `/greeting-audio/{greeting_uuid}` streams the recording. |
 | Call Me Back | `call-me-back` and `call-me-back-action`, including callback-only trunk selection, accounts, authentication bindings, scripts/reset and nine speed-dial slots. |
-| Hotel, queues and callbacks | `jobs`, `job-action`, `hotel`, `hotel-action`, `queue-report`. Jobs can be retried or cancelled only in states allowed by the existing calling service. |
+| Hotel, queues and callbacks | `jobs`, `job-action`, `hotel`, `hotel-action`, `hotel-phone-settings`, `hotel-phone-settings-save`, `hotel-minibar`, `hotel-minibar-item`, `hotel-minibar-folio`, `hotel-minibar-charge` and `queue-report`. Staff use `/staff/hotel` and its room, wake-up and minibar routes with their live department role. |
 | Conferences | `meetings`, `meeting-create`, `meeting-invite`, `meeting-email`, `meeting-cancel`, `meeting-host`, `meeting-status`, `meeting-control`. Invitation and host operations return deliberate connection secrets; host requires `credentials:read`. |
-| Staff and phone recovery | `staff`, `staff-grant`, `staff-renew`, `staff-revoke`, `hours-override`, `phone-health`, `phone-alerts`, `phone-recover`. Department and tenant ownership remain enforced. |
+| Staff and phone recovery | `staff`, `staff-grant`, `staff-renew`, `staff-revoke`, `hours-override`, `phone-health`, `phone-alerts`, `phone-recover`. Debian `actions/system-health` reports PBX diagnostics. An instance key with `system:manage` can include instance diagnostics. |
 | Desk-phone migration | `phone-migration`, `migration-inspect`, `migration-prepare`, `migration-record`, `migration-limitation`, `migration-export`. Configuration export needs `credentials:read`; tests recorded by administrators are not treated as automatic physical-phone proof. |
 | App provisioning | `phone-devices`, `phone-qr`, `phone-qr-reset`, `phone-device-revoke`, `phone-password`, `welcome-email`. QR reading is stable; only the explicit reset endpoint replaces enrollment, and requires both `credentials:read` and `pbx:write` plus `confirmed: true`. Credential operations need `credentials:read`. Welcome email is queued, not asserted delivered. |
 | SIP addresses | `sip-domains`, `sip-domain-save`, `sip-domain-disable`. |
@@ -90,9 +90,11 @@ Named actions use `/pbx/{domain_uuid}/actions/{name}`. Their HTTP verb and permi
 
 ## Packages and resource orders
 
+For a new hosted subscription, read `GET /commerce/plans` and choose an available plan. Submit the signup to `POST /registrations` and confirm the emailed code at `POST /registrations/confirm`. The response includes a two-hour registration bearer for status and checkout. `POST /registrations/session` issues a new bearer after sign-in. Poll `GET /registrations/{tenant_uuid}` for the assigned numbers and PBX address. Paid subscriptions use Whop checkout at `POST /registrations/{tenant_uuid}/checkout` with `{}`. [Hosted contract and examples](https://openwebpbx.com/api-docs#administration-v2)
+
 POST `/plans` with `plan_name`, `extension_limit`, `concurrent_calls`, `extension_price_cents`, `call_price_cents`, `currency` and `enabled`. Only a currently authorised reseller manager can change or assign packages. POST `/plans/assign` with `domain_uuid` and `plan_uuid`, or `/plans/assign-tenant` with `tenant_uuid` and `plan_uuid`. Existing installations receive no new limit until a package is assigned.
 
-POST a PBX `resource-order` with positive `extra_extensions` and/or `extra_calls`, plus a unique `idempotency_key`. A repeat request with the same key returns the same order. The server quotes its own saved prices; clients cannot supply the price or approve their own hosted upgrade. After the reseller has completed their billing process, an authorised approval grants the extra capacity once. A payment gateway or automatic collection is not configured by this release.
+POST a PBX `resource-order` with positive `extra_extensions` or `extra_calls`, or both, and a unique `idempotency_key`. A repeat request with the same key returns the same order. The server quotes its own saved prices. After the reseller completes billing for a resource order, an authorised approval grants the extra capacity once.
 
 ## Backup import and restore
 

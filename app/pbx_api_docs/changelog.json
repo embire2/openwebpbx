@@ -1,0 +1,19 @@
+[
+  {
+    "version": "2.2.0",
+    "changes": [
+      "Added API version discovery and a version header. Existing /api/v2 URLs remain valid.",
+      "Added public plan discovery, email-verified PBX registration, registration status and authenticated checkout for paid subscriptions.",
+      "Added dated incoming destination overrides and DID recording controls.",
+      "Added VC Recording listing and audio, email settings, PBX health diagnostics, and hotel phone and minibar administration.",
+      "Added a PBX-scoped API Keys shortcut to the admin navigation."
+    ]
+  },
+  {
+    "version": "2.1.0",
+    "changes": [
+      "Added scoped extension settings, team administration, conference controls and richer calling history.",
+      "Standardised limited key delegation and safe responses for unconfigured CloudPBX workspaces."
+    ]
+  }
+]
