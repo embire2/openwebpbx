@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "OpenWeb PBX Tenant Administration API",
-    "version": "2.3.0",
+    "version": "2.3.1",
     "description": "Manage one tenant and all its CloudPBX services. A tenant-wide key has a tenant_uuid and no domain_uuid. The API checks current account permissions and tenant/PBX availability for each administration request. This reference covers tenant operations and version discovery. Public hosted registration is documented at https://openwebpbx.com/api-docs. Full tenant administration never grants another tenant or server-wide settings."
   },
   "servers": [
@@ -18389,7 +18389,7 @@
       "get": {
         "summary": "List keys within this key boundary",
         "operationId": "get_keys",
-        "description": "Required key scope: keys:manage. Current account ownership, role and tenant availability are checked on every request.",
+        "description": "Required key scope: keys:manage. Current account ownership, role and tenant availability are checked on every request. Each key record has an expires_at timestamp when a deadline applies, or null for a key without a time limit.",
         "x-required-scope": "keys:manage",
         "responses": {
           "200": {
@@ -18480,7 +18480,7 @@
       "post": {
         "summary": "Create a same-boundary subset-permission key",
         "operationId": "post_keys",
-        "description": "Required key scope: keys:manage. Current account ownership, role and tenant availability are checked on every request. Tenant and PBX are inherited from the calling key. Scopes must be a subset; expiry cannot exceed the parent. Parent revocation/rotation withdraws delegated descendants. API listing/rotation/revocation covers only self and descendants, never ancestors, siblings or independent UI keys. Personal/department keys use me:* or staff:* plus optional keys:manage and cannot mix in administrator scopes. Dashboard personal keys are automatically bound to the current web account’s PBX.",
+        "description": "Required key scope: keys:manage. Current account ownership, role and tenant availability are checked on every request. Tenant, PBX and lifetime are inherited from the calling key. Scopes must be a subset. Omit days for the parent’s lifetime, including unlimited lifetime. Parent revocation or rotation withdraws delegated descendants. The API can list, rotate or revoke the calling key and its descendants. Personal/department keys use me:* or staff:* plus optional keys:manage and cannot mix in administrator scopes. Dashboard personal keys are automatically bound to the current web account’s PBX.",
         "x-required-scope": "keys:manage",
         "responses": {
           "200": {
@@ -18588,8 +18588,7 @@
                 "scopes": [
                   "pbx:read",
                   "templates:read"
-                ],
-                "days": 30
+                ]
               }
             }
           }
@@ -18717,7 +18716,7 @@
       "post": {
         "summary": "Replace a same-boundary secret",
         "operationId": "post_keys_id_rotate",
-        "description": "Required key scope: keys:manage. Current account ownership, role and tenant availability are checked on every request.",
+        "description": "Required key scope: keys:manage. Current account ownership, role and tenant availability are checked on every request. The replacement retains the previous key’s lifetime. The old secret and its delegated descendants are revoked immediately.",
         "x-required-scope": "keys:manage",
         "responses": {
           "200": {
@@ -21540,8 +21539,8 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 365,
-            "default": 90,
-            "description": "The delegated expiry cannot exceed the calling key expiry."
+            "deprecated": true,
+            "description": "Omit to inherit the parent key’s lifetime. Existing clients can request a shorter lifetime."
           }
         },
         "required": [
@@ -22927,7 +22926,7 @@
         "description": "Version of the API contract used by this response, independent of the server release.",
         "schema": {
           "type": "string",
-          "example": "2.3.0"
+          "example": "2.3.1"
         }
       }
     }
@@ -22950,6 +22949,14 @@
     }
   ],
   "x-changelog": [
+    {
+      "version": "2.3.1",
+      "changes": [
+        "New dashboard API keys stay active until revoked, replaced or their access is withdrawn. Existing keys with a deadline retain it.",
+        "A delegated key without an explicit duration inherits its parent’s lifetime. Existing clients may still send the optional days field.",
+        "The full tenant administration preset and the dedicated one-PBX hotel minibar connector use separate permissions."
+      ]
+    },
     {
       "version": "2.3.0",
       "changes": [

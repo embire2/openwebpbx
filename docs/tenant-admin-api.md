@@ -10,9 +10,9 @@ API address. Documentation does not require an API key or expose customer data.
 
 1. Sign in and choose **API Keys** from Tenant Admin, PBX Admin or the desktop.
 2. Choose the tenant to manage and select **Full tenant administration**.
-3. Leave **PBX service** as **All services in the selected tenant**. Give the key
-   a name and expiry, then create it. Save its secret immediately: it appears
-   only in that creation response.
+3. Leave **PBX service** as **All services in the selected tenant**, or select a
+   service for a PBX-specific key. Name the key and create it. The secret appears
+   once, so save it immediately.
 4. Send `Authorization: Bearer YOUR_API_KEY` to the API. Read `GET /services`
    and use the selected service's `domain_uuid` in `/pbx/{domain_uuid}/...`.
 
@@ -36,22 +36,25 @@ The preset selects these nine permissions:
 | `templates:write` | Tenant templates and new services within approved allowances |
 | `keys:manage` | Same-boundary key delegation, replacement and revocation |
 
-It excludes `system:manage`, `reseller:manage` and personal/staff scopes. Global
+Use **Hotel Services → Minibar → Create connector key** for an integration that
+only delivers minibar charges from one PBX. It uses the separate `hotel:minibar`
+permission. Full tenant administration excludes that connector, `system:manage`,
+`reseller:manage` and personal/staff scopes. Global
 SMTP, instance backups, server settings and unrelated tenants are outside this
 profile. A tenant key does not become an instance key because its owner is an
 instance administrator. PBX-only administrators cannot use the preset to create
 a tenant-wide key.
 
-Every request retains the existing live account, role, tenant, PBX and ownership
-checks. Hostnames are addresses, not permission grants. Revoked roles, disabled
-users and suspended tenants are refused on the next request. Delegated keys
-inherit their parent's exact boundary, may contain only a subset of its scopes
-and cannot outlive it; parent rotation or revocation withdraws descendants.
-Existing API keys, phone passwords and reusable QR identities are unchanged.
+Dashboard-created keys have no time limit. Use **Revoke** when an integration
+no longer needs access, or **Replace key** to rotate its secret. Existing keys
+with a deadline keep that deadline. Every request checks the live account,
+role, tenant, PBX and ownership. Delegated keys inherit their parent's tenant,
+PBX and lifetime by default and may contain only a subset of its scopes. Parent
+rotation or revocation also withdraws descendants.
 
 ## Reference and scope
 
-The local reference contains **123 paths / 153 operations**, derived from the
+The local reference contains **144 paths / 179 operations**, derived from the
 implemented administration API's contract. It covers tenant services/templates,
 PBX configuration, users, providers, DID routing, queues, greetings, Call Me Back,
 phone health, conferences, tenant backups and scoped key management. The complete

@@ -22,7 +22,7 @@ A PBX administrator enables the housekeeping dial code and authorizes its phones
 
 ## Connect a hotel system
 
-A PBX administrator can select **Create connector key** on the Minibar page. Create a key for one PBX with **Post minibar entries from one PBX to a hotel system** as the only permission. The server displays the complete key once. Save it privately in the connector configuration. The key uses the normal expiration, rotation and revocation controls. Replacing a key preserves pending entries.
+A PBX administrator can select **Create connector key** on the Minibar page. Select the PBX and use the dedicated `hotel:minibar` permission. The server displays the complete key once. Save it privately in the connector configuration. New keys have no time limit. Admins can revoke or replace them from **API Keys**. Replacing a key preserves pending entries.
 
 The **Hotel Minibar** page displays the endpoint address. Its path is `/app/pbx_hotel_minibar/pms.php`. The connector calls this endpoint over HTTPS with the key in the `Authorization: Bearer` header. The endpoint requires a current key limited to one active PBX. Its request format is versioned using the `schema` field.
 
@@ -40,7 +40,7 @@ Each pending item has a permanent `event_uuid`, stable `stay_uuid`, `stay_starte
 }
 ```
 
-Persist `event_uuid` as an idempotency key in the hotel posting transaction or use the hotel's native idempotent posting API. A connector must be able to recover the posting reference for an event already applied to the ledger. This makes it safe for the connector to retrieve the same event after an interruption and send the same acknowledgement. Acknowledging a saved event again returns its original posting time. A different reference for a posted event returns `409`. Another PBX's event returns `404`. Retry temporary failures with backoff and respect `Retry-After` on `429`. Operators can rotate an invalid or expired key in **API Keys**.
+Persist `event_uuid` as an idempotency key in the hotel posting transaction or use the hotel's native idempotent posting API. A connector must be able to recover the posting reference for an event already applied to the ledger. This makes it safe for the connector to retrieve the same event after an interruption and send the same acknowledgement. Acknowledging a saved event again returns its original posting time. A different reference for a posted event returns `409`. Another PBX's event returns `404`. Retry temporary failures with backoff and respect `Retry-After` on `429`. If the connector’s key is expired or revoked, create a new one in **API Keys**.
 
 The supported interface is this authenticated pull-and-acknowledge contract. Vendor-specific Fidelio/FIAS and Mitel connectors have separate roadmap items. Test posting, interrupted acknowledgements and ledger reconciliation with the connected hotel system before using live folios.
 

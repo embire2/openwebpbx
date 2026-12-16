@@ -1,5 +1,13 @@
 [
   {
+    "version": "2.3.1",
+    "changes": [
+      "New dashboard API keys stay active until revoked, replaced or their access is withdrawn. Existing keys with a deadline retain it.",
+      "A delegated key without an explicit duration inherits its parent’s lifetime. Existing clients may still send the optional days field.",
+      "The full tenant administration preset and the dedicated one-PBX hotel minibar connector use separate permissions."
+    ]
+  },
+  {
     "version": "2.3.0",
     "changes": [
       "Added PayPal and Paymento hosted checkout. Plan discovery lists the available payment methods and exact USD price for each provider.",

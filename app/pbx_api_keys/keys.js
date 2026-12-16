@@ -4,6 +4,23 @@ function selectTenant(){for(const option of domain.options){if(!option.value)con
 if(tenant?.dataset.defaultDomain){const selected=[...domain.options].find(o=>o.value===tenant.dataset.defaultDomain);if(selected){tenant.value=selected.dataset.tenant;domain.value=selected.value;}}
 tenant?.addEventListener('change',selectTenant);if(tenant&&domain)selectTenant();
 const fullTenant=document.querySelector('[data-api-tenant-admin]'),feedback=document.getElementById('key-preset-feedback');
+const purpose=document.getElementById('key-purpose');
+const permissions=document.getElementById('key-permissions');
+const minibarHint=document.getElementById('key-minibar-hint');
+const allServicesLabel=domain?.options[0].textContent;
+
+function selectPurpose(){
+ const minibar=purpose.value==='minibar';
+ permissions.hidden=minibar;
+ permissions.disabled=minibar;
+ minibarHint.hidden=!minibar;
+ domain.required=minibar;
+ domain.options[0].textContent=minibar?'Choose a PBX service':allServicesLabel;
+}
+if(purpose){
+ purpose.addEventListener('change',selectPurpose);
+ selectPurpose();
+}
 function selectScopes(scopes){
  for(const field of document.querySelectorAll('input[name="scopes[]"]'))field.checked=scopes.includes(field.value);
 }
