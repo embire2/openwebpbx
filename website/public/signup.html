@@ -11,9 +11,9 @@
   <link rel="stylesheet" href="/assets/site.css?v=20261025-logo">
   <link rel="stylesheet" href="/assets/wizard.css?v=20261029">
   <link rel="stylesheet" href="/assets/privacy.css?v=20261017">
-  <link rel="stylesheet" href="/assets/signup.css?v=1.0.34">
+  <link rel="stylesheet" href="/assets/signup.css?v=1.0.35">
   <script defer src="/assets/privacy.js?v=20261017"></script>
-  <script defer src="/assets/signup.js?v=1.0.34"></script>
+  <script defer src="/assets/signup.js?v=1.0.35" nonce="OPENWEB_SIGNUP_CSP_NONCE"></script>
 </head>
 <body class="wizard-desktop signup-desktop">
 <a class="skip-link" href="#signup-main">Skip to hosted plans</a>
@@ -25,7 +25,7 @@
   </nav>
   <header class="signup-intro">
     <h1>Your hosted phone system</h1>
-    <p>Get a South African phone number and your own PBX address. Every plan includes call routing, voicemail, call queues and the full PBX feature set. Paid subscriptions use Whop checkout.</p>
+    <p>Get a South African phone number and your own PBX address. Every plan includes call routing, voicemail, call queues and the full PBX feature set. PayPal and Paymento are available when configured.</p>
   </header>
   <div class="wizard-content signup-content">
     <div class="wizard-tabs signup-tabs" role="group" aria-label="Hosted account options" hidden>
@@ -86,10 +86,45 @@
       <h2 id="account-status-title" tabindex="-1">Your hosted PBX</h2>
       <p class="signup-status" role="status" data-signup-state></p>
       <div class="wizard-server-card signup-dids" data-signup-dids hidden></div>
+      <section class="signup-billing" data-signup-billing aria-labelledby="signup-billing-title" hidden>
+        <h3 id="signup-billing-title">Billing</h3>
+        <p data-signup-paid-until hidden></p>
+        <div data-signup-saved hidden>
+          <p data-signup-saved-label></p>
+          <button class="button primary" type="button" data-signup-topup>Top up 30 days</button>
+          <button class="button secondary" type="button" data-signup-remove>Remove saved payment method</button>
+        </div>
+        <div data-signup-payment-options hidden>
+          <label for="signup-provider">Payment method</label>
+          <select id="signup-provider" data-signup-provider></select>
+          <p data-signup-amount></p>
+          <p class="signup-billing-note">Each payment adds 30 days of service. You choose when to top up.</p>
+          <label class="wizard-check" data-signup-wallet-consent hidden><input type="checkbox"><span>Save my PayPal payment method for future top-ups.</span></label>
+          <div class="signup-actions">
+            <button class="button primary" type="button" data-signup-checkout>Continue to PayPal</button>
+            <button class="button secondary" type="button" data-signup-card-start hidden>Pay by card</button>
+          </div>
+          <div class="signup-card" data-signup-card hidden>
+            <h4>Pay by card through PayPal</h4>
+            <p class="signup-billing-note">PayPal securely collects your card details.</p>
+            <div class="signup-card-fields">
+              <div class="signup-card-wide" role="group" aria-labelledby="signup-card-name-label"><span id="signup-card-name-label">Name on card</span><div id="signup-card-name"></div></div>
+              <div class="signup-card-wide" role="group" aria-labelledby="signup-card-number-label"><span id="signup-card-number-label">Card number</span><div id="signup-card-number"></div></div>
+              <div role="group" aria-labelledby="signup-card-expiry-label"><span id="signup-card-expiry-label">Expiry date</span><div id="signup-card-expiry"></div></div>
+              <div role="group" aria-labelledby="signup-card-cvv-label"><span id="signup-card-cvv-label">Security code</span><div id="signup-card-cvv"></div></div>
+            </div>
+            <label class="wizard-check"><input type="checkbox" data-signup-card-consent><span>Allow PayPal to save this card for future top-ups.</span></label>
+            <button type="button" class="button primary" data-signup-card-pay>Pay securely</button>
+          </div>
+        </div>
+        <div class="signup-actions">
+          <a class="button primary" data-signup-checkout-link target="_blank" rel="noopener noreferrer" hidden>Open checkout</a>
+          <button class="button secondary" type="button" data-signup-complete hidden>Check PayPal payment</button>
+        </div>
+        <p class="signup-billing-note" data-signup-pending-note hidden></p>
+      </section>
       <div class="signup-actions">
         <a class="button primary" data-signup-admin rel="noreferrer" hidden>Open PBX Admin</a>
-        <a class="button primary" data-signup-checkout-link target="_blank" rel="noopener noreferrer" hidden>Open Whop checkout</a>
-        <button class="button primary" type="button" data-signup-checkout hidden>Prepare secure checkout</button>
         <button class="button secondary" type="button" data-signup-refresh>Refresh status</button>
         <button class="button secondary" type="button" data-signup-signout>Sign out</button>
       </div>

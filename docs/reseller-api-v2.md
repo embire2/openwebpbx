@@ -2,7 +2,7 @@
 
 Manage the installed PBX at `https://<installation-host>/api/v2`. The hosted installation accepts both `https://openwebpbx.com/api/v2` and `https://call.openweb.co.za/api/v2`. The v1 API still handles self-install authorisation and managed domains. Public hosted plans use a v2 registration and checkout workflow with separate credentials. [API changelog](https://openwebpbx.com/api-docs#api-changelog)
 
-`GET /version` reports the API contract version and PBX server release. Responses carry `X-OpenWebPBX-API-Version`. Contract 2.2.0 retains the `/api/v2` base path.
+`GET /version` reports the API contract version and PBX server release. Responses carry `X-OpenWebPBX-API-Version`. Contract 2.3.0 uses the `/api/v2` base path.
 
 Create a key in **API Keys**, available from the PBX and Tenant Admin. Choose the tenant, optional individual PBX, permissions and expiry. The full value appears once. Store it in your integration's secret store; send `Authorization: Bearer <key>`. API-created delegated keys inherit their parent’s expiry ceiling and revocation chain. Revoking or rotating a parent also withdraws its descendants. Rotation replaces the secret immediately and preserves its expiry; revocation takes effect on the next request. Keys do not change phone passwords or QR codes.
 
@@ -90,7 +90,9 @@ Named actions use `/pbx/{domain_uuid}/actions/{name}`. Their HTTP verb and permi
 
 ## Packages and resource orders
 
-For a new hosted subscription, read `GET /commerce/plans` and choose an available plan. Submit the signup to `POST /registrations` and confirm the emailed code at `POST /registrations/confirm`. The response includes a two-hour registration bearer for status and checkout. `POST /registrations/session` issues a new bearer after sign-in. Poll `GET /registrations/{tenant_uuid}` for the assigned numbers and PBX address. Paid subscriptions use Whop checkout at `POST /registrations/{tenant_uuid}/checkout` with `{}`. [Hosted contract and examples](https://openwebpbx.com/api-docs#administration-v2)
+For a new hosted subscription, read `GET /commerce/plans` and choose an available plan. Submit the signup to `POST /registrations` and confirm the emailed code at `POST /registrations/confirm`. The response includes a two-hour registration bearer for status and checkout. `POST /registrations/session` issues a new bearer after sign-in. Read `GET /registrations/{tenant_uuid}` for the assigned numbers, PBX address and enabled billing options. An empty object at `POST /registrations/{tenant_uuid}/checkout` starts PayPal. To choose enabled Paymento checkout send `{"provider":"paymento"}`. The status endpoint reports payment and provisioning separately. [Hosted contract and examples](https://openwebpbx.com/api-docs#administration-v2)
+
+For an authorized customer clicking to top up with a saved PayPal method, send `provider: paypal`, `mode: saved` and a new `request_uuid`. Reuse its UUID if the request is retried. Saved PayPal wallets also require a `client_metadata_id` initialized through PayPal FraudNet. If PayPal asks the user to approve the payment, follow the returned `checkout_url`, then send `checkout_uuid` to `/checkout/complete`. `/payment-method/remove` clears the customer's saved payment method. Use the PayPal-hosted SDK for card entry. [Hosted billing and setup](hosted-plans.md)
 
 POST `/plans` with `plan_name`, `extension_limit`, `concurrent_calls`, `extension_price_cents`, `call_price_cents`, `currency` and `enabled`. Only a currently authorised reseller manager can change or assign packages. POST `/plans/assign` with `domain_uuid` and `plan_uuid`, or `/plans/assign-tenant` with `tenant_uuid` and `plan_uuid`. Existing installations receive no new limit until a package is assigned.
 

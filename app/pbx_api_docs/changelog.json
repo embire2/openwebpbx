@@ -1,5 +1,13 @@
 [
   {
+    "version": "2.3.0",
+    "changes": [
+      "Added PayPal and Paymento hosted checkout. Plan discovery lists the available payment methods and exact USD price for each provider.",
+      "Added checkout completion, prepaid top-ups, billing status and saved PayPal payment method removal to the verified registration API.",
+      "Added signed provider callbacks with durable reconciliation before applying credited payments and refunds. The former Whop webhook was retired."
+    ]
+  },
+  {
     "version": "2.2.0",
     "changes": [
       "Added API version discovery and a version header. Existing /api/v2 URLs remain valid.",

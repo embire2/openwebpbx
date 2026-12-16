@@ -25,7 +25,7 @@ try {
             echo $commerce->addInventory($readInput()).PHP_EOL;
             break;
         case 'status':
-            echo json_encode(['signup_enabled'=>$commerce->accepting(),'plans'=>$commerce->plans(pbx_whop::configured())],JSON_THROW_ON_ERROR|JSON_PRETTY_PRINT).PHP_EOL;
+            echo json_encode(['signup_enabled'=>$commerce->accepting(),'plans'=>$commerce->plans(pbx_commerce_payments::configured($db))],JSON_THROW_ON_ERROR|JSON_PRETTY_PRINT).PHP_EOL;
             break;
         case 'porta-status':
         case 'porta-inventory':

@@ -55,6 +55,48 @@ CREATE TABLE IF NOT EXISTS v_pbx_commerce_events (
     event_id text PRIMARY KEY,
     created_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE TABLE IF NOT EXISTS v_pbx_commerce_checkouts (
+    checkout_uuid uuid PRIMARY KEY,
+    tenant_uuid uuid NOT NULL REFERENCES v_pbx_commerce_subscriptions(tenant_uuid),
+    provider text NOT NULL CHECK (provider IN ('paypal','paymento')),
+    mode text NOT NULL CHECK (mode IN ('hosted','card','saved')),
+    save_payment boolean NOT NULL DEFAULT false,
+    currency char(3) NOT NULL CHECK (currency='USD'),
+    amount_cents integer NOT NULL CHECK (amount_cents BETWEEN 1 AND 100000000),
+    provider_order_id text,
+    checkout_url text,
+    client_metadata_id char(32),
+    payment_id text UNIQUE REFERENCES v_pbx_commerce_payments(payment_id),
+    state text NOT NULL DEFAULT 'open' CHECK (state IN ('open','paid','reversed','expired')),
+    request_started_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (provider,provider_order_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS v_pbx_commerce_checkout_open_idx
+    ON v_pbx_commerce_checkouts(tenant_uuid) WHERE state='open';
+CREATE INDEX IF NOT EXISTS v_pbx_commerce_paid_period_idx
+    ON v_pbx_commerce_payments(tenant_uuid,period_start,period_end) WHERE status='paid';
+
+CREATE TABLE IF NOT EXISTS v_pbx_commerce_vault (
+    tenant_uuid uuid PRIMARY KEY REFERENCES v_pbx_commerce_subscriptions(tenant_uuid),
+    encrypted_token text NOT NULL,
+    kind text NOT NULL CHECK (kind IN ('card','paypal')),
+    brand text,
+    last_digits char(4),
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS v_pbx_commerce_payment_inbox (
+    provider text NOT NULL CHECK (provider IN ('paypal','paymento')),
+    event_id text NOT NULL,
+    event jsonb NOT NULL,
+    received_at timestamptz NOT NULL DEFAULT now(),
+    next_attempt timestamptz NOT NULL DEFAULT now(),
+    attempts int NOT NULL DEFAULT 0,
+    handled_at timestamptz,
+    PRIMARY KEY (provider,event_id)
+);
+CREATE INDEX IF NOT EXISTS v_pbx_commerce_payment_inbox_retry_idx
+    ON v_pbx_commerce_payment_inbox(next_attempt,received_at) WHERE handled_at IS NULL;
 CREATE TABLE IF NOT EXISTS v_pbx_commerce_sessions (
     session_uuid uuid PRIMARY KEY,
     tenant_uuid uuid NOT NULL REFERENCES v_pbx_commerce_subscriptions(tenant_uuid),

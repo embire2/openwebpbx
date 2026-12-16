@@ -20,6 +20,20 @@
 .signup-content .wizard-address input{padding-inline:8px}
 .signup-content a:hover{text-decoration:underline}
 .signup-plan-note{max-width:42rem;color:var(--muted)}
+.signup-billing{margin:20px 0;padding:16px;border:1px solid var(--line);border-radius:8px;background:var(--panel);max-width:40rem}
+.signup-billing h3,.signup-billing h4{margin:0 0 8px}
+.signup-billing p{margin:8px 0;overflow-wrap:anywhere}
+.signup-billing-note{font-size:13px;color:var(--muted)}
+.signup-billing select{min-height:44px;max-width:100%;border:1px solid var(--line);border-radius:6px;background:var(--canvas);color:var(--ink);padding:8px 10px;font-size:14px}
+.signup-billing [data-signup-saved]{margin-bottom:16px}
+.signup-billing [data-signup-saved] .button{margin:3px 6px 0 0}
+.signup-card{background:var(--canvas);border:1px solid var(--line);border-radius:8px;margin-top:15px;padding:13px}
+.signup-card-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-width:35rem}
+.signup-card-wide{grid-column:1/-1}
+.signup-card-fields [role=group]{min-width:0}
+.signup-card-fields [role=group]>span{font-size:13px;font-weight:650}
+.signup-card-fields [role=group]>div{min-height:45px;border:1px solid var(--line);border-radius:6px;margin-top:4px;padding-inline:6px}
+.signup-card-fields iframe{display:block;max-width:100%;border:0}
 .hosted-comparison{background:var(--panel);border-top:1px solid var(--line)}
 .hosted-comparison>p{color:var(--muted);max-width:62ch}
 .hosted-plan-scroll{overflow-x:auto;margin:16px 0;border:1px solid var(--line);border-radius:8px}

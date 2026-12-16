@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "OpenWeb PBX Tenant Administration API",
-    "version": "2.2.0",
+    "version": "2.3.0",
     "description": "Manage one tenant and all its CloudPBX services. A tenant-wide key has a tenant_uuid and no domain_uuid. The API checks current account permissions and tenant/PBX availability for each administration request. This reference covers tenant operations and version discovery. Public hosted registration is documented at https://openwebpbx.com/api-docs. Full tenant administration never grants another tenant or server-wide settings."
   },
   "servers": [
@@ -22927,7 +22927,7 @@
         "description": "Version of the API contract used by this response, independent of the server release.",
         "schema": {
           "type": "string",
-          "example": "2.2.0"
+          "example": "2.3.0"
         }
       }
     }
@@ -22950,6 +22950,14 @@
     }
   ],
   "x-changelog": [
+    {
+      "version": "2.3.0",
+      "changes": [
+        "Added PayPal and Paymento hosted checkout. Plan discovery lists the available payment methods and exact USD price for each provider.",
+        "Added checkout completion, prepaid top-ups, billing status and saved PayPal payment method removal to the verified registration API.",
+        "Added signed provider callbacks with durable reconciliation before applying credited payments and refunds. The former Whop webhook was retired."
+      ]
+    },
     {
       "version": "2.2.0",
       "changes": [

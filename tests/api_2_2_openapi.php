@@ -1,5 +1,5 @@
 <?php
-/** Version discovery and contracts added to the v2 API in 2.2.0. */
+/** Version discovery, hosted registration, and feature contracts for the v2 API. */
 $spec['x-changelog']=json_decode(file_get_contents(dirname(__DIR__).'/app/pbx_api_docs/changelog.json'),true,32,JSON_THROW_ON_ERROR);
 $spec['components']['headers']['ApiVersion']=[
     'description'=>'Version of the API contract used by this response, independent of the server release.',
@@ -13,6 +13,12 @@ $commerceOperation=function(string $path,string $verb,string $summary,string $de
     $operation['description']=$description;
     $operation['security']=$security;
     $operation['servers']=$commercialServers;
+    $errors=['405'=>'HTTP method is unavailable for this endpoint.'];
+    if ($verb!=='GET') $errors+=['413'=>'Request exceeds the body limit.','415'=>'Send application/json.'];
+    foreach ($errors as $status=>$message) $operation['responses'][$status]=[
+        'description'=>$message,
+        'content'=>['application/json'=>['schema'=>['$ref'=>'#/components/schemas/Error']]],
+    ];
 };
 $resultSchema=function(string $path,string $method,array $data,int $status=200)use(&$paths): void {
     $paths[$path][$method]['responses'][(string)$status]['content']['application/json']['schema']=[
@@ -37,14 +43,39 @@ $versionFields=['api_version'=>['type'=>'string'],'software_version'=>['type'=>'
     'documentation'=>['type'=>'string'],'changelog'=>['type'=>'string']];
 $resultSchema('/version','get',['type'=>'object','required'=>array_keys($versionFields),'properties'=>$versionFields]);
 
+$paymentProvider=['type'=>'string','enum'=>['paypal','paymento']];
+$paymentMode=['type'=>'string','enum'=>['hosted','card','saved']];
+$dateOrNull=['type'=>['string','null'],'format'=>'date-time'];
+$amount=['type'=>'integer','minimum'=>1,'maximum'=>100000000];
+$paymentMethodFields=['id'=>$paymentProvider,'currency'=>['const'=>'USD'],'amount_cents'=>$amount];
+$spec['components']['schemas']['HostedPaymentMethod']=['type'=>'object','required'=>array_keys($paymentMethodFields),
+    'properties'=>$paymentMethodFields];
+$paymentMethods=['type'=>'array','items'=>['$ref'=>'#/components/schemas/HostedPaymentMethod']];
+$checkoutFields=['checkout_uuid'=>$uuidSchema,'provider'=>$paymentProvider,'mode'=>$paymentMode,'save_payment'=>['type'=>'boolean'],
+    'currency'=>['const'=>'USD'],'amount_cents'=>$amount,'checkout_url'=>['type'=>['string','null'],'format'=>'uri'],
+    'order_id'=>['type'=>['string','null'],'description'=>'Provider order reference for PayPal. Paymento returns null.'],
+    'state'=>['type'=>'string','enum'=>['open','paid','reversed','expired']]];
+$spec['components']['schemas']['HostedCheckout']=['type'=>'object','required'=>array_keys($checkoutFields),'properties'=>$checkoutFields];
+$checkoutSchema=['$ref'=>'#/components/schemas/HostedCheckout'];
+$savedPaymentFields=['kind'=>['type'=>'string','enum'=>['card','paypal']],
+    'brand'=>['type'=>['string','null']],'last_digits'=>['type'=>['string','null'],'pattern'=>'^[0-9]{4}$']];
+$paypalFields=['client_id'=>['type'=>['string','null'],'description'=>'Public identifier for the PayPal card SDK when available.'],
+    'wallet_vault'=>['type'=>'boolean'],'sandbox'=>['type'=>'boolean'],'fraudnet_source'=>['type'=>['string','null']]];
+$billingFields=['methods'=>$paymentMethods,'can_pay'=>['type'=>'boolean'],'paid_until'=>$dateOrNull,
+    'saved_payment'=>['type'=>['object','null'],'required'=>array_keys($savedPaymentFields),'properties'=>$savedPaymentFields],
+    'paypal'=>['type'=>['object','null'],'required'=>array_keys($paypalFields),'properties'=>$paypalFields],
+    'pending'=>['anyOf'=>[$checkoutSchema,['type'=>'null']]]];
+$spec['components']['schemas']['HostedBilling']=['type'=>'object','required'=>array_keys($billingFields),'properties'=>$billingFields];
+
 $commerceOperation('/commerce/plans','GET','List hosted PBX subscription plans',
-    'Get current free and paid plans, pricing in South African rand, extension and DID allowances, and outgoing concurrency. A plan listing does not promise DID stock.');
+    'Get plan prices in South African rand, extension and DID allowances, and outgoing concurrency. Each configured payment method lists its own exact USD price. Registration requires available DID stock.');
 $planFields=['code'=>$planCode,'name'=>['type'=>'string'],'currency'=>['const'=>'ZAR'],
     'monthly_price_cents'=>['type'=>'integer','minimum'=>0],'extensions'=>['type'=>'integer','minimum'=>1],
     'did_numbers'=>['type'=>'integer','minimum'=>1],'south_africa_minutes'=>['type'=>['integer','null'],'minimum'=>0],
     'unlimited_south_africa_minutes'=>['type'=>'boolean'],'outbound_concurrent'=>['type'=>'integer','minimum'=>1],
     'billing_period_days'=>['type'=>['integer','null']],'minutes_are_signup_credit'=>['type'=>'boolean'],
-    'features'=>['const'=>'all'],'template'=>['const'=>'Default PBX'],'available'=>['type'=>'boolean']];
+    'features'=>['const'=>'all'],'template'=>['const'=>'Default PBX'],'available'=>['type'=>'boolean'],
+    'payment_methods'=>$paymentMethods];
 $planList=['type'=>'array','items'=>['type'=>'object','required'=>array_keys($planFields),'properties'=>$planFields]];
 $resultSchema('/commerce/plans','get',['type'=>'object','required'=>['plans'],'properties'=>['plans'=>$planList]]);
 $commerceOperation('/registrations','POST','Start a hosted PBX registration',
@@ -81,30 +112,96 @@ $commerceOperation('/registrations/{tenant_uuid}','GET','Read the registration a
 $statusFields=['tenant_uuid'=>$uuidSchema,'plan'=>$planCode,
     'payment_status'=>['enum'=>['awaiting_inventory','awaiting_payment','ready','active','suspended','expired']],
     'service_uuid'=>['type'=>['string','null'],'format'=>'uuid'],'domain_uuid'=>['type'=>['string','null'],'format'=>'uuid'],
-    'admin_url'=>['type'=>['string','null'],'format'=>'uri'],'dids'=>['type'=>'array','items'=>['type'=>'string']]];
+    'admin_url'=>['type'=>['string','null'],'format'=>'uri'],'dids'=>['type'=>'array','items'=>['type'=>'string']],
+    'billing'=>['$ref'=>'#/components/schemas/HostedBilling']];
 $registrationStatus=['type'=>'object','required'=>array_keys($statusFields),'properties'=>$statusFields];
+$usageFields=[
+    'remaining_seconds'=>['type'=>['integer','null'],'minimum'=>0],
+    'used_seconds'=>['type'=>'integer','minimum'=>0],
+    'outbound_in_use'=>['type'=>'integer','minimum'=>0],
+    'outbound_concurrent'=>['type'=>'integer','minimum'=>1,'maximum'=>4],
+];
+$registrationStatus['properties']['usage']=['type'=>'object','required'=>array_keys($usageFields),'properties'=>$usageFields];
 $resultSchema('/registrations/{tenant_uuid}','get',$registrationStatus);
 $sessionFields['registration']=$registrationStatus;
 foreach(['/registrations/confirm','/registrations/session'] as $path){
     $resultSchema($path,'post',['type'=>'object','required'=>array_keys($sessionFields),'properties'=>$sessionFields]);
 }
-$commerceOperation('/registrations/{tenant_uuid}/checkout','POST','Start Whop checkout for a paid plan',
-    'Send an empty JSON object and the verified registration bearer to obtain a Whop checkout URL. Payment confirmation comes from a verified Whop callback. Follow the registration status endpoint to learn when the PBX is ready.',
+$checkoutPath='/registrations/{tenant_uuid}/checkout';
+$commerceOperation($checkoutPath,'POST','Start a hosted plan payment or prepaid top-up',
+    'Choose an available PayPal or Paymento offer from billing.methods and display its exact USD price. The default is hosted PayPal. Each verified payment buys one billing period. Use the same request UUID and fields when retrying a checkout. A pending or ambiguous checkout can require provider reconciliation.',
     $registrationSecurity,[$tenant]);
-$paths['/registrations/{tenant_uuid}/checkout']['post']['requestBody']=[
-    'required'=>true,'content'=>['application/json'=>['schema'=>['type'=>'object','maxProperties'=>0],'example'=>new stdClass]],
+$checkoutInput=[
+    'provider'=>$paymentProvider+['default'=>'paypal'],
+    'mode'=>$paymentMode+['default'=>'hosted','description'=>'Use hosted for a provider payment page, card for PayPal Card Fields, or saved for a one-click PayPal top-up.'],
+    'save_payment'=>['type'=>'boolean','default'=>false,'description'=>'Explicit opt-in for an eligible PayPal wallet or card.'],
+    'request_uuid'=>$uuidSchema+['description'=>'Unique request UUID. Required with saved mode.'],
+    'client_metadata_id'=>['type'=>'string','pattern'=>'^[a-f0-9]{32}$','description'=>'PayPal FraudNet reference for a saved wallet top-up.'],
 ];
-$resultSchema('/registrations/{tenant_uuid}/checkout','post',['type'=>'object','required'=>['checkout_url'],
-    'properties'=>['checkout_url'=>['type'=>'string','format'=>'uri']]]);
-$webhookHeaders=[];
-foreach(['webhook-id','webhook-timestamp','webhook-signature'] as $field){
-    $webhookHeaders[]=['name'=>$field,'in'=>'header','required'=>true,'schema'=>['type'=>'string']];
+$setRequestBody($checkoutPath,$checkoutInput,[],['provider'=>'paymento','mode'=>'hosted','request_uuid'=>$exampleOrder]);
+$checkoutInputSchema=&$paths[$checkoutPath]['post']['requestBody']['content']['application/json']['schema'];
+$checkoutInputSchema['additionalProperties']=false;
+$checkoutInputSchema['allOf']=[
+    ['if'=>['required'=>['provider'],'properties'=>['provider'=>['const'=>'paymento']]],
+        'then'=>['properties'=>['mode'=>['const'=>'hosted'],'save_payment'=>['const'=>false]]]],
+    ['if'=>['required'=>['mode'],'properties'=>['mode'=>['const'=>'saved']]],
+        'then'=>['required'=>['request_uuid'],'properties'=>['save_payment'=>['const'=>false]]]],
+    ['if'=>['required'=>['client_metadata_id']],'then'=>['required'=>['mode'],'properties'=>['mode'=>['const'=>'saved']]]],
+];
+unset($checkoutInputSchema);
+$resultSchema($checkoutPath,'post',$checkoutSchema);
+
+$completePath=$checkoutPath.'/complete';
+$commerceOperation($completePath,'POST','Complete an approved PayPal checkout or read checkout state',
+    'Send the saved checkout UUID after approval or card submission. The server verifies and captures the matching PayPal order. Paymento status changes are applied after the signed callback and server verification. Read the registration to follow billing and service provisioning.',
+    $registrationSecurity,[$tenant]);
+$setRequestBody($completePath,['checkout_uuid'=>$uuidSchema],['checkout_uuid'],['checkout_uuid'=>$exampleOrder]);
+$paths[$completePath]['post']['requestBody']['content']['application/json']['schema']['additionalProperties']=false;
+$resultSchema($completePath,'post',$checkoutSchema);
+
+$removePath='/registrations/{tenant_uuid}/payment-method/remove';
+$commerceOperation($removePath,'POST','Remove the saved PayPal payment method',
+    'Send an empty JSON object. The server removes the verified account’s saved PayPal method. Finish a checkout using this payment method before removing it.',
+    $registrationSecurity,[$tenant]);
+$paths[$removePath]['post']['requestBody']=['required'=>true,'content'=>['application/json'=>[
+    'schema'=>['type'=>'object','maxProperties'=>0],'example'=>new stdClass,
+]]];
+$resultSchema($removePath,'post',['type'=>'object','required'=>['removed'],'properties'=>['removed'=>['const'=>true]]]);
+
+$webhookResponse=['type'=>'object','required'=>['received'],'properties'=>['received'=>['const'=>true]]];
+$providerHeaders=static fn(array $fields):array=>array_map(static fn(string $name):array=>[
+    'name'=>$name,'in'=>'header','required'=>true,'schema'=>['type'=>'string'],
+],$fields);
+$paypalPath='/commerce/paypal/webhook';
+$commerceOperation($paypalPath,'POST','Receive signed PayPal events',
+    'PayPal calls this endpoint using its configured webhook and transmission signature. An accepted response records the event for reconciliation against the registered checkout.',[],
+    $providerHeaders(['PayPal-Auth-Algo','PayPal-Cert-Url','PayPal-Transmission-Id','PayPal-Transmission-Sig','PayPal-Transmission-Time']));
+$paths[$paypalPath]['post']['x-required-scope']='Signed PayPal webhook';
+$paths[$paypalPath]['post']['responses']['401']['description']='The PayPal webhook signature is invalid.';
+$setRequestBody($paypalPath,['id'=>['type'=>'string'],'event_type'=>['type'=>'string'],'resource'=>['type'=>'object']],
+    ['id','event_type','resource'],['id'=>'WH-example','event_type'=>'PAYMENT.CAPTURE.COMPLETED','resource'=>new stdClass]);
+$paths[$paypalPath]['post']['requestBody']['content']['application/json']['schema']['additionalProperties']=true;
+$resultSchema($paypalPath,'post',$webhookResponse);
+
+$paymentoPath='/commerce/paymento/webhook';
+$paymentoInput=['type'=>'object','required'=>['Token','PaymentId','OrderId','OrderStatus'],'properties'=>[
+    'Token'=>['type'=>'string','minLength'=>16,'maxLength'=>128],
+    'PaymentId'=>['type'=>['string','integer']],
+    'OrderId'=>$uuidSchema,
+    'OrderStatus'=>['type'=>'integer','enum'=>[0,1,2,3,4,5,7,8,9,10]],
+    'AdditionalData'=>['type'=>'array','items'=>['type'=>'object']],
+]];
+foreach (['POST','PUT'] as $method) {
+    $commerceOperation($paymentoPath,$method,'Receive signed Paymento payment notifications',
+        'Paymento signs the unmodified request body with HMAC SHA-256. An accepted response stores the notification. The server verifies the exact invoice, price and confirmed settlement before crediting service.',[],
+        $providerHeaders(['X-HMAC-SHA256-Signature']));
+    $operation=&$paths[$paymentoPath][strtolower($method)];
+    $operation['x-required-scope']='Signed Paymento IPN';
+    $operation['responses']['401']['description']='The Paymento callback signature is invalid.';
+    $operation['requestBody']=['required'=>true,'content'=>['application/json'=>['schema'=>$paymentoInput]]];
+    unset($operation);
+    $resultSchema($paymentoPath,strtolower($method),$webhookResponse);
 }
-$commerceOperation('/commerce/whop/webhook','POST','Receive signed Whop payment events',
-    'Called by Whop using Standard Webhooks signatures and the original JSON bytes. A successful payment is reconciled against the expected purchase before an account can be activated.',
-    [],$webhookHeaders);
-$paths['/commerce/whop/webhook']['post']['x-required-scope']='Signed Whop webhook';
-$resultSchema('/commerce/whop/webhook','post',['type'=>'object','required'=>['received'],'properties'=>['received'=>['const'=>true]]]);
 
 $scheduledRoute=['type'=>'object','additionalProperties'=>false,'required'=>['start_at','end_at','destination'],'properties'=>[
     'start_at'=>$localDateTime,'end_at'=>$localDateTime,

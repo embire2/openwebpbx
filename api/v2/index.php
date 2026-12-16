@@ -26,7 +26,7 @@ try {
     if(in_array($path,['/api/v2/','/api/v2/index.php'],true)&&isset($_GET['route'])){$route=$_GET['route'];if(!is_string($route))reseller_api_error(400,'invalid_path','Use an exact API path.');}
     elseif(str_starts_with($path,'/api/v2/'))$route=substr($path,7);else reseller_api_error(404,'not_found','This API endpoint is unavailable.');
     $method=$_SERVER['REQUEST_METHOD']??'';
-    if(!in_array($method,['GET','POST','DELETE'],true)){header('Allow: GET, POST, DELETE');reseller_api_error(405,'method_not_allowed','Use GET, POST or DELETE.');}
+    if(!in_array($method,['GET','POST','DELETE'],true)&&!($route==='/commerce/paymento/webhook'&&$method==='PUT')){header('Allow: GET, POST, DELETE');reseller_api_error(405,'method_not_allowed','Use GET, POST or DELETE.');}
     if(pbx_commerce_api::matches($route)){
         $data=pbx_commerce_api::dispatch(database::new()->db,$route,$method,$_SERVER,$canonical);
         reseller_api_reply(200,['data'=>$data,'request_id'=>$requestId]);

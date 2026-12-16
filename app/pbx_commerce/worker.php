@@ -6,7 +6,10 @@ if (PHP_SAPI!=='cli') {
 
 try {
     require dirname(__DIR__,2).'/resources/require.php';
-    (new pbx_commerce(database::new()->db))->worker();
+    $db=database::new()->db;
+    $db->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);
+    pbx_commerce_payments::configured($db)->run();
+    (new pbx_commerce($db))->worker();
 } catch (Throwable $e) {
     fwrite(STDERR,'Hosted PBX provisioning needs attention ('.get_class($e).").\n");
     exit(1);

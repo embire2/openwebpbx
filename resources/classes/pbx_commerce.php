@@ -42,11 +42,13 @@ final class pbx_commerce {
         return $this->installed()&&(bool)$this->q('select signup_enabled and not billing_review_required from v_pbx_commerce_channels where singleton')->fetchColumn();
     }
 
-    public function plans(?pbx_whop $whop): array {
+    public function plans(pbx_commerce_payments $billing): array {
         $enabled=$this->accepting();
-        return array_map(function(array $plan)use($enabled,$whop):array {
-            $available=$enabled&&($plan['monthly_price_cents']===0||$whop?->variant($plan['code'])!==null);
-            $plan['available']=$available&&$this->findBundle($plan,false)!==null;
+        return array_map(function(array $plan)use($enabled,$billing):array {
+            $plan['payment_methods']=$billing->methods($plan['code']);
+            $plan['available']=$enabled
+                &&($plan['monthly_price_cents']===0||$plan['payment_methods']!==[])
+                &&$this->findBundle($plan,false)!==null;
             return $plan;
         },pbx_commerce_catalog::all());
     }
@@ -92,25 +94,14 @@ final class pbx_commerce {
         return $row;
     }
 
-    public function checkout(array $account,pbx_whop $whop): array {
-        $row=$this->transaction(function()use($account,$whop):array {
-            $row=$this->subscription($account['tenant_uuid'],true);
-            if (!in_array($row['state'],['awaiting_inventory','awaiting_payment'],true))
-                throw new DomainException('This subscription has already been processed.');
-            $plan=pbx_commerce_catalog::plan($row['plan_code']);
-            if ($plan['monthly_price_cents']===0) throw new DomainException('Free PBX registration does not require payment.');
-            if (!$whop->variant($row['plan_code'])) throw new pbx_tenant_api_error(503,'checkout_unavailable','Checkout for this plan is not configured.');
-            return $this->reserve($row,$plan);
-        });
-        if ($row['checkout_url']) return ['checkout_url'=>pbx_whop::checkoutUrl($row['checkout_url'])];
-        $plan=pbx_commerce_catalog::plan($row['plan_code']);
-        $variant=$whop->variant($row['plan_code']);
-        $whop->verifyVariant($variant,$plan);
-        $checkout=$whop->checkout($variant,$row['checkout_uuid']);
-        $this->q('update v_pbx_commerce_subscriptions set checkout_id=?,checkout_url=? where tenant_uuid=? and checkout_id is null',
-            [$checkout['id'],$checkout['url'],$row['tenant_uuid']]);
-        $current=$this->subscription($row['tenant_uuid']);
-        return ['checkout_url'=>pbx_whop::checkoutUrl($current['checkout_url'])];
+    public function reservePaid(string $tenant): array {
+        if (!$this->db->inTransaction()) throw new LogicException('Reserve payment inventory inside its checkout transaction.');
+        $row=$this->subscription($tenant,true);
+        if ($row['state']==='active'&&$row['bundle_uuid']) return $row;
+        if (!in_array($row['state'],['awaiting_inventory','awaiting_payment'],true))
+            throw new DomainException('This account cannot start another payment now.');
+        if (!$this->accepting()) throw new pbx_tenant_api_error(503,'checkout_unavailable','New hosted checkout is temporarily unavailable.');
+        return $this->reserve($row,pbx_commerce_catalog::plan($row['plan_code']));
     }
 
     public function free(string $tenant): void {
@@ -335,59 +326,4 @@ final class pbx_commerce {
         }
     }
 
-    public function settle(array $event,pbx_whop $whop): void {
-        if ($this->q('select billing_review_required from v_pbx_commerce_channels where singleton')->fetchColumn())
-            throw new pbx_tenant_api_error(503,'billing_review_required','The operator is reconciling the restored billing state.');
-        $type=$event['type'];
-        if (!in_array($type,['payment.succeeded','refund.created','dispute.created'],true)) return;
-        $incoming=$event['data'];
-        $ref=$type==='payment.succeeded'?($incoming['id']??null):($incoming['payment_id']??$incoming['payment']['id']??null);
-        if (!is_string($ref)) throw new InvalidArgumentException('Missing payment reference.');
-        $payment=$whop->payment($ref);
-        if (($payment['id']??null)!==$ref||($payment['account_id']??null)!==$whop->account()) throw new DomainException('The payment account does not match.');
-        $checkout=$payment['metadata']['openweb_checkout']??null;
-        $membership=$payment['membership_id']??null;
-        $checkout=is_string($checkout)&&is_uuid($checkout)?$checkout:null;
-        $membership=is_string($membership)&&preg_match('/^mem_[A-Za-z0-9]{5,64}$/D',$membership)?$membership:null;
-        if (!$checkout&&!$membership) return;
-        $this->transaction(function()use($checkout,$membership,$payment,$ref,$event,$type,$whop):void {
-            // Renewal receipts may lack checkout metadata. Only a membership
-            // bound by the exact first checkout can authorise a renewal.
-            $column=$checkout?'checkout_uuid':'membership_id';
-            $tenant=$this->q('select tenant_uuid from v_pbx_commerce_subscriptions where '.$column.'=?',[$checkout??$membership])->fetchColumn();
-            if (!$tenant) return;
-            $row=$this->subscription($tenant,true);
-            if (!$this->q('insert into v_pbx_commerce_events(event_id) values(?) on conflict do nothing returning event_id',[$event['id']])->fetchColumn()) return;
-            $plan=pbx_commerce_catalog::plan($row['plan_code']);
-            $amount=pbx_whop::cents($payment['subtotal']??null);
-            $variant=$payment['variant_id']??null;
-            $status=$payment['status']??null;
-            if (!$row['bundle_uuid']||!$plan['monthly_price_cents']||$variant!==$whop->variant($row['plan_code'])||
-                $amount!==$plan['monthly_price_cents']||($type==='payment.succeeded'&&$status!=='paid')||
-                !$membership||(!$row['membership_id']&&(!$row['checkout_id']||($payment['checkout_configuration_id']??null)!==$row['checkout_id']))||
-                ($row['membership_id']&&$membership!==$row['membership_id']))
-                throw new DomainException('The verified payment does not match this PBX plan.');
-            if (!is_string($payment['paid_at']??null)||!preg_match('/^\d{4}-\d\d-\d\dT/', $payment['paid_at']))
-                throw new DomainException('The payment does not have a settlement date.');
-            $paid=new DateTimeImmutable($payment['paid_at']);
-            if ($paid->getTimestamp()>time()+300) throw new DomainException('The payment date is in the future.');
-            $end=$paid->modify('+'.$plan['billing_period_days'].' days');
-            $from=$paid->format(DATE_RFC3339);$until=$end->format(DATE_RFC3339);
-            if ($type!=='payment.succeeded'||!empty($payment['refunded_at'])||!empty($payment['dispute_created_at'])) {
-                $this->q("insert into v_pbx_commerce_payments values(?,?,now(),?,?,'reversed')
-                    on conflict(payment_id) do update set status='reversed' where v_pbx_commerce_payments.tenant_uuid=excluded.tenant_uuid",
-                    [$ref,$tenant,$from,$until]);
-                $this->q("update v_pbx_commerce_subscriptions set state='suspended' where tenant_uuid=?",[$tenant]);
-                if ($row['domain_uuid']) $this->q('update v_pbx_hosted_call_plans set active=false where domain_uuid=?',[$row['domain_uuid']]);
-                return;
-            }
-            if (!$this->q("insert into v_pbx_commerce_payments values(?,?,now(),?,?,'paid') on conflict do nothing returning payment_id",
-                [$ref,$tenant,$from,$until])->fetchColumn()) return;
-            if ($row['state']==='suspended'||($row['paid_from']&&strtotime($row['paid_from'])>=$paid->getTimestamp())) return;
-            $this->q('update v_pbx_commerce_subscriptions set membership_id=?,paid_from=?,paid_until=?,state=? where tenant_uuid=?',
-                [$membership,$from,$until,$row['domain_uuid']?'active':'ready',$tenant]);
-            if ($row['domain_uuid']) $this->q('update v_pbx_hosted_call_plans set active=true,period_start=?,period_end=? where domain_uuid=?',
-                [$from,$until,$row['domain_uuid']]);
-        });
-    }
 }

@@ -26,28 +26,79 @@ function sql(string $query,array $args=[]): PDOStatement {
     return $statement;
 }
 
-final class fixture_whop extends pbx_whop {
+final class fixture_commerce_paypal extends pbx_commerce_paypal {
     public int $checkoutRequests=0;
-    public array $payment=[];
-    public int $price=399;
-    protected function request(string $path,?array $body=null,?string $requestId=null): array {
-        if (str_starts_with($path,'/variants/')) return ['id'=>'plan_fixture','account'=>['id'=>'biz_fixture'],
-            'currency'=>'zar','billing_type'=>'renewal','billing_period'=>30,'adaptive_pricing_enabled'=>false,
-            'allow_multiple_quantity'=>false,'stock'=>1,
-            'initial_price_due'=>['amount'=>(string)$this->price,'currency'=>'zar'],'renewal_price'=>$this->price];
-        if (str_starts_with($path,'/payments/')) return $this->payment;
-        check($path==='/checkout_configurations'&&$body['metadata']['openweb_checkout']===$requestId,'idempotent Whop metadata');
-        $this->checkoutRequests++;
-        return ['id'=>'ch_fixture','purchase_url'=>'https://whop.com/checkout/ch_fixture/'];
+    public int $captureRequests=0;
+    public array $orders=[];
+    public array $tokens=[];
+    public array $refund=[];
+    public const MERCHANT='A2B3C4D5E6F7H';
+
+    protected function exchange(string $method,string $path,array $headers,?string $body): array {
+        if ($path==='/v1/oauth2/token') return ['access_token'=>'fixture_oauth_token','token_type'=>'Bearer','expires_in'=>1800];
+        if ($path==='/v1/notifications/verify-webhook-signature') {
+            $data=json_decode($body,true,16,JSON_THROW_ON_ERROR);
+            return ['verification_status'=>$data['transmission_sig']==='synthetic-verified'?'SUCCESS':'FAILURE'];
+        }
+        if ($path==='/v2/checkout/orders'&&$method==='POST') {
+            $data=json_decode($body,true,16,JSON_THROW_ON_ERROR);
+            $unit=$data['purchase_units'][0];
+            $reference=$unit['reference_id'];
+            check(is_uuid($reference)&&$unit['custom_id']===$reference,'PayPal request and purchase correlation');
+            check($unit['amount']===['currency_code'=>'USD','value'=>'24.95'],'PayPal receives the approved USD amount');
+            $unit['payee']['merchant_id']=self::MERCHANT;
+            $identity='ORDER'.strtoupper(substr(hash('sha256',$reference),0,17));
+            $wallet=$data['payment_source']['paypal'];
+            $saved=$wallet['vault_id']??null;
+            $this->checkoutRequests++;
+            if ($saved) check(in_array('PayPal-Client-Metadata-Id: '.str_repeat('b',32),$headers,true),
+                'One-click request includes the verified risk context');
+            $this->orders[$identity]=['id'=>$identity,'intent'=>'CAPTURE','status'=>$saved?'APPROVED':'PAYER_ACTION_REQUIRED',
+                'purchase_units'=>[$unit],'payment_source'=>['paypal'=>$wallet],
+                'links'=>[['rel'=>'payer-action','href'=>'https://www.sandbox.paypal.com/checkoutnow?token='.$identity]]];
+            return $this->orders[$identity];
+        }
+        if (preg_match('~^/v2/checkout/orders/([A-Z0-9]+)(?:/capture|[?]fields=payment_source)$~D',$path,$parts)) {
+            $order=&$this->orders[$parts[1]];
+            if ($method==='GET') return $order;
+            check($method==='POST'&&$body==='{}'&&$order['status']==='APPROVED','Capture is sent only for the approved order');
+            $this->captureRequests++;
+            $order['status']='COMPLETED';
+            $order['purchase_units'][0]['payments']['captures']=[[
+                'id'=>'CAP'.substr($parts[1],5),'status'=>'COMPLETED','final_capture'=>true,
+                'amount'=>$order['purchase_units'][0]['amount'],'update_time'=>gmdate(DATE_RFC3339),
+            ]];
+            $wallet=&$order['payment_source']['paypal'];
+            if (($wallet['attributes']['vault']['store_in_vault']??null)==='ON_SUCCESS') {
+                $token='fixture-wallet-token';
+                $customer='fixture-payer';
+                $tenant=$wallet['attributes']['customer']['merchant_customer_id'];
+                $this->tokens[$token]=['id'=>$token,'customer'=>['id'=>$customer,'merchant_customer_id'=>$tenant],
+                    'payment_source'=>['paypal'=>['email_address'=>'private-payer@example.invalid']]];
+                $wallet['attributes']['vault']=['id'=>$token,'status'=>'VAULTED','customer'=>['id'=>$customer]];
+            }
+            return $order;
+        }
+        if (str_starts_with($path,'/v3/vault/payment-tokens/')) {
+            $token=basename($path);
+            if ($method==='GET') return $this->tokens[$token];
+            if ($method==='DELETE') { unset($this->tokens[$token]); return []; }
+        }
+        if ($path==='/v2/payments/refunds/REFUND00001') return $this->refund;
+        throw new LogicException('Unexpected isolated PayPal request.');
     }
 }
 
 $commerce=new pbx_commerce($db);
+$provider=new fixture_commerce_paypal(['environment'=>'sandbox','client_id'=>'synthetic_api_client',
+    'client_secret'=>'synthetic_api_secret','merchant_id'=>fixture_commerce_paypal::MERCHANT,'webhook_id'=>'FIXTUREWEBHOOK',
+    'prices_usd_cents'=>['starter'=>2495],'wallet_vault_enabled'=>true,'fraudnet_source'=>'Fixture']);
+$billing=new pbx_commerce_payments($db,$provider);
 $offers=pbx_commerce_catalog::all();
 check(array_column($offers,'monthly_price_cents')===[0,39900,89900,149900,199900,299900,399900],'catalogue prices');
 check(array_column($offers,'extensions')===[1,2,5,10,20,50,100],'extension limits');
 check(array_column($offers,'outbound_concurrent')===[1,1,1,1,2,3,4],'outbound limits');
-check($commerce->installed()&&!$commerce->accepting()&&count(array_filter($commerce->plans(null),fn($v)=>$v['available']))===0,'closed by default');
+check($commerce->installed()&&!$commerce->accepting()&&count(array_filter($commerce->plans($billing),fn($v)=>$v['available']))===0,'closed by default');
 $platform=uuid();
 sql("insert into v_domains(domain_uuid,domain_name,domain_description,domain_enabled) values(?,'lab.invalid','Test instance',true)",[$platform]);
 foreach (glob(PROJECT_ROOT.'/app/dialplans/resources/switch/conf/dialplan/*.xml') as $file) {
@@ -88,31 +139,42 @@ function signup(pbx_commerce_signup $signup,string $plan,string $slug): array {
 }
 $freeAccount=signup($signup,'free','commerce-free-qa');
 $paidAccount=signup($signup,'starter','commerce-paid-qa');
-$restart=bin2hex(random_bytes(16));
-$provider=new fixture_whop(['account_id'=>'biz_fixture','api_key'=>'synthetic','webhook_secret'=>'ws_'.base64_encode($restart),'variants'=>['starter'=>'plan_fixture']]);
+$otherAccount=signup($signup,'starter','commerce-other-qa');
+$paidTenant=$paidAccount['tenant_uuid'];
+$otherTenant=$otherAccount['tenant_uuid'];
 $commerce->free($freeAccount['tenant_uuid']);
 check($commerce->status($freeAccount)['payment_status']==='ready','free credit requires verification and stock');
-$provider->price=400;
-refused(fn()=>$commerce->checkout($paidAccount,$provider),'checkout_unavailable');
-check($provider->checkoutRequests===0,'incorrect Whop price cannot create checkout');
-$provider->price=399;
-check($commerce->checkout($paidAccount,$provider)===$commerce->checkout($paidAccount,$provider)&&$provider->checkoutRequests===1,'checkout is replay safe');
+refused(fn()=>(new pbx_commerce_payments($db))->create($paidTenant,$commerce,[]),'checkout_unavailable');
+check($provider->checkoutRequests===0,'unconfigured checkout cannot create a charge');
+$request=uuid();
+$input=['mode'=>'hosted','save_payment'=>true,'request_uuid'=>$request];
+$created=$billing->create($paidTenant,$commerce,$input);
+check($billing->create($paidTenant,$commerce,$input)===$created&&$provider->checkoutRequests===1,'checkout is replay safe');
+check($created['mode']==='hosted'&&$created['amount_cents']===2495&&$created['currency']==='USD','checkout exposes the exact approved charge');
 check($commerce->status($paidAccount)['payment_status']==='awaiting_payment','checkout redirect cannot grant credit');
-$checkout=sql('select checkout_uuid from v_pbx_commerce_subscriptions where tenant_uuid=?',[$paidAccount['tenant_uuid']])->fetchColumn();
-$provider->payment=['id'=>'pay_fixture','account_id'=>'biz_fixture','variant_id'=>'plan_fixture','membership_id'=>'mem_fixture',
-    'metadata'=>['openweb_checkout'=>$checkout],'checkout_configuration_id'=>'ch_fixture','status'=>'paid',
-    'subtotal'=>['amount'=>'399.00','currency'=>'zar'],'paid_at'=>gmdate(DATE_RFC3339)];
-$raw=json_encode(['type'=>'payment.succeeded','data'=>['id'=>'pay_fixture']],JSON_THROW_ON_ERROR);
-$time=(string)time();$eventId='msg_fixture';
-$hmac=base64_encode(hash_hmac('sha256',$eventId.'.'.$time.'.'.$raw,$restart,true));
-$headers=['webhook-id'=>$eventId,'webhook-timestamp'=>$time,'webhook-signature'=>'v1,'.$hmac];
-refused(fn()=>$provider->event($raw.' ',$headers),'invalid_signature');
-refused(fn()=>$provider->event($raw,$headers,(int)$time+301),'invalid_signature');
-$event=$provider->event($raw,$headers);
-$commerce->settle($event,$provider);
-$commerce->settle($event,$provider);
+refused(fn()=>$billing->create($otherTenant,$commerce,$input),'OutOfBoundsException');
+refused(fn()=>$billing->complete($otherTenant,$request),'OutOfBoundsException');
+check($billing->status($otherTenant,$commerce)['pending']===null,'another tenant sees no pending invoice');
+check($billing->complete($paidTenant,$request)['state']==='open'&&$provider->captureRequests===0,'unapproved order cannot collect payment');
+$order=$created['order_id'];
+$provider->orders[$order]['status']='APPROVED';
+$headers=['paypal-auth-algo'=>'SHA256withRSA','paypal-cert-url'=>'https://api-m.sandbox.paypal.com/v1/notifications/certs/CERT-fixture',
+    'paypal-transmission-id'=>'fixture-transmission','paypal-transmission-sig'=>'synthetic-verified',
+    'paypal-transmission-time'=>gmdate(DATE_RFC3339)];
+$event=json_encode(['id'=>'WH-fixture-approval','event_type'=>'CHECKOUT.ORDER.APPROVED','resource'=>['id'=>$order]],JSON_THROW_ON_ERROR);
+refused(fn()=>$billing->receive('paypal',$event,array_replace($headers,['paypal-transmission-sig'=>'rejected'])),'invalid_signature');
+check((int)sql('select count(*) from v_pbx_commerce_payment_inbox')->fetchColumn()===0,'invalid signatures never enter the reconcile queue');
+$billing->receive('paypal',$event,$headers);
+$billing->receive('paypal',$event,$headers);
+$billing->run();
+$billing->run();
 check($commerce->status($paidAccount)['payment_status']==='ready','verified settlement activates provisioning');
-check((int)$db->query('select count(*) from v_pbx_commerce_payments')->fetchColumn()===1,'only one payment grant');
+check($provider->captureRequests===1&&(int)sql('select count(*) from v_pbx_commerce_payments')->fetchColumn()===1,'only one capture and payment grant');
+$saved=$billing->status($paidTenant,$commerce)['saved_payment'];
+check($saved===['kind'=>'paypal','brand'=>null,'last_digits'=>null],'only safe payment method metadata is exposed');
+check(!str_contains((string)sql('select encrypted_token from v_pbx_commerce_vault where tenant_uuid=?',[$paidTenant])->fetchColumn(),
+    'fixture-wallet-token'),'payment token is encrypted at rest');
+check($billing->status($otherTenant,$commerce)['saved_payment']===null,'another tenant cannot view the saved method');
 $provision=new ReflectionMethod($commerce,'provision');
 foreach ([$freeAccount,$paidAccount] as $account) $provision->invoke($commerce,$account['tenant_uuid']);
 $freeStatus=$commerce->status($freeAccount);
@@ -125,7 +187,42 @@ foreach ([[$freeStatus,1,600,1],[$paidStatus,2,6000,2]] as [$status,$extensions,
     check((int)sql('select seconds_limit from v_pbx_hosted_call_plans where domain_uuid=?',[$id])->fetchColumn()===$seconds,'native seconds match plan');
     check(sql('select requested_label from v_pbx_tenant_domains where domain_uuid=?',[$id])->fetchColumn()!==false,'managed subdomain queued');
 }
-$commerce->settle(['type'=>'refund.created','id'=>'msg_refund','data'=>['payment_id'=>'pay_fixture']],$provider);
-check($commerce->status($paidAccount)['payment_status']==='suspended','refund suspends subscription');
-check(sql('select active from v_pbx_hosted_call_plans where domain_uuid=?',[$paidStatus['domain_uuid']])->fetchColumn()===false,'refund disables native outbound');
+$current=sql('select period_start,period_end from v_pbx_hosted_call_plans where domain_uuid=?',
+    [$paidStatus['domain_uuid']])->fetch(PDO::FETCH_ASSOC);
+$renewal=['mode'=>'saved','request_uuid'=>uuid(),'client_metadata_id'=>str_repeat('b',32)];
+refused(fn()=>$billing->create($otherTenant,$commerce,$renewal),'DomainException');
+$early=$billing->create($paidTenant,$commerce,$renewal);
+check($early['state']==='paid'&&$early['amount_cents']===2495,'one-click top-up captures the selected plan');
+check($early===$billing->create($paidTenant,$commerce,$renewal)&&$provider->checkoutRequests===2&&$provider->captureRequests===2,
+    'early top-up retry cannot create or capture again');
+$ledger=sql('select period_start,period_end from v_pbx_commerce_payments where tenant_uuid=? order by period_start',
+    [$paidTenant])->fetchAll(PDO::FETCH_ASSOC);
+check(count($ledger)===2&&$ledger[0]['period_end']===$ledger[1]['period_start']&&
+    strtotime($ledger[1]['period_end'])-strtotime($ledger[1]['period_start'])===30*86400,
+    'early top-up appends one uninterrupted 30-day period');
+check($current===sql('select period_start,period_end from v_pbx_hosted_call_plans where domain_uuid=?',
+    [$paidStatus['domain_uuid']])->fetch(PDO::FETCH_ASSOC),'early top-up never refreshes the currently available calling minutes');
+check((int)sql('select count(*) from v_pbx_commerce_payments where tenant_uuid=?',[$otherTenant])->fetchColumn()===0,
+    'other tenant received no billing benefit');
+check($billing->remove($paidTenant)===['removed'=>true]&&$provider->tokens===[]&&
+    $billing->status($paidTenant,$commerce)['saved_payment']===null,'forgetting the payment method removes the tenant token');
+refused(fn()=>$billing->create($paidTenant,$commerce,array_replace($renewal,['request_uuid'=>uuid()])),'DomainException');
+
+$fullOrder=$early['order_id'];
+$capture=$provider->orders[$fullOrder]['purchase_units'][0]['payments']['captures'][0]['id'];
+$link=['rel'=>'up','href'=>'https://api-m.sandbox.paypal.com/v2/payments/captures/'.$capture];
+$refund=['id'=>'REFUND00001','amount'=>['currency_code'=>'USD','value'=>'24.95'],'links'=>[$link]];
+$event=json_encode(['id'=>'WH-fixture-refund','event_type'=>'PAYMENT.CAPTURE.REFUNDED','resource'=>$refund],JSON_THROW_ON_ERROR);
+$provider->refund=$refund+['status'=>'PENDING'];
+$billing->receive('paypal',$event,$headers);
+$billing->run();
+check($commerce->status($paidAccount)['payment_status']==='active','pending refund does not suspend calling');
+$provider->refund['status']='COMPLETED';
+sql("update v_pbx_commerce_payment_inbox set next_attempt=now() where event_id='WH-fixture-refund'");
+$billing->run();
+check($commerce->status($paidAccount)['payment_status']==='suspended','verified full refund suspends the affected subscription');
+check(sql('select active from v_pbx_hosted_call_plans where domain_uuid=?',[$paidStatus['domain_uuid']])->fetchColumn()===false,
+    'refund disables native outbound');
+check($commerce->status($freeAccount)['payment_status']==='active'&&$commerce->status($otherAccount)['payment_status']==='awaiting_inventory',
+    'refund leaves unrelated accounts unchanged');
 echo "$checks isolated hosted commerce checks passed.\n";

@@ -3,20 +3,21 @@
 /** Hosted account signup deliberately uses a separate authentication contract. */
 final class pbx_commerce_api {
     public static function matches(string $route): bool {
-        return in_array($route,['/commerce/plans','/commerce/whop/webhook','/registrations','/registrations/confirm','/registrations/session'],true)
-            || preg_match('~^/registrations/[a-f0-9-]{36}(?:/checkout)?$~D',$route);
+        return in_array($route,['/commerce/plans','/commerce/paypal/webhook','/commerce/paymento/webhook','/registrations','/registrations/confirm','/registrations/session'],true)
+            || preg_match('~^/registrations/[a-f0-9-]{36}(?:/checkout(?:/complete)?|/payment-method/remove)?$~D',$route);
     }
 
     public static function dispatch(PDO $db,string $route,string $method,array $server,string $canonical): array {
-        $webhook=$route==='/commerce/whop/webhook';
+        $webhook=in_array($route,['/commerce/paypal/webhook','/commerce/paymento/webhook'],true);
         $origin=$server['HTTP_ORIGIN']??null;
         if ($origin!==null&&($webhook||!in_array($origin,['https://openwebpbx.com','https://'.$canonical],true)))
             throw new pbx_tenant_api_error(403,'origin_not_allowed','Use the OpenWeb PBX website or your server.');
         $expected=$route==='/commerce/plans'||preg_match('~^/registrations/[a-f0-9-]{36}$~D',$route)?'GET':'POST';
-        if ($method!==$expected) throw new pbx_tenant_api_error(405,'method_not_allowed','Use '.$expected.' for this endpoint.',['Allow'=>$expected]);
+        if ($method!==$expected&& !($route==='/commerce/paymento/webhook'&&$method==='PUT'))
+            throw new pbx_tenant_api_error(405,'method_not_allowed','Use '.$expected.' for this endpoint.',['Allow'=>$expected]);
         if (array_diff(array_keys($_GET),['route'])) throw new InvalidArgumentException('Supply request fields in the JSON body.');
         $body='';
-        if ($method==='POST') {
+        if ($method!=='GET') {
             if (!preg_match('~^application/json(?:\s*;\s*charset=utf-8)?$~iD',$server['CONTENT_TYPE']??''))
                 throw new pbx_tenant_api_error(415,'json_required','Send application/json.');
             $max=$webhook?131072:16384;
@@ -25,20 +26,20 @@ final class pbx_commerce_api {
             if ($body===false||strlen($body)>$max) throw new pbx_tenant_api_error(413,'body_too_large','The request exceeds this endpoint’s size limit.');
         }
         $commerce=new pbx_commerce($db);
-        $whop=pbx_whop::configured();
-        if ($route==='/commerce/plans') return ['plans'=>$commerce->plans($whop)];
-        if (!$commerce->installed()) throw new pbx_tenant_api_error(503,'signup_unavailable','Hosted PBX registration is unavailable on this instance.');
+        $billing=pbx_commerce_payments::configured($db);
+        if ($route==='/commerce/plans') return ['plans'=>$commerce->plans($billing)];
+        if (!$commerce->installed()||!$billing->installed())
+            throw new pbx_tenant_api_error(503,'signup_unavailable','Hosted PBX registration is unavailable on this instance.');
         if ($webhook) {
-            if (!$whop) throw new pbx_tenant_api_error(503,'checkout_unavailable','Whop checkout is not configured.');
             $headers=[];
-            foreach (['webhook-id','webhook-timestamp','webhook-signature'] as $name)
+            foreach (['paypal-auth-algo','paypal-cert-url','paypal-transmission-id','paypal-transmission-sig',
+                'paypal-transmission-time','x-hmac-sha256-signature'] as $name)
                 $headers[$name]=$server['HTTP_'.strtoupper(str_replace('-','_',$name))]??'';
-            $commerce->settle($whop->event($body,$headers),$whop);
-            return ['received'=>true];
+            return $billing->receive(explode('/',$route)[2],$body,$headers);
         }
 
         $input=[];
-        if ($method==='POST') {
+        if ($method!=='GET') {
             if (!is_object(json_decode($body,false,16,JSON_THROW_ON_ERROR))) throw new InvalidArgumentException('Send a JSON object.');
             $input=json_decode($body,true,16,JSON_THROW_ON_ERROR);
         }
@@ -48,7 +49,7 @@ final class pbx_commerce_api {
             $plan=$input['plan']??null;
             if (!is_string($plan)) throw new InvalidArgumentException('Choose a hosted plan.');
             pbx_commerce_catalog::plan($plan);
-            foreach ($commerce->plans($whop) as $offer)
+            foreach ($commerce->plans($billing) as $offer)
                 if ($offer['code']===$plan&&!$offer['available'])
                     throw new pbx_tenant_api_error(503,'plan_unavailable','This plan is temporarily unavailable.');
             return $signup->start($input,$ip);
@@ -58,16 +59,22 @@ final class pbx_commerce_api {
             $session=$route==='/registrations/confirm'?$signup->verify($input,$ip):$signup->login($input,$ip);
             $account=$signup->authenticate('Bearer '.$session['access_token']);
             $commerce->free($account['tenant_uuid']);
-            $session['registration']=$commerce->status($account);
+            $session['registration']=$commerce->status($account)+['billing'=>$billing->status($account['tenant_uuid'],$commerce)];
             return $session;
         }
         $account=$signup->authenticate($authorization);
-        if (!preg_match('~^/registrations/([a-f0-9-]{36})(/checkout)?$~D',$route,$parts)
+        if (!preg_match('~^/registrations/([a-f0-9-]{36})(/checkout(?:/complete)?|/payment-method/remove)?$~D',$route,$parts)
             ||!hash_equals($account['tenant_uuid'],$parts[1]))
             throw new OutOfBoundsException('This hosted registration is unavailable.');
-        if (empty($parts[2])) return $commerce->status($account);
-        if ($input) throw new InvalidArgumentException('Send an empty object to create checkout.');
-        if (!$whop||!$commerce->accepting()) throw new pbx_tenant_api_error(503,'checkout_unavailable','Whop checkout is unavailable.');
-        return $commerce->checkout($account,$whop);
+        $tenant=$account['tenant_uuid'];
+        if (empty($parts[2])) return $commerce->status($account)+['billing'=>$billing->status($tenant,$commerce)];
+        if ($parts[2]==='/checkout') return $billing->create($tenant,$commerce,$input);
+        if ($parts[2]==='/checkout/complete') {
+            if (array_keys($input)!==['checkout_uuid']||!is_string($input['checkout_uuid']))
+                throw new InvalidArgumentException('Choose your current checkout.');
+            return $billing->complete($tenant,$input['checkout_uuid']);
+        }
+        if ($input) throw new InvalidArgumentException('Send an empty object to remove your saved payment method.');
+        return $billing->remove($tenant);
     }
 }

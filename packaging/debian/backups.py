@@ -774,6 +774,9 @@ def reconcile_hosted_commerce(settings):
             billing_review_required=EXISTS(SELECT 1 FROM v_pbx_commerce_subscriptions);
         UPDATE v_pbx_hosted_call_plans SET active=false;
         DELETE FROM v_pbx_commerce_sessions;
+        DELETE FROM v_pbx_commerce_vault;
+        UPDATE v_pbx_commerce_checkouts SET save_payment=false WHERE save_payment;
+        DELETE FROM v_pbx_commerce_payment_inbox WHERE event ? 'sealed_vault';
         DELETE FROM v_pbx_hosted_porta_destinations;
         COMMIT;
     ''')

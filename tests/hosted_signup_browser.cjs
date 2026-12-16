@@ -23,7 +23,16 @@ const plans = [
   { code: 'starter', name: 'Starter', currency: 'ZAR', monthly_price_cents: 39900, extensions: 2, did_numbers: 2, south_africa_minutes: 100 },
   { code: 'pro', name: 'Pro', currency: 'ZAR', monthly_price_cents: 89900, extensions: 5, did_numbers: 1, south_africa_minutes: 500 }
 ];
-const csp = "default-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const csp = "default-src 'self'; script-src 'self' https://*.paypal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const paypalUrl = 'https://www.paypal.com/checkoutnow?token=PAYPALFIXTURE17';
+const paymentoUrl = 'https://pay.paymento.io/syntheticPaymentoKey';
+const checkoutUuid = '22345678-1234-4123-8123-123456789000';
+const offers = [{ id: 'paymento', currency: 'USD', amount_cents: 2040 }, { id: 'paypal', currency: 'USD', amount_cents: 2050 }];
+const buyer = (options = {}) => ({ methods: offers, can_pay: true, paid_until: null, saved_payment: null, paypal: null, pending: null, ...options });
+const checkout = (provider, mode = 'hosted', details = {}) => ({
+  checkout_uuid: checkoutUuid, provider, mode, currency: 'USD', amount_cents: 2050, order_id: 'PAYPALFIXTURE17',
+  checkout_url: provider === 'paypal' ? paypalUrl : paymentoUrl, state: 'open', ...details
+});
 
 async function text(page, selector, expected) {
   await page.locator(selector).filter({ hasText: expected }).waitFor({ state: 'visible' });
@@ -39,11 +48,28 @@ async function text(page, selector, expected) {
     let available = true;
     let expireStatus = false;
     let badCheckout = true;
+    let failSaved = true;
+    let paypalScripts = 0;
+    let fraudnetScripts = 0;
     let account = registration('free', 'ready');
 
     await page.route('**/*', async route => {
       const request = route.request();
       const url = new URL(request.url());
+      if (url.href === 'https://c.paypal.com/da/r/fb.js') {
+        fraudnetScripts++;
+        return route.fulfill({ contentType: 'text/javascript', body: 'window.testFraudNet = JSON.parse(document.querySelector("[fncls]").textContent);' });
+      }
+      if (url.origin === 'https://www.paypal.com' && url.pathname === '/sdk/js') {
+        paypalScripts++;
+        assert.equal(url.searchParams.get('components'), 'card-fields');
+        assert.equal(url.searchParams.get('currency'), 'USD');
+        return route.fulfill({ contentType: 'text/javascript', body: `window.paypal={CardFields(options){
+          const field=()=>({render(selector){document.querySelector(selector).append(document.createElement('iframe'));}});
+          return {isEligible:()=>true, NameField:field, NumberField:field, ExpiryField:field, CVVField:field,
+            async submit(){const id=await options.createOrder();await options.onApprove({orderID:id});}};
+        }};` });
+      }
       assert.equal(url.origin, origin);
       assert(!request.url().includes(password) && !request.url().includes(mailCode) && !request.url().includes(token));
       if (url.pathname.startsWith('/api/v2/')) {
@@ -60,8 +86,38 @@ async function text(page, selector, expected) {
         if (url.pathname === '/api/v2/registrations/confirm' || url.pathname === '/api/v2/registrations/session')
           return data({ tenant: { tenant_uuid: tenant }, access_token: token, registration: account });
         assert.equal(headers.authorization, `Bearer ${token}`);
-        if (url.pathname === `/api/v2/registrations/${tenant}/checkout`)
-          return data({ checkout_url: badCheckout ? 'https://whop.com.example.invalid/checkout/ch_Sample1/' : 'https://whop.com/checkout/ch_Sample1/' });
+        if (url.pathname === `/api/v2/registrations/${tenant}/checkout`) {
+          const input = request.postDataJSON();
+          assert.match(input.request_uuid, /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/);
+          assert(Object.keys(input).every(key => ['provider', 'mode', 'save_payment', 'request_uuid', 'client_metadata_id'].includes(key)));
+          if (input.mode === 'saved') {
+            if (account.billing.saved_payment?.kind === 'card') {
+              assert.equal(input.client_metadata_id, undefined);
+              account.billing.paid_until = '2027-03-16T14:00:00Z';
+              return data(checkout('paypal', 'saved', { state: 'paid', checkout_url: null }));
+            }
+            assert.match(input.client_metadata_id, /^[a-f0-9]{32}$/);
+            if (failSaved) {
+              failSaved = false;
+              return route.abort();
+            }
+            account.billing.paid_until = '2027-02-14T14:00:00Z';
+            return data(checkout('paypal', 'saved', { state: 'paid', checkout_url: null }));
+          }
+          if (input.mode === 'card') return data(checkout('paypal', 'card', { checkout_url: null }));
+          if (input.provider === 'paymento') return data(checkout('paymento'));
+          return data(checkout('paypal', 'hosted', { checkout_url: badCheckout ? 'https://www.paypal.com.example.invalid/checkoutnow?token=PAYPALFIXTURE17' : paypalUrl }));
+        }
+        if (url.pathname === `/api/v2/registrations/${tenant}/checkout/complete`) {
+          assert.deepEqual(request.postDataJSON(), { checkout_uuid: checkoutUuid });
+          account.billing.pending = null;
+          account.billing.paid_until = '2027-01-15T14:00:00Z';
+          return data({ state: 'paid' });
+        }
+        if (url.pathname === `/api/v2/registrations/${tenant}/payment-method/remove`) {
+          account.billing.saved_payment = null;
+          return data({ removed: true });
+        }
         if (url.pathname === `/api/v2/registrations/${tenant}`)
           return expireStatus ? failure(401, 'Invalid sign-in') : data(account);
         assert.fail(`Unexpected API path ${url.pathname}`);
@@ -116,22 +172,101 @@ async function text(page, selector, expected) {
     let stored = await page.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage), document.cookie]));
     [password, mailCode, token, exampleEmail, assignedNumber].forEach(secret => assert(!stored.includes(secret)));
 
-    account = registration('starter', 'awaiting_payment');
-    await page.goto(openPage('/signup?checkout=returned'));
-    await text(page, '[data-signup-notice]', 'Back from checkout?');
+    account = { ...registration('starter', 'awaiting_payment'), billing: buyer() };
+    await page.goto(openPage('/signup?paypal=cancelled'));
+    await text(page, '[data-signup-notice]', 'Checkout was cancelled');
     const login = page.locator('[data-signup-form="login"]');
-    await login.getByLabel('Work email').fill(exampleEmail);
-    await login.getByLabel('Password').fill(password);
-    await login.getByRole('button', { name: 'Sign in' }).click();
-    const button = page.getByRole('button', { name: 'Prepare secure checkout' });
+    const signIn = async () => {
+      await login.getByLabel('Work email').fill(exampleEmail);
+      await login.getByLabel('Password').fill(password);
+      await login.getByRole('button', { name: 'Sign in' }).click();
+    };
+    await signIn();
+    const paymentMethod = page.getByLabel('Payment method', { exact: true });
+    await paymentMethod.waitFor();
+    assert.equal(await paymentMethod.inputValue(), 'paypal');
+    assert(await page.getByRole('button', { name: 'Pay by card' }).isHidden());
+    assert(await page.getByLabel('Save my PayPal payment method for future top-ups.').isHidden());
+    await text(page, '[data-signup-amount]', 'USD for 30 days');
+    const button = page.getByRole('button', { name: 'Continue to PayPal' });
     await button.click();
     await text(page, '[data-signup-error]', 'could not verify');
     badCheckout = false;
     await button.click();
-    const paymentLink = page.getByRole('link', { name: 'Open Whop checkout' });
+    const paymentLink = page.getByRole('link', { name: 'Open PayPal checkout' });
     await paymentLink.waitFor();
-    assert.equal(await paymentLink.getAttribute('href'), 'https://whop.com/checkout/ch_Sample1/');
+    assert.equal(await paymentLink.getAttribute('href'), paypalUrl);
     assert.equal(await paymentLink.getAttribute('rel'), 'noopener noreferrer');
+    assert.equal(writes.at(-2).body.request_uuid, writes.at(-1).body.request_uuid);
+    assert.equal(writes.at(-1).body.save_payment, false);
+    account.billing.pending = checkout('paypal');
+    await page.goto(openPage('/signup?paypal=returned&token=UNTRUSTED'));
+    await text(page, '[data-signup-notice]', 'Back from checkout?');
+    assert(!page.url().includes('UNTRUSTED'));
+    await signIn();
+    await text(page, '[data-signup-notice]', 'Payment confirmed');
+    await paymentMethod.selectOption('paymento');
+    await page.getByRole('button', { name: 'Continue to Paymento' }).click();
+    assert.equal(await page.getByRole('link', { name: 'Open Paymento checkout' }).getAttribute('href'), paymentoUrl);
+
+    account = { ...registration('starter', 'active', expectedAdmin), billing: buyer({ paypal: {
+      client_id: 'FACARDCLIENTFIXTURE', wallet_vault: true, fraudnet_source: 'FIXTURE_checkout-page', sandbox: true
+    } }) };
+    const threeDS = new URL('https://www.paypal.com/webapps/helios');
+    threeDS.search = new URLSearchParams({ action: 'verify', flow: '3ds', cart_id: 'PAYPALFIXTURE17', redirect_uri: 'https://openwebpbx.com/signup?paypal=returned' });
+    account.billing.pending = checkout('paypal', 'saved', { checkout_url: threeDS.href });
+    await page.getByRole('button', { name: 'Refresh status' }).click();
+    await paymentLink.waitFor();
+    assert.equal(await paymentLink.getAttribute('href'), threeDS.href);
+    account.billing.pending = null;
+    await page.goto(openPage('/signup?paypal=cancelled'));
+    await signIn();
+    await page.getByLabel('Save my PayPal payment method for future top-ups.').waitFor();
+    assert.equal(paypalScripts, 0);
+    assert.equal(fraudnetScripts, 0);
+    await page.getByRole('button', { name: 'Pay by card' }).click();
+    await page.locator('#signup-card-number iframe').waitFor({ state: 'attached' });
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    const cardConsent = page.getByLabel('Allow PayPal to save this card for future top-ups.');
+    assert.equal(await cardConsent.isChecked(), false);
+    await cardConsent.check();
+    await page.getByRole('button', { name: /^Pay .*USD$/ }).click();
+    await text(page, '[data-signup-notice]', 'Payment confirmed');
+    assert.equal(writes.at(-2).body.mode, 'card');
+    assert.equal(writes.at(-2).body.save_payment, true);
+
+    account.billing.pending = checkout('paypal', 'card', { checkout_url: null, save_payment: true });
+    await page.goto(openPage('/signup?paypal=cancelled'));
+    await signIn();
+    await page.getByRole('button', { name: 'Resume card payment' }).click();
+    await cardConsent.waitFor();
+    assert(await cardConsent.isChecked());
+    assert(await cardConsent.isDisabled());
+    await page.getByRole('button', { name: /^Pay .*USD$/ }).click();
+    await text(page, '[data-signup-notice]', 'Payment confirmed');
+    assert.equal(writes.at(-2).body.request_uuid, checkoutUuid);
+    assert.equal(writes.at(-2).body.save_payment, true);
+
+    account.billing.saved_payment = { kind: 'paypal' };
+    await page.getByRole('button', { name: 'Refresh status' }).click();
+    const topup = page.getByRole('button', { name: /^Top up 30 days/ });
+    await topup.click();
+    await text(page, '[data-signup-error]', 'We could not reach');
+    await topup.click();
+    await text(page, '[data-signup-notice]', 'Payment confirmed');
+    assert.equal(fraudnetScripts, 1);
+    assert.equal(writes.at(-2).body.request_uuid, writes.at(-1).body.request_uuid);
+    assert.equal(writes.at(-2).body.client_metadata_id, writes.at(-1).body.client_metadata_id);
+    assert.equal((await page.evaluate(() => window.testFraudNet)).f, writes.at(-1).body.client_metadata_id);
+    account.billing.saved_payment = { kind: 'card', brand: 'Visa', last_digits: '1234' };
+    await page.getByRole('button', { name: 'Refresh status' }).click();
+    await text(page, '[data-signup-saved-label]', 'ending in 1234');
+    await topup.click();
+    await text(page, '[data-signup-notice]', 'Payment confirmed');
+    assert.equal(fraudnetScripts, 1);
+    await page.getByRole('button', { name: 'Remove saved payment method' }).click();
+    await text(page, '[data-signup-notice]', 'saved payment method was removed');
+    assert(await topup.isHidden());
     expireStatus = true;
     await page.getByRole('button', { name: 'Refresh status' }).click();
     await text(page, '[data-signup-notice]', 'Your sign-in expired');
@@ -144,7 +279,7 @@ async function text(page, selector, expected) {
     assert(await page.getByRole('button', { name: 'Send verification email' }).isHidden());
     assert(await page.getByRole('button', { name: 'Retry availability check' }).isVisible());
     assert.deepEqual(errors, []);
-    console.log('PASS: Chromium plan table, viewport, free signup, verification, scoped session, paid checkout, expiry, stock denial and memory-only credentials');
+    console.log('PASS: Hosted signup, provider checkout and return, CardFields consent, FraudNet saved-payment retry, method removal, session expiry and inventory denial');
   } finally {
     await browser.close();
   }

@@ -5,15 +5,20 @@
 The homepage compares the Free, Starter, Pro and four Unlimited plans. The
 signup page reads live availability over the existing same-origin `/api/v2/`
 forwarding. It confirms the user's email and shows activation progress. Paid
-customers open a Whop checkout and can sign in again to check their payment.
-The signup page holds its bearer in memory only.
+customers prepay for 30 days with PayPal or Paymento and can sign in again to
+check their payment. Eligible customers can save an authorized PayPal payment
+method and use it to buy a further 30 days on demand. The signup page holds its
+bearer in memory only.
 
 For the managed nginx site, install the [signup location include](../packaging/debian/hosted-signup-nginx.conf)
 in the `openwebpbx.com` HTTPS server block alongside the existing public API
-include. It serves `/signup` and permits same-origin API requests on that page.
+include. It serves `/signup`, inserts a per-request nonce into the card form's
+SDK loader and allows the PayPal origins on that page.
 The Apache rules require the same existing API forwarding to the PBX backend.
 Signup needs configured mail delivery and free numbers. Paid availability
-also requires Whop variants, number capacity and verified settlement events.
+also requires eligible provider configuration, number capacity and verified
+settlement. PayPal hosts all card entry. The site requests PayPal FraudNet only
+after the user chooses to charge a saved PayPal wallet. [PayPal CardFields](https://developer.paypal.com/sdk/js/v5/save-with-purchase/cards/) · [PayPal FraudNet](https://developer.paypal.com/pay-upon-invoice/fraudnet)
 
 Run the [Chromium signup fixture](../tests/hosted_signup_browser.cjs) with
 `node tests/hosted_signup_browser.cjs` and Playwright Chromium installed.

@@ -2,7 +2,7 @@
     "openapi": "3.1.0",
     "info": {
         "title": "OpenWeb PBX Administration and Reseller API",
-        "version": "2.2.0",
+        "version": "2.3.0",
         "description": "Personal, department, PBX, tenant and instance credentials. Manage hosted subscriptions, tenant services, calling, templates, resources and recovery. Self-hosted installation and managed-domain authorisation remain available through API v1. PBX routes require the configured service domain UUID, not the platform login or tenant workspace domain. A valid key for an empty workspace receives HTTP 409 pbx_not_configured; this is not a provider outage."
     },
     "servers": [
@@ -33408,7 +33408,7 @@
             "get": {
                 "summary": "List hosted PBX subscription plans",
                 "operationId": "get_commerce_plans",
-                "description": "Get current free and paid plans, pricing in South African rand, extension and DID allowances, and outgoing concurrency. A plan listing does not promise DID stock.",
+                "description": "Get plan prices in South African rand, extension and DID allowances, and outgoing concurrency. Each configured payment method lists its own exact USD price. Registration requires available DID stock.",
                 "x-required-scope": "Public",
                 "responses": {
                     "200": {
@@ -33446,7 +33446,8 @@
                                                             "minutes_are_signup_credit",
                                                             "features",
                                                             "template",
-                                                            "available"
+                                                            "available",
+                                                            "payment_methods"
                                                         ],
                                                         "properties": {
                                                             "code": {
@@ -33510,6 +33511,12 @@
                                                             },
                                                             "available": {
                                                                 "type": "boolean"
+                                                            },
+                                                            "payment_methods": {
+                                                                "type": "array",
+                                                                "items": {
+                                                                    "$ref": "#/components/schemas/HostedPaymentMethod"
+                                                                }
                                                             }
                                                         }
                                                     }
@@ -33586,6 +33593,16 @@
                     },
                     "503": {
                         "description": "Service temporarily unavailable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "HTTP method is unavailable for this endpoint.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -33711,6 +33728,36 @@
                     },
                     "503": {
                         "description": "Service temporarily unavailable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "HTTP method is unavailable for this endpoint.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Request exceeds the body limit.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "Send application/json.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -33885,7 +33932,8 @@
                                                         "service_uuid",
                                                         "domain_uuid",
                                                         "admin_url",
-                                                        "dids"
+                                                        "dids",
+                                                        "billing"
                                                     ],
                                                     "properties": {
                                                         "tenant_uuid": {
@@ -33939,6 +33987,40 @@
                                                             "type": "array",
                                                             "items": {
                                                                 "type": "string"
+                                                            }
+                                                        },
+                                                        "billing": {
+                                                            "$ref": "#/components/schemas/HostedBilling"
+                                                        },
+                                                        "usage": {
+                                                            "type": "object",
+                                                            "required": [
+                                                                "remaining_seconds",
+                                                                "used_seconds",
+                                                                "outbound_in_use",
+                                                                "outbound_concurrent"
+                                                            ],
+                                                            "properties": {
+                                                                "remaining_seconds": {
+                                                                    "type": [
+                                                                        "integer",
+                                                                        "null"
+                                                                    ],
+                                                                    "minimum": 0
+                                                                },
+                                                                "used_seconds": {
+                                                                    "type": "integer",
+                                                                    "minimum": 0
+                                                                },
+                                                                "outbound_in_use": {
+                                                                    "type": "integer",
+                                                                    "minimum": 0
+                                                                },
+                                                                "outbound_concurrent": {
+                                                                    "type": "integer",
+                                                                    "minimum": 1,
+                                                                    "maximum": 4
+                                                                }
                                                             }
                                                         }
                                                     }
@@ -34015,6 +34097,36 @@
                     },
                     "503": {
                         "description": "Service temporarily unavailable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "HTTP method is unavailable for this endpoint.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Request exceeds the body limit.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "Send application/json.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -34157,7 +34269,8 @@
                                                         "service_uuid",
                                                         "domain_uuid",
                                                         "admin_url",
-                                                        "dids"
+                                                        "dids",
+                                                        "billing"
                                                     ],
                                                     "properties": {
                                                         "tenant_uuid": {
@@ -34211,6 +34324,40 @@
                                                             "type": "array",
                                                             "items": {
                                                                 "type": "string"
+                                                            }
+                                                        },
+                                                        "billing": {
+                                                            "$ref": "#/components/schemas/HostedBilling"
+                                                        },
+                                                        "usage": {
+                                                            "type": "object",
+                                                            "required": [
+                                                                "remaining_seconds",
+                                                                "used_seconds",
+                                                                "outbound_in_use",
+                                                                "outbound_concurrent"
+                                                            ],
+                                                            "properties": {
+                                                                "remaining_seconds": {
+                                                                    "type": [
+                                                                        "integer",
+                                                                        "null"
+                                                                    ],
+                                                                    "minimum": 0
+                                                                },
+                                                                "used_seconds": {
+                                                                    "type": "integer",
+                                                                    "minimum": 0
+                                                                },
+                                                                "outbound_in_use": {
+                                                                    "type": "integer",
+                                                                    "minimum": 0
+                                                                },
+                                                                "outbound_concurrent": {
+                                                                    "type": "integer",
+                                                                    "minimum": 1,
+                                                                    "maximum": 4
+                                                                }
                                                             }
                                                         }
                                                     }
@@ -34294,6 +34441,36 @@
                                 }
                             }
                         }
+                    },
+                    "405": {
+                        "description": "HTTP method is unavailable for this endpoint.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Request exceeds the body limit.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "Send application/json.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
                     }
                 },
                 "requestBody": {
@@ -34370,7 +34547,8 @@
                                                 "service_uuid",
                                                 "domain_uuid",
                                                 "admin_url",
-                                                "dids"
+                                                "dids",
+                                                "billing"
                                             ],
                                             "properties": {
                                                 "tenant_uuid": {
@@ -34424,6 +34602,40 @@
                                                     "type": "array",
                                                     "items": {
                                                         "type": "string"
+                                                    }
+                                                },
+                                                "billing": {
+                                                    "$ref": "#/components/schemas/HostedBilling"
+                                                },
+                                                "usage": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "remaining_seconds",
+                                                        "used_seconds",
+                                                        "outbound_in_use",
+                                                        "outbound_concurrent"
+                                                    ],
+                                                    "properties": {
+                                                        "remaining_seconds": {
+                                                            "type": [
+                                                                "integer",
+                                                                "null"
+                                                            ],
+                                                            "minimum": 0
+                                                        },
+                                                        "used_seconds": {
+                                                            "type": "integer",
+                                                            "minimum": 0
+                                                        },
+                                                        "outbound_in_use": {
+                                                            "type": "integer",
+                                                            "minimum": 0
+                                                        },
+                                                        "outbound_concurrent": {
+                                                            "type": "integer",
+                                                            "minimum": 1,
+                                                            "maximum": 4
+                                                        }
                                                     }
                                                 }
                                             }
@@ -34505,6 +34717,16 @@
                                 }
                             }
                         }
+                    },
+                    "405": {
+                        "description": "HTTP method is unavailable for this endpoint.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
                     }
                 },
                 "parameters": [
@@ -34537,9 +34759,9 @@
         },
         "/registrations/{tenant_uuid}/checkout": {
             "post": {
-                "summary": "Start Whop checkout for a paid plan",
+                "summary": "Start a hosted plan payment or prepaid top-up",
                 "operationId": "post_registrations_tenant_uuid_checkout",
-                "description": "Send an empty JSON object and the verified registration bearer to obtain a Whop checkout URL. Payment confirmation comes from a verified Whop callback. Follow the registration status endpoint to learn when the PBX is ready.",
+                "description": "Choose an available PayPal or Paymento offer from billing.methods and display its exact USD price. The default is hosted PayPal. Each verified payment buys one billing period. Use the same request UUID and fields when retrying a checkout. A pending or ambiguous checkout can require provider reconciliation.",
                 "x-required-scope": "Registration bearer",
                 "responses": {
                     "200": {
@@ -34554,16 +34776,7 @@
                                     ],
                                     "properties": {
                                         "data": {
-                                            "type": "object",
-                                            "required": [
-                                                "checkout_url"
-                                            ],
-                                            "properties": {
-                                                "checkout_url": {
-                                                    "type": "string",
-                                                    "format": "uri"
-                                                }
-                                            }
+                                            "$ref": "#/components/schemas/HostedCheckout"
                                         },
                                         "request_id": {
                                             "type": "string"
@@ -34642,6 +34855,36 @@
                                 }
                             }
                         }
+                    },
+                    "405": {
+                        "description": "HTTP method is unavailable for this endpoint.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Request exceeds the body limit.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "Send application/json.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
                     }
                 },
                 "parameters": [
@@ -34661,9 +34904,112 @@
                         "application/json": {
                             "schema": {
                                 "type": "object",
-                                "maxProperties": 0
+                                "additionalProperties": false,
+                                "properties": {
+                                    "provider": {
+                                        "type": "string",
+                                        "enum": [
+                                            "paypal",
+                                            "paymento"
+                                        ],
+                                        "default": "paypal"
+                                    },
+                                    "mode": {
+                                        "type": "string",
+                                        "enum": [
+                                            "hosted",
+                                            "card",
+                                            "saved"
+                                        ],
+                                        "default": "hosted",
+                                        "description": "Use hosted for a provider payment page, card for PayPal Card Fields, or saved for a one-click PayPal top-up."
+                                    },
+                                    "save_payment": {
+                                        "type": "boolean",
+                                        "default": false,
+                                        "description": "Explicit opt-in for an eligible PayPal wallet or card."
+                                    },
+                                    "request_uuid": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "description": "Unique request UUID. Required with saved mode."
+                                    },
+                                    "client_metadata_id": {
+                                        "type": "string",
+                                        "pattern": "^[a-f0-9]{32}$",
+                                        "description": "PayPal FraudNet reference for a saved wallet top-up."
+                                    }
+                                },
+                                "required": [],
+                                "allOf": [
+                                    {
+                                        "if": {
+                                            "required": [
+                                                "provider"
+                                            ],
+                                            "properties": {
+                                                "provider": {
+                                                    "const": "paymento"
+                                                }
+                                            }
+                                        },
+                                        "then": {
+                                            "properties": {
+                                                "mode": {
+                                                    "const": "hosted"
+                                                },
+                                                "save_payment": {
+                                                    "const": false
+                                                }
+                                            }
+                                        }
+                                    },
+                                    {
+                                        "if": {
+                                            "required": [
+                                                "mode"
+                                            ],
+                                            "properties": {
+                                                "mode": {
+                                                    "const": "saved"
+                                                }
+                                            }
+                                        },
+                                        "then": {
+                                            "required": [
+                                                "request_uuid"
+                                            ],
+                                            "properties": {
+                                                "save_payment": {
+                                                    "const": false
+                                                }
+                                            }
+                                        }
+                                    },
+                                    {
+                                        "if": {
+                                            "required": [
+                                                "client_metadata_id"
+                                            ]
+                                        },
+                                        "then": {
+                                            "required": [
+                                                "mode"
+                                            ],
+                                            "properties": {
+                                                "mode": {
+                                                    "const": "saved"
+                                                }
+                                            }
+                                        }
+                                    }
+                                ]
                             },
-                            "example": {}
+                            "example": {
+                                "provider": "paymento",
+                                "mode": "hosted",
+                                "request_uuid": "11111111-1111-4111-8111-111111111111"
+                            }
                         }
                     }
                 },
@@ -34684,12 +35030,193 @@
                 ]
             }
         },
-        "/commerce/whop/webhook": {
+        "/registrations/{tenant_uuid}/checkout/complete": {
             "post": {
-                "summary": "Receive signed Whop payment events",
-                "operationId": "post_commerce_whop_webhook",
-                "description": "Called by Whop using Standard Webhooks signatures and the original JSON bytes. A successful payment is reconciled against the expected purchase before an account can be activated.",
-                "x-required-scope": "Signed Whop webhook",
+                "summary": "Complete an approved PayPal checkout or read checkout state",
+                "operationId": "post_registrations_tenant_uuid_checkout_complete",
+                "description": "Send the saved checkout UUID after approval or card submission. The server verifies and captures the matching PayPal order. Paymento status changes are applied after the signed callback and server verification. Read the registration to follow billing and service provisioning.",
+                "x-required-scope": "Registration bearer",
+                "responses": {
+                    "200": {
+                        "description": "Completed read or accepted command; poll queued jobs for completion.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data",
+                                        "request_id"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/HostedCheckout"
+                                        },
+                                        "request_id": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing key",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Scope or account refused",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unavailable item",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict or capacity reached",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "120 requests per minute exceeded",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Service temporarily unavailable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "HTTP method is unavailable for this endpoint.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Request exceeds the body limit.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "Send application/json.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "tenant_uuid",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                    "checkout_uuid": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                    }
+                                },
+                                "required": [
+                                    "checkout_uuid"
+                                ]
+                            },
+                            "example": {
+                                "checkout_uuid": "11111111-1111-4111-8111-111111111111"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "registrationToken": []
+                    }
+                ],
+                "servers": [
+                    {
+                        "url": "https://openwebpbx.com/api/v2",
+                        "description": "Hosted public API gateway."
+                    },
+                    {
+                        "url": "https://call.openweb.co.za/api/v2",
+                        "description": "Hosted installation; self-hosted users substitute their installation hostname."
+                    }
+                ]
+            }
+        },
+        "/registrations/{tenant_uuid}/payment-method/remove": {
+            "post": {
+                "summary": "Remove the saved PayPal payment method",
+                "operationId": "post_registrations_tenant_uuid_payment_method_remove",
+                "description": "Send an empty JSON object. The server removes the verified account\u2019s saved PayPal method. Finish a checkout using this payment method before removing it.",
+                "x-required-scope": "Registration bearer",
                 "responses": {
                     "200": {
                         "description": "Completed read or accepted command; poll queued jobs for completion.",
@@ -34705,10 +35232,10 @@
                                         "data": {
                                             "type": "object",
                                             "required": [
-                                                "received"
+                                                "removed"
                                             ],
                                             "properties": {
-                                                "received": {
+                                                "removed": {
                                                     "const": true
                                                 }
                                             }
@@ -34790,11 +35317,219 @@
                                 }
                             }
                         }
+                    },
+                    "405": {
+                        "description": "HTTP method is unavailable for this endpoint.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Request exceeds the body limit.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "Send application/json.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
                     }
                 },
                 "parameters": [
                     {
-                        "name": "webhook-id",
+                        "name": "tenant_uuid",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "maxProperties": 0
+                            },
+                            "example": {}
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "registrationToken": []
+                    }
+                ],
+                "servers": [
+                    {
+                        "url": "https://openwebpbx.com/api/v2",
+                        "description": "Hosted public API gateway."
+                    },
+                    {
+                        "url": "https://call.openweb.co.za/api/v2",
+                        "description": "Hosted installation; self-hosted users substitute their installation hostname."
+                    }
+                ]
+            }
+        },
+        "/commerce/paypal/webhook": {
+            "post": {
+                "summary": "Receive signed PayPal events",
+                "operationId": "post_commerce_paypal_webhook",
+                "description": "PayPal calls this endpoint using its configured webhook and transmission signature. An accepted response records the event for reconciliation against the registered checkout.",
+                "x-required-scope": "Signed PayPal webhook",
+                "responses": {
+                    "200": {
+                        "description": "Completed read or accepted command; poll queued jobs for completion.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data",
+                                        "request_id"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "required": [
+                                                "received"
+                                            ],
+                                            "properties": {
+                                                "received": {
+                                                    "const": true
+                                                }
+                                            }
+                                        },
+                                        "request_id": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "The PayPal webhook signature is invalid.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Scope or account refused",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unavailable item",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict or capacity reached",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "120 requests per minute exceeded",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Service temporarily unavailable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "HTTP method is unavailable for this endpoint.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Request exceeds the body limit.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "Send application/json.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "PayPal-Auth-Algo",
                         "in": "header",
                         "required": true,
                         "schema": {
@@ -34802,7 +35537,7 @@
                         }
                     },
                     {
-                        "name": "webhook-timestamp",
+                        "name": "PayPal-Cert-Url",
                         "in": "header",
                         "required": true,
                         "schema": {
@@ -34810,7 +35545,23 @@
                         }
                     },
                     {
-                        "name": "webhook-signature",
+                        "name": "PayPal-Transmission-Id",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "PayPal-Transmission-Sig",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "PayPal-Transmission-Time",
                         "in": "header",
                         "required": true,
                         "schema": {
@@ -34823,7 +35574,29 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/Input"
+                                "type": "object",
+                                "additionalProperties": true,
+                                "properties": {
+                                    "id": {
+                                        "type": "string"
+                                    },
+                                    "event_type": {
+                                        "type": "string"
+                                    },
+                                    "resource": {
+                                        "type": "object"
+                                    }
+                                },
+                                "required": [
+                                    "id",
+                                    "event_type",
+                                    "resource"
+                                ]
+                            },
+                            "example": {
+                                "id": "WH-example",
+                                "event_type": "PAYMENT.CAPTURE.COMPLETED",
+                                "resource": {}
                             }
                         }
                     }
@@ -34839,6 +35612,434 @@
                         "description": "Hosted installation; self-hosted users substitute their installation hostname."
                     }
                 ]
+            }
+        },
+        "/commerce/paymento/webhook": {
+            "post": {
+                "summary": "Receive signed Paymento payment notifications",
+                "operationId": "post_commerce_paymento_webhook",
+                "description": "Paymento signs the unmodified request body with HMAC SHA-256. An accepted response stores the notification. The server verifies the exact invoice, price and confirmed settlement before crediting service.",
+                "x-required-scope": "Signed Paymento IPN",
+                "responses": {
+                    "200": {
+                        "description": "Completed read or accepted command; poll queued jobs for completion.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data",
+                                        "request_id"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "required": [
+                                                "received"
+                                            ],
+                                            "properties": {
+                                                "received": {
+                                                    "const": true
+                                                }
+                                            }
+                                        },
+                                        "request_id": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "The Paymento callback signature is invalid.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Scope or account refused",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unavailable item",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict or capacity reached",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "120 requests per minute exceeded",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Service temporarily unavailable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "HTTP method is unavailable for this endpoint.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Request exceeds the body limit.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "Send application/json.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "X-HMAC-SHA256-Signature",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "Token",
+                                    "PaymentId",
+                                    "OrderId",
+                                    "OrderStatus"
+                                ],
+                                "properties": {
+                                    "Token": {
+                                        "type": "string",
+                                        "minLength": 16,
+                                        "maxLength": 128
+                                    },
+                                    "PaymentId": {
+                                        "type": [
+                                            "string",
+                                            "integer"
+                                        ]
+                                    },
+                                    "OrderId": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                    },
+                                    "OrderStatus": {
+                                        "type": "integer",
+                                        "enum": [
+                                            0,
+                                            1,
+                                            2,
+                                            3,
+                                            4,
+                                            5,
+                                            7,
+                                            8,
+                                            9,
+                                            10
+                                        ]
+                                    },
+                                    "AdditionalData": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [],
+                "servers": [
+                    {
+                        "url": "https://openwebpbx.com/api/v2",
+                        "description": "Hosted public API gateway."
+                    },
+                    {
+                        "url": "https://call.openweb.co.za/api/v2",
+                        "description": "Hosted installation; self-hosted users substitute their installation hostname."
+                    }
+                ]
+            },
+            "put": {
+                "summary": "Receive signed Paymento payment notifications",
+                "operationId": "put_commerce_paymento_webhook",
+                "description": "Paymento signs the unmodified request body with HMAC SHA-256. An accepted response stores the notification. The server verifies the exact invoice, price and confirmed settlement before crediting service.",
+                "x-required-scope": "Signed Paymento IPN",
+                "responses": {
+                    "200": {
+                        "description": "Completed read or accepted command; poll queued jobs for completion.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data",
+                                        "request_id"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "required": [
+                                                "received"
+                                            ],
+                                            "properties": {
+                                                "received": {
+                                                    "const": true
+                                                }
+                                            }
+                                        },
+                                        "request_id": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "The Paymento callback signature is invalid.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Scope or account refused",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unavailable item",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict or capacity reached",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "120 requests per minute exceeded",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Service temporarily unavailable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "HTTP method is unavailable for this endpoint.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Request exceeds the body limit.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "Send application/json.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "X-HMAC-SHA256-Signature",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "security": [],
+                "servers": [
+                    {
+                        "url": "https://openwebpbx.com/api/v2",
+                        "description": "Hosted public API gateway."
+                    },
+                    {
+                        "url": "https://call.openweb.co.za/api/v2",
+                        "description": "Hosted installation; self-hosted users substitute their installation hostname."
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "Token",
+                                    "PaymentId",
+                                    "OrderId",
+                                    "OrderStatus"
+                                ],
+                                "properties": {
+                                    "Token": {
+                                        "type": "string",
+                                        "minLength": 16,
+                                        "maxLength": 128
+                                    },
+                                    "PaymentId": {
+                                        "type": [
+                                            "string",
+                                            "integer"
+                                        ]
+                                    },
+                                    "OrderId": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                    },
+                                    "OrderStatus": {
+                                        "type": "integer",
+                                        "enum": [
+                                            0,
+                                            1,
+                                            2,
+                                            3,
+                                            4,
+                                            5,
+                                            7,
+                                            8,
+                                            9,
+                                            10
+                                        ]
+                                    },
+                                    "AdditionalData": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         },
         "/pbx/{domain_uuid}/vc-recording-audio/{id}": {
@@ -36919,6 +38120,205 @@
                     }
                 }
             },
+            "HostedPaymentMethod": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "currency",
+                    "amount_cents"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "enum": [
+                            "paypal",
+                            "paymento"
+                        ]
+                    },
+                    "currency": {
+                        "const": "USD"
+                    },
+                    "amount_cents": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 100000000
+                    }
+                }
+            },
+            "HostedCheckout": {
+                "type": "object",
+                "required": [
+                    "checkout_uuid",
+                    "provider",
+                    "mode",
+                    "save_payment",
+                    "currency",
+                    "amount_cents",
+                    "checkout_url",
+                    "order_id",
+                    "state"
+                ],
+                "properties": {
+                    "checkout_uuid": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "provider": {
+                        "type": "string",
+                        "enum": [
+                            "paypal",
+                            "paymento"
+                        ]
+                    },
+                    "mode": {
+                        "type": "string",
+                        "enum": [
+                            "hosted",
+                            "card",
+                            "saved"
+                        ]
+                    },
+                    "save_payment": {
+                        "type": "boolean"
+                    },
+                    "currency": {
+                        "const": "USD"
+                    },
+                    "amount_cents": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 100000000
+                    },
+                    "checkout_url": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "uri"
+                    },
+                    "order_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Provider order reference for PayPal. Paymento returns null."
+                    },
+                    "state": {
+                        "type": "string",
+                        "enum": [
+                            "open",
+                            "paid",
+                            "reversed",
+                            "expired"
+                        ]
+                    }
+                }
+            },
+            "HostedBilling": {
+                "type": "object",
+                "required": [
+                    "methods",
+                    "can_pay",
+                    "paid_until",
+                    "saved_payment",
+                    "paypal",
+                    "pending"
+                ],
+                "properties": {
+                    "methods": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/HostedPaymentMethod"
+                        }
+                    },
+                    "can_pay": {
+                        "type": "boolean"
+                    },
+                    "paid_until": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    },
+                    "saved_payment": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "required": [
+                            "kind",
+                            "brand",
+                            "last_digits"
+                        ],
+                        "properties": {
+                            "kind": {
+                                "type": "string",
+                                "enum": [
+                                    "card",
+                                    "paypal"
+                                ]
+                            },
+                            "brand": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "last_digits": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ],
+                                "pattern": "^[0-9]{4}$"
+                            }
+                        }
+                    },
+                    "paypal": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "required": [
+                            "client_id",
+                            "wallet_vault",
+                            "sandbox",
+                            "fraudnet_source"
+                        ],
+                        "properties": {
+                            "client_id": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ],
+                                "description": "Public identifier for the PayPal card SDK when available."
+                            },
+                            "wallet_vault": {
+                                "type": "boolean"
+                            },
+                            "sandbox": {
+                                "type": "boolean"
+                            },
+                            "fraudnet_source": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            }
+                        }
+                    },
+                    "pending": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/HostedCheckout"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    }
+                }
+            },
             "DidCreate": {
                 "type": "object",
                 "properties": {
@@ -37055,7 +38455,7 @@
                 "description": "Version of the API contract used by this response, independent of the server release.",
                 "schema": {
                     "type": "string",
-                    "example": "2.2.0"
+                    "example": "2.3.0"
                 }
             }
         }
@@ -37078,6 +38478,14 @@
         }
     ],
     "x-changelog": [
+        {
+            "version": "2.3.0",
+            "changes": [
+                "Added PayPal and Paymento hosted checkout. Plan discovery lists the available payment methods and exact USD price for each provider.",
+                "Added checkout completion, prepaid top-ups, billing status and saved PayPal payment method removal to the verified registration API.",
+                "Added signed provider callbacks with durable reconciliation before applying credited payments and refunds. The former Whop webhook was retired."
+            ]
+        },
         {
             "version": "2.2.0",
             "changes": [
