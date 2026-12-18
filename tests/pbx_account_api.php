@@ -15,14 +15,16 @@ try{
  $db->exec('set search_path to '.$schema.',public');
  $domain=uuid();$other=uuid();foreach([$domain,$other] as $d)$q("insert into v_domains(domain_uuid,domain_name,domain_enabled)values(?,?,true)",[$d,$d.'.fixture.invalid']);
  $users=[];$extensions=[];$config=['realm'=>$domain.'.fixture.invalid','timezone'=>'UTC','users'=>[],'trunks'=>[],'departments'=>[],'queues'=>[],'ring_groups'=>[],'receptionists'=>[],'contacts'=>[],'inbound_rules'=>[],'outbound_rules'=>[],'scripts'=>[]];
- foreach(array_keys(pbx_staff_access::roles()) as $i=>$role){$n=(string)(1000+$i);$uid=uuid();$eid=uuid();$users[$role]=$uid;$extensions[$role]=$eid;
+ // Keep the personal and manager history fixtures stable when new staff roles are added.
+ $numbers=['user'=>'1000','manager'=>'1004'];$nextNumber=1010;
+ foreach(array_keys(pbx_staff_access::roles()) as $role){$n=$numbers[$role]??(string)$nextNumber++;$uid=uuid();$eid=uuid();$users[$role]=$uid;$extensions[$role]=$eid;
   $q("insert into v_users(user_uuid,domain_uuid,username,user_enabled)values(?,?,?,true)",[$uid,$domain,$role.'@fixture.invalid']);
   $q("insert into v_extensions(extension_uuid,domain_uuid,extension,password,enabled)values(?,?,?,?,true)",[$eid,$domain,'auth-'.$n,'fixture-only-password']);
   $q('insert into v_pbx_staff_roles(staff_role_uuid,domain_uuid,user_uuid,extension_uuid,department_id,role,enabled)values(?,?,?,?,?,?,true)',[uuid(),$domain,$uid,$eid,'dept-a',$role]);
   $config['users'][$n]=['number'=>$n,'auth_id'=>'auth-'.$n,'extension_uuid'=>$eid,'name'=>$role,'enabled'=>true,'voicemail_enabled'=>false,'profile'=>'Available','queue_status'=>'LoggedIn','profiles'=>['Available'=>['queue_status'=>'1'],'Away'=>['queue_status'=>'0']]];
  }
  $config['users']['2000']=['number'=>'2000','auth_id'=>'foreign-auth','extension_uuid'=>uuid(),'name'=>'Other department','enabled'=>true];
- $config['departments']=[['number'=>'dept-a','name'=>'Department A','members'=>array_map(fn($n)=>['number'=>(string)$n],range(1000,1005))],['number'=>'dept-b','name'=>'Department B','publish_information'=>false,'members'=>[['number'=>'2000']]]];
+ $config['departments']=[['number'=>'dept-a','name'=>'Department A','members'=>array_map(fn($n)=>['number'=>(string)$n],array_diff(array_keys($config['users']),['2000']))],['number'=>'dept-b','name'=>'Department B','publish_information'=>false,'members'=>[['number'=>'2000']]]];
  $config['contacts']=[['first_name'=>'Company','phone'=>'0123456789','owner'=>''],['first_name'=>'Foreign','phone'=>'0123456790','owner'=>'2000']];
  $q("insert into v_pbx_restore(domain_uuid,source_version,config,report)values(?,'account-fixture',?::jsonb,'{}')",[$domain,json_encode($config)]);
  $q("insert into v_pbx_restore(domain_uuid,source_version,config,report)values(?,'account-fixture',?::jsonb,'{}')",[$other,json_encode(['realm'=>$other.'.fixture.invalid','users'=>[]])]);
