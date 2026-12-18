@@ -749,11 +749,48 @@ class pbx_admin {
         return $r;
     }
     public function history(int $page=0,string $owner=''): array {
+        return $this->historyRows($page,$owner,false);
+    }
+    public function extensionCallLog(string $owner,int $page=0): array {
+        if($owner==='')throw new InvalidArgumentException('Choose an extension number.');
+        $rows=$this->historyRows($page,$owner,true);
+        return ['rows'=>array_slice($rows,0,100),'more'=>count($rows)>100];
+    }
+    private function historyRows(int $page,string $owner,bool $details): array {
         if($owner!==''&&!preg_match('/^\+?[0-9]{1,32}$/D',$owner))throw new InvalidArgumentException('Choose an extension number.');
         $scope=$this->scopeClause('reports');$page=max(0,min($page,10000));
         $parameters=['d'=>$this->domain]+$scope['params'];
         if($owner!=='')$parameters['history_owner']=$owner;
-        return $this->query('select history_uuid,owner_number,party_number,party_name,call_type,start_time,answer_time,end_time,end_status from v_pbx_call_history where domain_uuid=:d'.$scope['sql'].($owner!==''?' and owner_number=:history_owner':'').' order by start_time desc nulls last,history_uuid limit 100 offset '.($page*100),$parameters)->fetchAll(PDO::FETCH_ASSOC);
+        // Page the authorized rows first. A source ID alone never grants CDR access.
+        $selected='select domain_uuid,source_id,history_uuid,owner_number,party_number,party_name,call_type,start_time,answer_time,end_time,end_status
+            from v_pbx_call_history where domain_uuid=:d'.$scope['sql'].($owner!==''?' and owner_number=:history_owner':'').
+            ' order by start_time desc nulls last,history_uuid limit '.($details?101:100).' offset '.($page*100);
+        $query="select h.history_uuid,h.owner_number,h.party_number,h.party_name,h.call_type,h.start_time,h.answer_time,h.end_time,h.end_status,
+            c.xml_cdr_uuid,c.status,c.missed_call,c.voicemail_message,c.bridge_uuid,c.hangup_cause,c.last_app,c.last_arg,
+            c.start_epoch,c.answer_epoch,c.end_epoch,c.billsec,c.hold_accum_seconds,c.cc_queue_answered_epoch,
+            c.json->'variables'->>'bridge_epoch' as bridge_epoch,c.json->'variables'->>'voicemail_action' as voicemail_action
+            from ($selected) h left join v_xml_cdr c on c.domain_uuid=h.domain_uuid and c.xml_cdr_uuid=
+            case when h.source_id ~ '^native/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/'
+                and split_part(h.source_id,'/',3)=h.owner_number then split_part(h.source_id,'/',2)::uuid end
+            order by h.start_time desc nulls last,h.history_uuid";
+        $rows=[];
+        foreach($this->query($query,$parameters)->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $row=array_intersect_key($r,array_flip(['history_uuid','owner_number','party_number','party_name','call_type','start_time','answer_time','end_time','end_status']));
+            if($r['xml_cdr_uuid']!==null) {
+                $outcome=pbx_call_outcome::native($r);
+                $row['end_status']=$outcome['status'];
+                $row['answer_time']=$outcome['connected_epoch']?date('c',$outcome['connected_epoch']):null;
+            } elseif($details) {
+                $outcome=pbx_call_outcome::historical($row);
+            }
+            if($details) {
+                $row['end_status']=$outcome['status'];
+                $row['answered']=$outcome['answered'];
+                $row['talk_seconds']=$outcome['talk_seconds'];
+            }
+            $rows[]=$row;
+        }
+        return $rows;
     }
     public function uploadAudio(array $upload): string {
         if($this->scope)throw new pbx_staff_denied('This action is managed by the PBX owner.');

@@ -32,6 +32,7 @@ try{
  $foreign=uuid();$q("insert into v_users(user_uuid,domain_uuid,username,user_email,user_enabled)values(?,?,? ,?,true)",[$foreign,$b,'foreign115@example.invalid','foreign115@example.invalid']);
  $denied(fn()=>$account->grant(['number'=>'1000','department'=>$sales,'role'=>'user','email'=>'foreign115@example.invalid']),'A foreign PBX web account was taken over');
  $config=$admin->config();$nativePasswords=$q('select extension_uuid,password from v_extensions where domain_uuid=? order by extension_uuid',[$a])->fetchAll(PDO::FETCH_ASSOC);
+ foreach(['1000','1006'] as $owner)$q("insert into v_pbx_call_history(history_uuid,domain_uuid,owner_number,call_type,end_status,source_id) values(?,?,?,'1','5',?)",[uuid(),$a,$owner,uuid()]);
  foreach($people as$role=>$person){
   $_SESSION=['authorized'=>true,'user_uuid'=>$person['id'],'domain_uuid'=>$a,'domain_name'=>$c['realm']];$scope=new staff_role_scope($db);
   $ok($scope->active()&&$scope->ownNumber()===$person['number'],'Accepted staff identity did not bind to its original extension');
@@ -39,6 +40,8 @@ try{
   $ok(!$scope->visible('1006'),'Hidden department leaked');
   $ok($scope->permits('personal',$person['number'])&&!$scope->permits('personal','1006'),'Personal access escaped own extension');
   $sadmin=new staff_role_admin($db,$scope);
+  $ok(!$sadmin->extensionCallLog('1006')['rows'],'Call Log crossed departments');
+  $ok(count($sadmin->extensionCallLog('1000')['rows'])===(int)in_array($role,['user','supervisor','manager','owner'],true),'Call Log permission differs for '.$role);
   $before=$admin->config();$denied(fn()=>$sadmin->save('user','1006',$input),'Cross-department write succeeded');$ok($before===$admin->config(),'Rejected edit changed the PBX');
   $denied(fn()=>$sadmin->save('user','new',$input+['department'=>$support]),'Cross-department user creation succeeded');
   $denied(fn()=>$sadmin->enableCallFeatures(),'Scoped role changed global parking configuration');
