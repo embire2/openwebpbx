@@ -1,5 +1,12 @@
 # Debian changes to carry into Windows
 
+## Debian 1.0.35
+
+Carry the scoped Call Log tab, voicemail action and bridge timestamp capture,
+history interpretation and tests to Windows. Verify the actual Windows CDR
+spool, busy, cancelled and answered calls, zero talk time for PBX voicemail,
+hold time, paging and department restrictions. [Debian evidence](release-1.0.35-local-qualification.md)
+
 ## Debian 1.0.33
 
 Port VC destination recording, administrator playback, outgoing mail links

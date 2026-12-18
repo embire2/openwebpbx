@@ -1,6 +1,6 @@
 # OpenWeb PBX roadmap to 3CX-level workflows
 
-**Reviewed 15 December 2026.** Debian **1.0.33** is the current standalone download. Hosted Main runs **1.0.34**. It adds VC Recordings to the DID wizard and retains the Hotel Services, system health and Team Admin work. Existing Debian servers still receive the 1.0.31 signed offer. [Debian 1.0.33 verification](docs/release-1.0.33-qualification.md)
+**Reviewed 18 December 2026.** Hosted Main runs **1.0.35** with the [extension Call Log](docs/release-1.0.35-local-qualification.md). Debian **1.0.33** remains the [public standalone installer](docs/release-1.0.33-qualification.md). The signed update channel offers 1.0.31.
 
 **133 goals · 21 accepted · 72 partial · 40 planned.** This review updates the evidence and delivery order. It closes no new full-equivalence goal. The counts describe the existing checklist, not a percentage of the work. The detailed earlier release and failure records remain available in the [frozen previous roadmap](https://github.com/embire2/openwebpbx/blob/da38c916eb4bb3cfebf9fd7c060f71c8e94a2c02/3CX.md).
 
@@ -224,6 +224,7 @@ Comparison details: [3CX Hotel Module](https://www.3cx.com/docs/hotel-pbx/) and 
 ## P1 — Reports, recordings and system health
 
 - [ ] **REPORT-01 — Complete calling and queue reports (Partial).** Add call detail/cost, agent activity, waiting/abandonment, callbacks and service-target reports. Done when totals reconcile to known completed, missed and transferred test calls in each timezone. Version 1.0.9 Queue Reports separates completed answered/abandoned visits from connected/failed/pending callbacks in scoped 24-hour, 7-day and 31-day views. An actual native answered visit reconciled separately from the completed internal callback. Cost/billing, transferred/missed/timezone totals and the full service-target reporting matrix remain open. [Core calling](docs/core-calling.md).
+  - [x] **Extension Call Log.** Hosted Debian 1.0.35 shows caller number, destination, direction, outcome, answer confirmation and talk time. Confirmed PBX voicemail contributes zero conversation time. [Verification](docs/release-1.0.35-local-qualification.md)
 - [ ] **REPORT-02 — Scheduled reports (Build).** Add filters, saved views, exports and scheduled email delivery. Done when recipients receive only their permitted data and failures/retries are visible.
 - [ ] **REPORT-03 — Recording controls (Partial).** Expose policy inheritance, start/stop rights, pause/resume and caller consent choices. Done when internal, outside, queued and transferred calls record exactly the permitted portions.
   - Debian 1.0.33 adds an incoming destination override, a PBX-scoped VC Recordings archive, emailed playback and seven-day expiry. [VC Recordings](docs/vc-recordings.md)
