@@ -20,10 +20,10 @@ jobs:
         shell: pwsh
     env:
       RELEASE_ID: '490178350'
-      RELEASE_ASSET: '911441301'
-      RELEASE_SOURCE: '72aa00af9fedc7b64cff6b567bd0fb9fd9057f9a'
-      RELEASE_SHA256: 'f36d5b5c73e52d43e7ac44c25f58112ef88a2f4b7cbf51dfe8a82fd3bd5a077e'
-      RELEASE_SIZE: '645888890'
+      RELEASE_ASSET: '911517419'
+      RELEASE_SOURCE: 'fb51617d171d6bc85852866a9975f301248dc9c1'
+      RELEASE_SHA256: 'daa003e1fafdf8802d709129da12b9475a17915d51454c751ed009d1efa8296f'
+      RELEASE_SIZE: '645890948'
     steps:
       - name: Check out the isolated credential-free test fixture
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

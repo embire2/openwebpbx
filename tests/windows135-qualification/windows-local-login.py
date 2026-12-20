@@ -73,11 +73,14 @@ status,page=request('/app/pbx_updates/')
 assert status == 200 and 'Software Updates' in page and 'data-update-status' in page
 status,body=request('/app/pbx_updates/status.php')
 result=json.loads(body)
+print('Software Updates',status,result.get('installed_version')=='1.0.35','server_controls' in result)
 assert status == 200 and result['installed_version'] == '1.0.35' and 'server_controls' in result
 print('Trusted HTTPS admission, ordinary authenticated Software Updates and installed release verified.')
 
 status,body=request('/api-docs?format=openapi')
+print('API status',status)
 assert status == 200 and json.loads(body)['info']['version'] == '2.3.1'
 status,_=request('/app/pbx_vc_recordings/share.php?token='+'f'*64)
+print('Unknown recording',status)
 assert status == 404
 print('Tenant API reference and refusal of an unknown recording verified.')

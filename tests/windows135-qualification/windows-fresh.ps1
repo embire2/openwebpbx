@@ -104,11 +104,9 @@ try {
  if($LASTEXITCODE){throw 'The normal authenticated call-engine readiness contract failed.'}
  $receipt.phase='native ready';$receipt.services=$serviceNames;$receipt.core_state=$health.state;$receipt.local_postgresql=$pgVersion;$receipt.trusted_local_https_login_page=$true;$receipt.private_disk_php_upload=$true;$receipt.native_sip_rtp_readiness=$true;Save-Receipt
  & "$payload\backup-runtime\python.exe" -I -B (Join-Path $PSScriptRoot 'windows-local-login.py') "https://${realm}:$port" $qaFile
- if($LASTEXITCODE){throw 'An ordinary instance administrator could not load the protected Software Updates page.'}
+ $webPassed=($LASTEXITCODE -eq 0)
  if($env:GITHUB_ACTIONS -ne 'true' -or $env:GITHUB_REF_NAME -cne 'windows-qa-1.0.35' -or !$receipt.earlier_pbx_absent -or !$receipt.fresh_setup_without_restore_mode -or $installation.DomainName -cne $realm){throw 'Disposable runner required.'}
- $receipt.ordinary_authenticated_updates=$true
- $receipt.tenant_api_version='2.3.1'
- $receipt.unknown_recording_refused=$true
+ if($webPassed){$receipt.ordinary_authenticated_updates=$true;$receipt.tenant_api_version='2.3.1';$receipt.unknown_recording_refused=$true}
  $receipt.phase='isolated feature tests'
  Save-Receipt
  $php='C:\OpenWebPBX\php\php.exe'
@@ -129,10 +127,10 @@ try {
    [IO.File]::WriteAllText($test,$src,$utf8)
    $log=Join-Path $Evidence ($fixture+'.private.log')
    if($fixture -ne 'pbx_call_records'){$env:PGPASSWORD=$installation.PostgresPassword}
-   & $php -d display_errors=1 -d log_errors=0 $test *> $log
-   $exit=$LASTEXITCODE
+   $testRun=Start-Process -FilePath $php -ArgumentList @('-d','display_errors=1','-d','log_errors=0',$test) -Wait -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError ($log+'.stderr')
+   $exit=$testRun.ExitCode
    Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue
-   $output=Get-Content $log -Raw
+   $output=[string](Get-Content $log -Raw)+[string](Get-Content ($log+'.stderr') -Raw)
    $expected=@{pbx_call_records='PASS: \d+ native call-record';pbx_trunk_numbers='"actual_isolated_postgresql": true';pbx_vc_recordings='Disabling email preserves administrator playback'}
    $receipt[$fixture]=($exit -eq 0 -and $output -match $expected[$fixture])
    if(!$receipt[$fixture]){
@@ -146,6 +144,7 @@ try {
    Save-Receipt
   }
  } finally {Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue;Pop-Location}
+ if(!$webPassed){throw 'Administrator or API HTTPS checks failed.'}
  if(!$receipt.pbx_call_records -or !$receipt.pbx_trunk_numbers -or !$receipt.pbx_vc_recordings){throw 'Inspect the isolated Windows feature receipt.'}
  $receipt.phase='passed';$receipt.ordinary_authenticated_updates=$true;$receipt.completed=[DateTimeOffset]::UtcNow.ToString('o');$receipt.duration_seconds=[math]::Round(([DateTimeOffset]::UtcNow-$started).TotalSeconds,3);Save-Receipt
 } catch {
