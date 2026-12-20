@@ -7,7 +7,7 @@ history interpretation and tests to Windows. Verify the actual Windows CDR
 spool, busy, cancelled and answered calls, zero talk time for PBX voicemail,
 hold time, paging and department restrictions. [Debian evidence](release-1.0.35-local-qualification.md)
 
-The 20 December [Windows upgrade job](https://github.com/embire2/openwebpbx/actions/runs/50643656155) on the Debian tag stopped before its native recovery test. The fixture compares the entire shared protection script with an older digest. The comparison also fails against the preceding public Debian branch. Review the later greeting, recording and hosted recovery changes against the Windows worker and retain the original admission and lock checks when qualifying Windows. No Windows upgrade is included in this release.
+The 20 December [compatibility run on the Debian tag](https://github.com/embire2/openwebpbx/actions/runs/50643656155) stopped at a whole-file comparison with an older shared recovery script. The original comparison also failed against the preceding public Debian branch. The test now verifies the current worker and reconstructs the historical reference for the original checks. The three reviewed differences cover greetings, recording retention and hosted recovery. An initial [follow-up run](https://github.com/embire2/openwebpbx/actions/runs/50644291237) exposed a missing fixture import in an isolated Python child. The [corrected run](https://github.com/embire2/openwebpbx/actions/runs/50644554657) passed the native Windows checks, including recovery locks and service startup checks. These test-only changes leave both the Debian package and Windows release unchanged. A Windows port and installation test are still required for 1.0.35.
 
 ## Debian 1.0.34 changes included in 1.0.35
 

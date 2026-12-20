@@ -18,7 +18,7 @@ The archive checksum passed after transfer. The read-only `./install.sh --check`
 
 ## Public downloads
 
-All six attached files from the [release](https://github.com/embire2/openwebpbx/releases/tag/debian-v1.0.35) and [download mirror](https://github.com/embire2/openwebpbx/releases/tag/v1.0.35) were retrieved anonymously and matched the pre-upload SHA-256 values. Both tags identify the tested runtime source. The [calling regression](https://github.com/embire2/openwebpbx/actions/runs/50643656111) passed on GitHub. The [Windows compatibility check](debian-windows-sync.md#debian-1035) stopped at the older shared worker checksum before testing native recovery.
+All six attached files from the [release](https://github.com/embire2/openwebpbx/releases/tag/debian-v1.0.35) and [download mirror](https://github.com/embire2/openwebpbx/releases/tag/v1.0.35) were retrieved anonymously and matched the pre-upload SHA-256 values. Both tags identify the tested runtime source. The [calling regression](https://github.com/embire2/openwebpbx/actions/runs/50643656111) passed on GitHub. The separate [Windows checks on the tag](debian-windows-sync.md#debian-1035) stopped at a stale test checksum. The [follow-up run](https://github.com/embire2/openwebpbx/actions/runs/50644554657) passed after two test corrections. The Debian installer bytes are unchanged.
 
 ## Hosted deployment
 
