@@ -33,7 +33,7 @@ try{
   var state=Path.Combine(folder,"owned-maintenance-state");Directory.CreateDirectory(state);File.WriteAllText(Path.Combine(state,"upgrade.lock"),"");config["Greetings:StateRoot"]=state;
  }
  var requests=new List<(string,string)>();bool wrongVoice=false,providerFailed=false;Func<Task>? duringSynthesis=null;StalledBody? nextBody=null;
- using var client=new HttpClient(new Handler(async request=>{
+ using var handler=new Handler(async request=>{
   var uri=request.RequestUri!.AbsoluteUri;
   Check(request.Headers.GetValues("xi-api-key").Single()=="private-test-provider-key","Provider key was not supplied privately");
   if(request.Method==HttpMethod.Get){Check(uri=="https://api.elevenlabs.io/v1/voices/"+GreetingWorker.Voice,"Wrong narrator metadata requested");return new(HttpStatusCode.OK){Content=new StringContent(JsonSerializer.Serialize(new{name=wrongVoice?"Another voice":"Keoma"}),Encoding.UTF8,"application/json")};}
@@ -43,8 +43,8 @@ try{
   if(nextBody is not null){var responseBody=nextBody;nextBody=null;return new(HttpStatusCode.OK){Content=new StreamContent(responseBody)};}
   var pcm=new byte[6400];for(var i=0;i<pcm.Length;i+=2){pcm[i]=64;pcm[i+1]=10;}
   return providerFailed?new(HttpStatusCode.TooManyRequests):new(HttpStatusCode.OK){Content=new ByteArrayContent(pcm)};
- })){Timeout=Timeout.InfiniteTimeSpan};
- var worker=new GreetingWorker(data,new Factory(client),config,new SwitchClient(config),NullLogger<GreetingWorker>.Instance);
+ });
+ var worker=new GreetingWorker(data,new Factory(handler),config,new SwitchClient(config),NullLogger<GreetingWorker>.Instance);
  async Task<Guid> Add(string source,string category="voicemail"){
   var id=Guid.NewGuid();await using var command=new NpgsqlCommand("insert into v_pbx_greetings(greeting_uuid,domain_uuid,created_by,name,category,source,company_name,script,target_number,caller_extension) values($1,$2,$3,'Fixture greeting',$4,$5,'Fixture Company','A test greeting for callers.','1000','1000')",db);command.Parameters.AddWithValue(id);command.Parameters.AddWithValue(domain);command.Parameters.AddWithValue(actor);command.Parameters.AddWithValue(category);command.Parameters.AddWithValue(source);await command.ExecuteNonQueryAsync();return id;
  }
@@ -89,7 +89,10 @@ try{
  await new NpgsqlCommand($"set search_path to public;drop schema if exists {schema} cascade",db).ExecuteNonQueryAsync();Directory.Delete(folder,true);
 }
 sealed class Handler(Func<HttpRequestMessage,Task<HttpResponseMessage>> callback):HttpMessageHandler{protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)=>callback(request);}
-sealed class Factory(HttpClient client):IHttpClientFactory{public HttpClient CreateClient(string name)=>client;}
+// The production factory returns a fresh disposable client for each metadata and PCM request.
+sealed class Factory(HttpMessageHandler handler):IHttpClientFactory{
+ public HttpClient CreateClient(string name)=>new(handler,disposeHandler:false){Timeout=Timeout.InfiniteTimeSpan};
+}
 sealed class StalledBody:Stream
 {
  public TaskCompletionSource Started{get;}=new(TaskCreationOptions.RunContinuationsAsynchronously);
