@@ -16,7 +16,7 @@ OpenWeb PBX is a nonprofit, open-source project working towards a business phone
 
 There is no OpenWeb software licence fee. You control your server and data. Hosting, phone providers and optional external services have their own costs. Businesses, telecom providers, IT teams and self-hosting enthusiasts are welcome.
 
-**New in Debian 1.0.35** · Open **Admin → Users → select an extension → Call Log** to see who called, where the call went and how long it was connected. PBX voicemail shows zero talk time. You can also [schedule incoming calls](docs/did-scheduled-destinations.md) by date and time, and create API keys that stay valid until you revoke them. [Release notes](https://github.com/embire2/openwebpbx/releases/tag/debian-v1.0.35) · [Installation guide](docs/installing-1.0.35.md)
+**New in Debian and Windows Server 1.0.35** · Open **Admin → Users → select an extension → Call Log** to see who called, where the call went and how long it was connected. PBX voicemail shows zero talk time. You can also [schedule incoming calls](docs/did-scheduled-destinations.md) by date and time, and create API keys that stay valid until you revoke them. [Debian release](https://github.com/embire2/openwebpbx/releases/tag/debian-v1.0.35) · [Windows release](https://github.com/embire2/openwebpbx/releases/tag/windows-v1.0.35)
 
 ## Downloads and platforms
 
@@ -24,14 +24,14 @@ Choose a server for your operating system and a compatible phone app. Each platf
 
 [Debian-to-Windows change ledger](docs/debian-windows-sync.md) tracks each new server feature and fix, its deployment status and the checks required for Windows catch-up.
 
-**Latest standalone downloads** · Debian **1.0.35** · Windows Server **1.0.29** · Android **1.0.19**. Each platform has its own source, signed feed and qualification.
+**Latest standalone downloads** · Debian **1.0.35** · Windows Server **1.0.35** · Android **1.0.19**. Each platform has its own source, signed feed and qualification.
 
 | Component | Public download | Platform and status |
 |---|---|---|
 | **Debian server** | [Debian 1.0.35 archive](https://github.com/embire2/openwebpbx/releases/download/v1.0.35/openwebpbx-1.0.35-debian13-amd64.tar.gz) · [Checksums](https://github.com/embire2/openwebpbx/releases/download/debian-v1.0.35/SHA256SUMS) · [Install guide](docs/installing-1.0.35.md) | **Complete standalone installer for clean Debian 13 amd64. No previous OpenWeb PBX required.** Includes local database setup, calling, web/API administration, system prompts, updater and background services. |
 | **OpenWebPBX Free Phone — Android** | [Android 1.0.19 APK](https://github.com/embire2/openwebpbx/releases/download/v1.0.19/openwebpbx-1.0.19-android.apk) · [Release notes](https://github.com/embire2/openwebpbx/releases/tag/android-v1.0.19) · [Setup guide](docs/android-tenant-addresses-1.0.18.md) | Native **Android 9+** app with a five-second logo launch screen; calls and updates bypass branding. Registered `*.openwebpbx.com` tenant addresses and compatible APIs are required. Managed updates require server 1.0.20+. Mandatory on the hosted instance. Google Play publication is pending. |
 | **OpenWebPBX Free Phone — Windows** | [Development source](https://github.com/embire2/openwebpbx/tree/feature/windows-free-phone-v1.0.0/clients/windows) · [Client plan](docs/windows-client-plan.md) | Native C# and WinUI 3 client in development for **Windows 11 and Windows Server 2025 Desktop Experience**. Development-package install/update/relaunch checks pass; calling and production distribution remain under qualification. No client download or Microsoft Store listing is available yet. |
-| **Windows Server** | [Windows 1.0.29 ZIP](https://github.com/embire2/openwebpbx/releases/download/windows-v1.0.29/openwebpbx-1.0.29-windows-x64.zip) · [Checksums](https://github.com/embire2/openwebpbx/releases/download/windows-v1.0.29/SHA256SUMS-windows-1.0.29.txt) · [Install guide](docs/installing-windows-1.0.29.md) | **Complete standalone installer for Windows Server 2025 x64 with Desktop Experience.** Start with Setup from the extracted ZIP. It includes local PostgreSQL, the native manager, web/API administration and the updater. Install directly on a clean server. |
+| **Windows Server** | [Windows 1.0.35 ZIP](https://github.com/embire2/openwebpbx/releases/download/windows-v1.0.35/openwebpbx-1.0.35-windows-x64.zip) · [Checksums](https://github.com/embire2/openwebpbx/releases/download/windows-v1.0.35/SHA256SUMS-windows-1.0.35.txt) · [Install guide](docs/installing-windows-1.0.35.md) | **Complete standalone installer for Windows Server 2025 x64 with Desktop Experience.** Start with Setup from the extracted ZIP. It includes local PostgreSQL, the native manager, web/API administration and the updater. Install directly on a clean server. |
 
 **For an existing server**, open **Admin → System → Updates**. The Debian signed channel offers [1.0.31 from 1.0.27](docs/release-1.0.31-local-qualification.md#signed-upgrade). Windows Server offers [1.0.29 from 1.0.27](docs/release-windows-1.0.29-qualification.md#signed-upgrade-from-windows-1027). Use the installer archives above for clean servers. [Updates and recovery](docs/updates.md) · [All releases](https://github.com/embire2/openwebpbx/releases)
 
@@ -56,13 +56,13 @@ You can run `./install.sh --check` before setup to verify the package and server
 
 1. Prepare **Windows Server 2025 x64 with Desktop Experience**, administrator access and a reachable public IP. Download the full ZIP, verify its SHA-256 checksum and extract it into an empty folder in your Windows administrator profile.
 2. Open **Start-OpenWebPBX.cmd → Setup**, select **Managed OpenWeb PBX setup (recommended)** and enter your local PBX administrator details. After installation, choose **Finish registration**, verify your OpenWeb account and select an available `company.openwebpbx.com` address.
-3. Sign in at that address, complete **Create my PBX**, add people in **Users** and test two phones. Configure your provider in **Voice & Chat**. [Windows installation, certificates and backups](docs/installing-windows-1.0.29.md).
+3. Sign in at that address, complete **Create my PBX**, add people in **Users** and test two phones. Configure your provider in **Voice & Chat**. [Windows installation, certificates and backups](docs/installing-windows-1.0.35.md).
 
 **Existing Windows servers:** sign in as an instance administrator, then choose **Update Now** on the Dashboard banner or in **Admin → System → Updates**. The ordered updater checks every five minutes. It verifies the download, checks that calls have ended and takes a recovery backup before installation. Postponing keeps service available. Older supported installations follow their signed sequence, including the [historical ordered-updater repair](docs/windows-upgrade-path-repair.md) where required. [Windows update instructions](docs/windows-server-updates.md)
 
 ### Connect Android with a QR code
 
-Use **Users → Phone Provisioning → Connect Android App · QR Code**. **Hosted accounts, Debian 1.0.23, 1.0.26, 1.0.27, 1.0.29, 1.0.31, 1.0.33 and 1.0.35, and Windows Server 1.0.22, 1.0.23, 1.0.27 and 1.0.29 provide reusable QR codes** containing the tenant address. Viewing, emailing, exporting, scanning and password changes preserve the code. Explicit **Reset QR code** invalidates earlier codes/files while keeping connected devices. The older published **Debian 1.0.22 archive retains its original invitation behavior**; it does not acquire the hosted correction automatically. [Android guide](docs/android.md) · [Tenant addresses](docs/android-tenant-addresses-1.0.18.md).
+Use **Users → Phone Provisioning → Connect Android App · QR Code**. **Hosted accounts, Debian 1.0.23, 1.0.26, 1.0.27, 1.0.29, 1.0.31, 1.0.33 and 1.0.35, and Windows Server 1.0.22, 1.0.23, 1.0.27, 1.0.29 and 1.0.35 provide reusable QR codes** containing the tenant address. Viewing, emailing, exporting, scanning and password changes preserve the code. Explicit **Reset QR code** invalidates earlier codes/files while keeping connected devices. The older published **Debian 1.0.22 archive retains its original invitation behavior**; it does not acquire the hosted correction automatically. [Android guide](docs/android.md) · [Tenant addresses](docs/android-tenant-addresses-1.0.18.md).
 
 ## What you can build with it
 
@@ -87,7 +87,7 @@ OpenWeb PBX is independently developed software. Proprietary 3CX apps and hosted
 <!-- RELEASE123-STATUS-BEGIN -->
 **Debian 1.0.35** is the current standalone download. The 490,832,588-byte archive has SHA-256 `754365e3ef3af2443da631c01e9540d44834fa39fbd5fd193066fe2b6c09d71d`. [Install guide](docs/installing-1.0.35.md) · [Verification](docs/release-1.0.35-qualification.md)
 
-**Windows Server 1.0.29** serves clean installations. The signed Windows 1.0.27 → 1.0.29 update is available in the Dashboard and Software Updates. [Windows qualification](docs/release-windows-1.0.29-qualification.md)
+**Windows Server 1.0.35** installs on clean Windows Server 2025 x64 with Desktop Experience. The installer creates the local database, configures IIS and starts the calling services. [Windows qualification](docs/release-windows-1.0.35-qualification.md) · [Existing Windows servers](docs/windows-server-updates.md)
 
 The hosted web application, Core and updater run **1.0.35** at `call.openweb.co.za`. [Hosted rollout verification](docs/release-1.0.35-local-qualification.md#verification)
 
@@ -102,12 +102,12 @@ The [1.0.22 Debian](docs/release-1.0.22-qualification.md) and [Windows](docs/rel
 
 ## Source and earlier releases
 
-**Build from the matching source.** Debian 1.0.35 uses [`debian-v1.0.35`](https://github.com/embire2/openwebpbx/tree/debian-v1.0.35) with runtime source `899bacd62336c00944503f1c74c6609587edbe7e`. [Debian application source](https://github.com/embire2/openwebpbx/releases/download/debian-v1.0.35/openwebpbx-1.0.35-debian-source.tar.gz). Windows 1.0.29 uses [`windows-v1.0.29`](https://github.com/embire2/openwebpbx/tree/windows-v1.0.29) at `3f89c926ed68dcf3a347c8a2a3db208df8a7fe15`. [Windows application source](https://github.com/embire2/openwebpbx/releases/download/windows-v1.0.29/openwebpbx-1.0.29-windows-source.tar.gz) · [Windows native build evidence](docs/release-windows-1.0.29-qualification.md). Corresponding FreeSWITCH sources are available separately. [Debian engine source](https://github.com/embire2/openwebpbx/releases/download/v1.0.22/openwebpbx-1.0.22-debian13-engine-source.tar.gz) · [Windows engine source](https://github.com/embire2/openwebpbx/releases/download/v1.0.16/openwebpbx-1.0.16-engine-source.tar.gz).
+**Build from the matching source.** Debian 1.0.35 uses [`debian-v1.0.35`](https://github.com/embire2/openwebpbx/tree/debian-v1.0.35) with runtime source `899bacd62336c00944503f1c74c6609587edbe7e`. [Debian application source](https://github.com/embire2/openwebpbx/releases/download/debian-v1.0.35/openwebpbx-1.0.35-debian-source.tar.gz). Windows 1.0.35 uses [`windows-v1.0.35`](https://github.com/embire2/openwebpbx/tree/windows-v1.0.35) at `fb51617d171d6bc85852866a9975f301248dc9c1`. [Windows application source](https://github.com/embire2/openwebpbx/releases/download/windows-v1.0.35/openwebpbx-1.0.35-windows-source.tar.gz) · [Windows native build evidence](docs/release-windows-1.0.35-qualification.md). Corresponding FreeSWITCH sources are available separately. [Debian engine source](https://github.com/embire2/openwebpbx/releases/download/v1.0.22/openwebpbx-1.0.22-debian13-engine-source.tar.gz) · [Windows engine source](https://github.com/embire2/openwebpbx/releases/download/v1.0.16/openwebpbx-1.0.16-engine-source.tar.gz).
 
 <details>
 <summary>Earlier releases, checksums and the Windows updater repair</summary>
 
-**Historical Windows updater repair:** [Retained repair ZIP](https://github.com/embire2/openwebpbx/releases/download/windows-v1.0.23/openwebpbx-1.0.23-windows-updater-repair.zip) · [Guide](docs/windows-upgrade-path-repair.md) · [Checksums](https://github.com/embire2/openwebpbx/releases/download/windows-v1.0.23/windows-updater-repair-SHA256SUMS). The original **1.0.21 → 1.0.22 → 1.0.23** sequence retains its separate qualification. Older installed clients use the documented signed upgrade path. A fresh Windows 1.0.29 installation uses the updater included in its standalone package.
+**Historical Windows updater repair:** [Retained repair ZIP](https://github.com/embire2/openwebpbx/releases/download/windows-v1.0.23/openwebpbx-1.0.23-windows-updater-repair.zip) · [Guide](docs/windows-upgrade-path-repair.md) · [Checksums](https://github.com/embire2/openwebpbx/releases/download/windows-v1.0.23/windows-updater-repair-SHA256SUMS). The original **1.0.21 → 1.0.22 → 1.0.23** sequence retains its separate qualification. Older installed clients use the documented signed upgrade path. A fresh Windows 1.0.35 installation uses the updater included in its standalone package.
 
 Historical: [Admin 1.0.19](https://github.com/embire2/openwebpbx/releases/tag/v1.0.19) is an incoming-routing administration update for supported Debian/core 1.0.16 installations, **not a complete server installer**. [Apply guide](docs/incoming-routing-1.0.19.md).
 
@@ -135,7 +135,7 @@ Webhotel's Debian 13 image is available in qualified locations, with encrypted, 
 
 | Start here | Administration and operation | Development |
 |---|---|---|
-| [Windows installation](docs/installing-windows-1.0.29.md) · [Debian installation](docs/installing-1.0.35.md) | [Provider and first calls](docs/core-calling.md) | [Roadmap](3CX.md) |
+| [Windows installation](docs/installing-windows-1.0.35.md) · [Debian installation](docs/installing-1.0.35.md) | [Provider and first calls](docs/core-calling.md) | [Roadmap](3CX.md) |
 | [Android setup](docs/android.md) | [Desk-phone migration](docs/desk-phone-handover.md) | [Feature coverage](docs/feature-coverage.md) |
 | [Remote Yealink W60B](docs/yealink-w60b-remote.md) | [Phone health and recovery](docs/phone-health.md) · [Backups](docs/backups.md) | [Core system status](docs/core-system-status.md) · [Independent platform releases](docs/independent-platform-releases.md) |
 | [Tenant addresses](docs/tenant-phone-accounts.md) | [Meetings](docs/meet.md) | [Windows calling-client plan](docs/windows-client-plan.md) |

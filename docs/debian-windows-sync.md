@@ -1,23 +1,24 @@
 # Debian changes to carry into Windows
 
+## Windows Server 1.0.35
+
+The [standalone package](installing-windows-1.0.35.md) brings the shared administration and calling workflows through Debian 1.0.35 to Windows. [Qualification](release-windows-1.0.35-qualification.md) records the exact clean-install checks. Provider accounts, hosted signup and payment processing remain hosted services. The signed update channel still offers Windows 1.0.29. Qualify an existing-data update, recovery and active-call deferral separately.
+
 ## Debian 1.0.35
 
-Carry the scoped Call Log tab, voicemail action and bridge timestamp capture,
-history interpretation and tests to Windows. Verify the actual Windows CDR
+Windows now includes the scoped Call Log, voicemail classification and bridge timestamps. Verify the live Windows CDR
 spool, busy, cancelled and answered calls, zero talk time for PBX voicemail,
 hold time, paging and department restrictions. [Debian evidence](release-1.0.35-local-qualification.md)
 
-The 20 December [compatibility run on the Debian tag](https://github.com/embire2/openwebpbx/actions/runs/50643656155) stopped at a whole-file comparison with an older shared recovery script. The original comparison also failed against the preceding public Debian branch. The test now verifies the current worker and reconstructs the historical reference for the original checks. The three reviewed differences cover greetings, recording retention and hosted recovery. An initial [follow-up run](https://github.com/embire2/openwebpbx/actions/runs/50644291237) exposed a missing fixture import in an isolated Python child. The [corrected run](https://github.com/embire2/openwebpbx/actions/runs/50644554657) passed the native Windows checks, including recovery locks and service startup checks. These test-only changes leave both the Debian package and Windows release unchanged. A Windows port and installation test are still required for 1.0.35.
+The 20 December [compatibility run on the Debian tag](https://github.com/embire2/openwebpbx/actions/runs/50643656155) stopped at a whole-file comparison with an older shared recovery script. The original comparison also failed against the preceding public Debian branch. The test now verifies the current worker and reconstructs the historical reference for the original checks. The three reviewed differences cover greetings, recording retention and hosted recovery. An initial [follow-up run](https://github.com/embire2/openwebpbx/actions/runs/50644291237) exposed a missing fixture import in an isolated Python child. The [corrected run](https://github.com/embire2/openwebpbx/actions/runs/50644554657) passed the native Windows checks, including recovery locks and service startup checks. These test-only changes leave both the Debian package and Windows release unchanged. The Windows 1.0.35 release evidence above supersedes that compatibility-only result.
 
 ## Debian 1.0.34 changes included in 1.0.35
 
-Qualify dated incoming destinations, overlapping schedules, fallback and caller IDs on Windows. Verify API 2.3.1 dashboard key lifetime, inherited scope and dedicated minibar keys. Keep hosted carrier inventory, usage limits, checkout and saved payment methods disabled until the independent Windows service integration is verified.
+Windows includes scheduled DID routes and API 2.3.1. Use live provider calls to qualify dated incoming destinations, overlapping schedules, fallback and caller IDs on Windows. Verify API 2.3.1 dashboard key lifetime, inherited scope and dedicated minibar keys. Keep hosted carrier inventory, usage limits, checkout and saved payment methods disabled until the independent Windows service integration is verified.
 
 ## Debian 1.0.33
 
-Port VC destination recording, administrator playback, outgoing mail links
-and seven-day media cleanup together. Qualify Windows recording paths,
-worker scheduling, media permissions and tenant access.
+Windows includes destination recording, administrator playback, emailed links and seven-day cleanup. Verify live call audio, mail delivery and long-running worker scheduling.
 [VC Recordings](vc-recordings.md)
 
 
@@ -33,7 +34,7 @@ Update the Windows result only after checking the actual Windows package.
 |---|---|
 | Hosted Debian at call.openweb.co.za | **1.0.35**, with matching native Core and updater. [Hosted rollout](release-1.0.35-local-qualification.md#verification). |
 | Public Debian installer | **1.0.35** standalone for Debian 13 amd64. The signed Debian channel offers 1.0.31 from 1.0.27. [Installation](installing-1.0.35.md) · [Qualification](release-1.0.35-qualification.md) |
-| Public Windows installer | **1.0.29**, complete standalone Windows Server 2025 x64 Desktop Experience installer. The signed update channel also offers 1.0.29 to existing Windows 1.0.27 installations. [Qualification](release-windows-1.0.29-qualification.md). |
+| Public Windows installer | **1.0.35**, complete standalone Windows Server 2025 x64 Desktop Experience installer. The signed update channel offers 1.0.29 to existing Windows 1.0.27 installations. [Qualification](release-windows-1.0.35-qualification.md). |
 | Android | **1.0.19**. Server fixes do not imply an Android release. |
 
 A hosted deployment, source commit and downloadable installer are separate

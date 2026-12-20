@@ -1,14 +1,14 @@
 # Windows Server updates
 
-## Windows 1.0.29
+## Windows 1.0.35 standalone and 1.0.29 signed update
 
 On a clean Windows Server 2025 x64 machine with Desktop Experience, use the
-complete Windows 1.0.29 installer. On an existing Windows 1.0.27 server,
+complete Windows 1.0.35 installer. Existing servers keep the signed 1.0.29 channel. On an existing Windows 1.0.27 server,
 use **Update Now** in the Dashboard banner or **Admin → System → Updates**.
 The direct signed step passed on an existing test PBX. Windows stable feed
 sequence `1795355947` retains the earlier ordered steps. Check the supported
 route for an earlier release before proceeding.
-[Standalone installer](installing-windows-1.0.29.md) ·
+[Standalone installer](installing-windows-1.0.35.md) ·
 [Signed update evidence](release-windows-1.0.29-qualification.md#signed-upgrade-from-windows-1027) ·
 [Earlier upgrade paths](windows-upgrade-path-repair.md)
 

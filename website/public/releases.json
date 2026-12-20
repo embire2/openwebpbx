@@ -67,6 +67,68 @@
       ]
     },
     {
+      "version": "1.0.35",
+      "component": "Windows server",
+      "url": "https://github.com/embire2/openwebpbx/releases/tag/windows-v1.0.35",
+      "published_at": "2026-12-20T16:51:59Z",
+      "publication_status": "published",
+      "prerelease": false,
+      "build_source_commit": "fb51617d171d6bc85852866a9975f301248dc9c1",
+      "build_sources": {
+        "windows": "fb51617d171d6bc85852866a9975f301248dc9c1"
+      },
+      "source_tags": {
+        "windows": "windows-v1.0.35"
+      },
+      "fresh_install": {
+        "package_type": "full",
+        "previous_installation_required": false,
+        "minimum_existing_version": null,
+        "separate_pbx_patches_required": false,
+        "operating_system": "Windows Server 2025 x64 Desktop Experience",
+        "entrypoint": "Start-OpenWebPBX.cmd",
+        "local_postgresql_setup_included": true,
+        "current_ordered_updater_included": true
+      },
+      "update_compatibility": {
+        "minimum_installed_version": "1.0.27",
+        "purpose": "For existing Windows servers only. The signed 1.0.27 to 1.0.29 update remains available. A clean installation of 1.0.35 requires no earlier PBX.",
+        "qualification": "docs/release-windows-1.0.29-qualification.md#signed-upgrade-from-windows-1027",
+        "historical_ordered_prefix_guide": "docs/windows-upgrade-path-repair.md",
+        "latest_signed_version": "1.0.29",
+        "signed_feed_sequence": 1795355947
+      },
+      "scope": "Standalone Windows Server 2025 x64 installer with local PostgreSQL. Includes extension Call Log, scheduled incoming routes, tenant API 2.3.1, VC Recordings, Hotel Services and system health.",
+      "assets": [
+        {
+          "name": "SHA256SUMS-windows-1.0.35.txt",
+          "bytes": 301,
+          "sha256": "cac380529d10b929ab260a65cb71a10c44c8100a52125d37fdb3b15c94b58875",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/windows-v1.0.35/SHA256SUMS-windows-1.0.35.txt"
+        },
+        {
+          "name": "installing-windows-1.0.35.md",
+          "bytes": 4526,
+          "sha256": "d88fd95d5298ac08ea6d9b08d7d9c97a2e7b5518073cb573007d1184b1fc0115",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/windows-v1.0.35/installing-windows-1.0.35.md"
+        },
+        {
+          "name": "openwebpbx-1.0.35-windows-source.tar.gz",
+          "bytes": 52715233,
+          "sha256": "8129faab25a7009b949874c3c4e99feb6cae0fdef05f13dc08634b67c49c9cfc",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/windows-v1.0.35/openwebpbx-1.0.35-windows-source.tar.gz"
+        },
+        {
+          "name": "openwebpbx-1.0.35-windows-x64.zip",
+          "bytes": 645890948,
+          "sha256": "daa003e1fafdf8802d709129da12b9475a17915d51454c751ed009d1efa8296f",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/windows-v1.0.35/openwebpbx-1.0.35-windows-x64.zip"
+        }
+      ],
+      "public_source_commit": "fb51617d171d6bc85852866a9975f301248dc9c1",
+      "qualification": "docs/release-windows-1.0.35-qualification.md"
+    },
+    {
       "version": "1.0.33",
       "component": "Debian server",
       "url": "https://github.com/embire2/openwebpbx/releases/tag/debian-v1.0.33",
@@ -1891,7 +1953,7 @@
       "architecture": "x64",
       "edition": "Desktop Experience",
       "status": "published complete standalone installer for fresh servers",
-      "version": "1.0.29",
+      "version": "1.0.35",
       "minimum_installed_version": "1.0.23",
       "fresh_install": {
         "package_type": "full",
@@ -1904,11 +1966,12 @@
         "current_ordered_updater_included": true
       },
       "update_compatibility": {
-        "minimum_installed_version": "1.0.23",
-        "purpose": "Existing-data signed update admission only; not a fresh-install prerequisite. See the qualification for supported starting versions and independently reused historical transitions.",
-        "qualification": "docs/release-windows-1.0.27-qualification.md",
+        "minimum_installed_version": "1.0.27",
+        "purpose": "For existing Windows servers only. The signed 1.0.27 to 1.0.29 update remains available. A clean installation of 1.0.35 requires no earlier PBX.",
+        "qualification": "docs/release-windows-1.0.29-qualification.md#signed-upgrade-from-windows-1027",
         "historical_ordered_prefix_guide": "docs/windows-upgrade-path-repair.md",
-        "latest_signed_version": "1.0.27"
+        "latest_signed_version": "1.0.29",
+        "signed_feed_sequence": 1795355947
       }
     },
     {

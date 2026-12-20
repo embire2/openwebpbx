@@ -1,5 +1,9 @@
 # OpenWeb PBX feature coverage
 
+## Windows Server 1.0.35
+
+The [Windows package](installing-windows-1.0.35.md) includes extension Call Log, scheduled DID routing, VC Recordings with seven-day cleanup, Hotel Services, system health and tenant API 2.3.1. [Windows test results](release-windows-1.0.35-qualification.md) distinguish local installation from public activation, carrier and device testing.
+
 ## Public and hosted Debian 1.0.35 · 20 December 2026
 
 Each saved extension has a [Call Log](installing-1.0.35.md) showing the caller, destination, direction, status, whether the call connected and talk time. Existing report permissions apply. [Hosted evidence](release-1.0.35-local-qualification.md) · [Standalone installation](release-1.0.35-qualification.md)

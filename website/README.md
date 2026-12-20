@@ -27,7 +27,7 @@ uses synthetic account and payment data and intercepts each browser request.
 
 ## Standalone server downloads
 
-Debian 1.0.35 supports clean Debian 13 amd64 servers. Windows Server 1.0.29
+Debian 1.0.35 supports clean Debian 13 amd64 servers. Windows Server 1.0.35
 supports clean Windows Server 2025 x64 installations with Desktop Experience.
 Both downloads set up PostgreSQL on the PBX server and include the updater.
 Each release has its own source archive, checksum and installation guide.
@@ -38,7 +38,7 @@ servers. An administrator can choose **Update Now** from the Dashboard or
 [Windows updates](../docs/windows-server-updates.md)
 
 [Debian installation](../docs/installing-1.0.35.md) ·
-[Windows installation](../docs/installing-windows-1.0.29.md) ·
+[Windows installation](../docs/installing-windows-1.0.35.md) ·
 [Public download catalogue](https://openwebpbx.com/releases.json)
 
 ## Hosted 1.0.24 feature update — 5 November 2026

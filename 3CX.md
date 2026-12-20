@@ -4,11 +4,13 @@
 
 **133 goals · 21 accepted · 72 partial · 40 planned.** This review updates the evidence and delivery order. It closes no new full-equivalence goal. The counts describe the existing checklist, not a percentage of the work. The detailed earlier release and failure records remain available in the [frozen previous roadmap](https://github.com/embire2/openwebpbx/blob/da38c916eb4bb3cfebf9fd7c060f71c8e94a2c02/3CX.md).
 
+Windows Server **1.0.35** also has a [complete installer](docs/installing-windows-1.0.35.md). The signed update for existing Windows servers remains 1.0.29. [Windows test results](docs/release-windows-1.0.35-qualification.md)
+
 ## Next release checks
 
 - **RELEASE-01** · Qualify the signed upgrade on older Debian installations. Check recording playback protection, the maintenance timer, API key permissions, existing data and rollback while calls are idle.
 - **RELEASE-03** · Follow the public wizard with a new administrator through email verification, DNS and trusted certificates. Confirm the first real phone calls and provider failover.
-- **REPORT-01** · Reconcile queue, agent, waiting-time and cost reports with controlled calls. [Windows catch-up](docs/debian-windows-sync.md) still includes the extension Call Log.
+- **REPORT-01** · Reconcile queue, agent, waiting-time and cost reports with controlled calls. Verify Windows Call Log results with a carrier and physical phones. [Windows checks](docs/debian-windows-sync.md)
 
 ## Debian 1.0.32 private delivery
 
@@ -22,7 +24,7 @@ health and alerts (`REPORT-06`). These features are included in 1.0.35. The cros
 
 | Area | Developed and verified | Still open for 3CX-level use |
 | --- | --- | --- |
-| Server installation | Public **Debian 13 amd64 1.0.35** and **Windows Server 2025 x64 Desktop Experience 1.0.29** standalone installers. Both set up local PostgreSQL on a clean system. [Debian evidence](docs/release-1.0.35-qualification.md#complete-installer) · [Windows evidence](docs/release-windows-1.0.29-qualification.md) | Wider network, certificate-renewal, endurance, failover and independent setup usability coverage. |
+| Server installation | Public **Debian 13 amd64 1.0.35** and **Windows Server 2025 x64 Desktop Experience 1.0.35** standalone installers. Both set up local PostgreSQL on a clean system. [Debian evidence](docs/release-1.0.35-qualification.md#complete-installer) · [Windows evidence](docs/release-windows-1.0.35-qualification.md) | Wider network, certificate-renewal, endurance, failover and independent setup usability coverage. |
 | Everyday calling | Extensions, trunks, DIDs, office hours, ring groups, IVRs, queues, voicemail, callbacks, transfers and switchboard. Representative native and software calls have two-way audio. Some hosted real calls are verified within their recorded scope. [Calling](docs/core-calling.md) | A real provider and hardware matrix covering incoming, outgoing, DTMF, transfers, failure routes, long calls, recordings and approved emergency testing. |
 | Migration | Guided import and Restore Report for V20 Update 9 build `20.0.9.995`. Debian 1.0.29 also supports the inspected Update 10 build `20.0.10.1801` and reports more unsupported source objects. [V20 restore](docs/v20-restore.md) | Qualify Update 10 on Windows. Encrypted 3CX inputs, wider media and feature coverage, and independent cutover still need work. |
 | Backup and recovery | Encrypted instance and tenant backup, verification and restore. Debian full-media recovery on a separate system and Windows 1.0.27 same-instance tenant/full restore, reboot and calling have separate evidence. [Backup guide](docs/backups.md), [Windows recovery](docs/windows-backups.md) | Wider off-site storage and recovery drills, cross-OS portability, operator alerts and interruption cases. Keep the explicit Windows post-full-restore phone certificate check for reusable QR access. |
