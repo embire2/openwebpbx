@@ -7,6 +7,12 @@ history interpretation and tests to Windows. Verify the actual Windows CDR
 spool, busy, cancelled and answered calls, zero talk time for PBX voicemail,
 hold time, paging and department restrictions. [Debian evidence](release-1.0.35-local-qualification.md)
 
+The 20 December [Windows upgrade job](https://github.com/embire2/openwebpbx/actions/runs/50643656155) on the Debian tag stopped before its native recovery test. The fixture compares the entire shared protection script with an older digest. The comparison also fails against the preceding public Debian branch. Review the later greeting, recording and hosted recovery changes against the Windows worker and retain the original admission and lock checks when qualifying Windows. No Windows upgrade is included in this release.
+
+## Debian 1.0.34 changes included in 1.0.35
+
+Qualify dated incoming destinations, overlapping schedules, fallback and caller IDs on Windows. Verify API 2.3.1 dashboard key lifetime, inherited scope and dedicated minibar keys. Keep hosted carrier inventory, usage limits, checkout and saved payment methods disabled until the independent Windows service integration is verified.
+
 ## Debian 1.0.33
 
 Port VC destination recording, administrator playback, outgoing mail links
@@ -15,7 +21,7 @@ worker scheduling, media permissions and tenant access.
 [VC Recordings](vc-recordings.md)
 
 
-Updated **30 November 2026**. This is the change ledger for Windows catch-up,
+Updated **20 December 2026**. This is the change ledger for Windows catch-up,
 alongside the [release process](independent-platform-releases.md). Add a row
 for every Debian feature, calling fix, migration or deployment change. Keep
 the originating version and source commit even when Windows ships it later.
@@ -25,8 +31,8 @@ Update the Windows result only after checking the actual Windows package.
 
 | Component | Current status |
 |---|---|
-| Hosted Debian at call.openweb.co.za | **1.0.31**, with matching native Core and updater. [Hosted rollout](release-1.0.31-local-qualification.md#hosted-acceptance). |
-| Public Debian installer | **1.0.31** standalone for Debian 13 amd64. The signed Debian channel offers 1.0.31 from 1.0.27. [Installation](installing-1.0.31.md) · [Qualification](release-1.0.31-local-qualification.md) |
+| Hosted Debian at call.openweb.co.za | **1.0.35**, with matching native Core and updater. [Hosted rollout](release-1.0.35-local-qualification.md#verification). |
+| Public Debian installer | **1.0.35** standalone for Debian 13 amd64. The signed Debian channel offers 1.0.31 from 1.0.27. [Installation](installing-1.0.35.md) · [Qualification](release-1.0.35-qualification.md) |
 | Public Windows installer | **1.0.29**, complete standalone Windows Server 2025 x64 Desktop Experience installer. The signed update channel also offers 1.0.29 to existing Windows 1.0.27 installations. [Qualification](release-windows-1.0.29-qualification.md). |
 | Android | **1.0.19**. Server fixes do not imply an Android release. |
 

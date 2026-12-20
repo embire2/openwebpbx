@@ -1,6 +1,6 @@
 # Debian 1.0.35 · Hosted deployment and private installer
 
-18 December 2026. Hosted Main upgraded from 1.0.34 during a quiet calling window. The website, public GitHub release and signed offer remain on their previous versions.
+18 December 2026. Hosted Main upgraded from 1.0.34 during a quiet calling window. The hosted rollout preceded the [20 December standalone release](release-1.0.35-qualification.md). The signed Debian update remains on 1.0.31.
 
 ## Extension Call Log
 
@@ -18,4 +18,4 @@ The importer now keeps the voicemail action and bridge timestamp. A switch answe
 
 Source `899bacd62336c00944503f1c74c6609587edbe7e` on `debian-1.0.35-local`. Archive `openwebpbx-1.0.35-debian13-amd64.tar.gz` is 490,832,588 bytes with SHA-256 `754365e3ef3af2443da631c01e9540d44834fa39fbd5fd193066fe2b6c09d71d`. All 12,404 manifest entries and the standalone installation contract were verified. The build checked all 4,915 WAVs. Nine hosted web files and the native runtimes came from this archive.
 
-Fresh installation of this exact archive, the signed in-place upgrade, the Windows port and physical handset ringing remain separate checks.
+The [fresh installation of this exact archive](release-1.0.35-qualification.md#complete-installer) passed on 20 December. The signed upgrade, Windows port and physical handset ringing are separate checks.

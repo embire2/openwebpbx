@@ -6,7 +6,7 @@
 system. A clean installation requires no earlier OpenWeb PBX version. The
 complete package supplies the application, calling engine, database setup,
 registration, background services, system prompts and updater together.
-[Debian installation](installing-1.0.31.md) ·
+[Debian installation](installing-1.0.35.md) ·
 [Windows installation](installing-windows-1.0.29.md).
 
 **Existing server:** use its Updates page to preserve the current configuration
@@ -17,7 +17,7 @@ clear trust to skip them.
 
 | Component | Complete new installation | Updating an existing installation |
 | --- | --- | --- |
-| Debian 13 amd64 | Public **1.0.31**, complete standalone installer. [Install](installing-1.0.31.md) | The signed channel offers **1.0.31** from **1.0.27**. Use **Update Now** on a compatible server. [Qualification](release-1.0.31-local-qualification.md#signed-upgrade) |
+| Debian 13 amd64 | Public **1.0.35**, complete standalone installer. [Install](installing-1.0.35.md) | The signed channel offers **1.0.31** from **1.0.27**. Use **Update Now** on a compatible server. [Qualification](release-1.0.31-local-qualification.md#signed-upgrade) |
 | Windows Server 2025 x64 Desktop Experience | Public **1.0.29**, complete standalone installer. [Install](installing-windows-1.0.29.md). | Independent signed feed offers **1.0.29**. The direct signed 1.0.27 → 1.0.29 step passed through Dashboard **Update Now**. Earlier eligible servers use the ordered path. [Signed qualification](release-windows-1.0.29-qualification.md#signed-upgrade-from-windows-1027) · [Legacy ordered updater](windows-upgrade-path-repair.md). |
 | Android | Public **1.0.19** native app | Its own server/API compatibility and app update policy. |
 
@@ -39,7 +39,7 @@ prepares the download if needed, waits for active calls to finish, backs up the
 installation and verifies recovery if installation fails. This manual request
 can run outside the automatic window. **Install automatically** remains an
 explicit policy choice. Save a daily UTC window and use the displayed browser
-time to confirm the next start. [Debian installer](installing-1.0.31.md)
+time to confirm the next start. [Debian installer](installing-1.0.35.md)
 
 ## Windows Server 1.0.29
 
@@ -132,7 +132,7 @@ updater and signed **windows-update-manifest.json**. The signed
 **windows-upgrade-path.json** retains the supported ordered history for
 earlier Windows releases. The Debian 1.0.29 and Android 1.0.19 feeds each
 have their own publisher metadata. [Windows Server updates](windows-server-updates.md) ·
-[Debian installation](installing-1.0.31.md)
+[Debian installation](installing-1.0.35.md)
 
 ## Android phones
 

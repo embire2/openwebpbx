@@ -1,24 +1,28 @@
 # OpenWeb PBX roadmap to 3CX-level workflows
 
-**Reviewed 18 December 2026.** Hosted Main runs **1.0.35** with the [extension Call Log](docs/release-1.0.35-local-qualification.md). Debian **1.0.33** remains the [public standalone installer](docs/release-1.0.33-qualification.md). The signed update channel offers 1.0.31.
+**Reviewed 20 December 2026.** Debian **1.0.35** is the [standalone download](https://github.com/embire2/openwebpbx/releases/tag/debian-v1.0.35) and the version on Hosted Main. It adds an [extension Call Log](docs/installing-1.0.35.md#review-a-call), scheduled incoming destinations and API 2.3.1 to the public release. The signed channel offers 1.0.31 for existing Debian installations. [Release verification](docs/release-1.0.35-qualification.md)
 
 **133 goals · 21 accepted · 72 partial · 40 planned.** This review updates the evidence and delivery order. It closes no new full-equivalence goal. The counts describe the existing checklist, not a percentage of the work. The detailed earlier release and failure records remain available in the [frozen previous roadmap](https://github.com/embire2/openwebpbx/blob/da38c916eb4bb3cfebf9fd7c060f71c8e94a2c02/3CX.md).
+
+## Next release checks
+
+- **RELEASE-01** · Qualify the signed upgrade on older Debian installations. Check recording playback protection, the maintenance timer, API key permissions, existing data and rollback while calls are idle.
+- **RELEASE-03** · Follow the public wizard with a new administrator through email verification, DNS and trusted certificates. Confirm the first real phone calls and provider failover.
+- **REPORT-01** · Reconcile queue, agent, waiting-time and cost reports with controlled calls. [Windows catch-up](docs/debian-windows-sync.md) still includes the extension Call Log.
 
 ## Debian 1.0.32 private delivery
 
 The Debian pass implements room-phone wake-ups (`HOTEL-03`), housekeeping
 dial codes (`HOTEL-04`) and minibar entry and posting (`HOTEL-05`). It closes
 the scoped Debian workflows for front-desk roles (`HOTEL-09`) and system
-health and alerts (`REPORT-06`). The installation and signed update listing
-now identifies public 1.0.33. The cross-platform checklist and public
-release counts retain their broader acceptance criteria.
+health and alerts (`REPORT-06`). These features are included in 1.0.35. The cross-platform checklist retains its broader acceptance criteria.
 [1.0.32 qualification](docs/release-1.0.32-local-qualification.md)
 
 ## What is already delivered
 
 | Area | Developed and verified | Still open for 3CX-level use |
 | --- | --- | --- |
-| Server installation | Public **Debian 13 amd64 1.0.33** and **Windows Server 2025 x64 Desktop Experience 1.0.29** standalone installers. Both set up local PostgreSQL on a clean system. [Debian evidence](docs/release-1.0.33-qualification.md#complete-installer) · [Windows evidence](docs/release-windows-1.0.29-qualification.md) | Wider network, certificate-renewal, endurance, failover and independent setup usability coverage. |
+| Server installation | Public **Debian 13 amd64 1.0.35** and **Windows Server 2025 x64 Desktop Experience 1.0.29** standalone installers. Both set up local PostgreSQL on a clean system. [Debian evidence](docs/release-1.0.35-qualification.md#complete-installer) · [Windows evidence](docs/release-windows-1.0.29-qualification.md) | Wider network, certificate-renewal, endurance, failover and independent setup usability coverage. |
 | Everyday calling | Extensions, trunks, DIDs, office hours, ring groups, IVRs, queues, voicemail, callbacks, transfers and switchboard. Representative native and software calls have two-way audio. Some hosted real calls are verified within their recorded scope. [Calling](docs/core-calling.md) | A real provider and hardware matrix covering incoming, outgoing, DTMF, transfers, failure routes, long calls, recordings and approved emergency testing. |
 | Migration | Guided import and Restore Report for V20 Update 9 build `20.0.9.995`. Debian 1.0.29 also supports the inspected Update 10 build `20.0.10.1801` and reports more unsupported source objects. [V20 restore](docs/v20-restore.md) | Qualify Update 10 on Windows. Encrypted 3CX inputs, wider media and feature coverage, and independent cutover still need work. |
 | Backup and recovery | Encrypted instance and tenant backup, verification and restore. Debian full-media recovery on a separate system and Windows 1.0.27 same-instance tenant/full restore, reboot and calling have separate evidence. [Backup guide](docs/backups.md), [Windows recovery](docs/windows-backups.md) | Wider off-site storage and recovery drills, cross-OS portability, operator alerts and interruption cases. Keep the explicit Windows post-full-restore phone certificate check for reusable QR access. |
@@ -185,7 +189,7 @@ The five Android features originally targeted 1.0.8 and now form part of release
 
 Current import evidence is in [V20 restore](docs/v20-restore.md). The [carrier cutover guide](docs/carrier-cutover.md) separates configuration, connectivity and actual call qualification. Operational backup requirements use the [3CX backup and storage workflow](https://www.3cx.com/docs/manual/backup/) as a comparison.
 
-### Debian 1.0.34 hosted provisioning and API
+### Hosted provisioning and API in Debian 1.0.35
 
 - [x] **Versioned API** with an independent changelog, tenant API key creation, VC Recordings, system health, hotel workflows, scheduled DID routing and hosted billing. Hosted API 2.3.1 separates the dedicated minibar connector from PBX permissions. New dashboard keys are active until revoked, with one-PBX and tenant-wide scopes checked in the end-to-end lifecycle. [API operation](docs/reseller-api-v2.md)
 - [ ] **Hosted signup and monthly service qualification.** The seven plan workflows reserve dedicated Porta/Vox inventory and apply native allowance limits. Paid service uses PayPal or Paymento, with optional PayPal-saved methods for one-click 30-day top-ups. Complete merchant capability, provider settlement and refunds, public email, DNS/TLS and carrier qualification with assigned inventory before opening paid checkout. [Hosted plans](docs/hosted-plans.md)
@@ -224,7 +228,7 @@ Comparison details: [3CX Hotel Module](https://www.3cx.com/docs/hotel-pbx/) and 
 ## P1 — Reports, recordings and system health
 
 - [ ] **REPORT-01 — Complete calling and queue reports (Partial).** Add call detail/cost, agent activity, waiting/abandonment, callbacks and service-target reports. Done when totals reconcile to known completed, missed and transferred test calls in each timezone. Version 1.0.9 Queue Reports separates completed answered/abandoned visits from connected/failed/pending callbacks in scoped 24-hour, 7-day and 31-day views. An actual native answered visit reconciled separately from the completed internal callback. Cost/billing, transferred/missed/timezone totals and the full service-target reporting matrix remain open. [Core calling](docs/core-calling.md).
-  - [x] **Extension Call Log.** Hosted Debian 1.0.35 shows caller number, destination, direction, outcome, answer confirmation and talk time. Confirmed PBX voicemail contributes zero conversation time. [Verification](docs/release-1.0.35-local-qualification.md)
+  - [x] **Extension Call Log.** Hosted Main and public Debian 1.0.35 show the caller number, destination, direction, outcome, answer confirmation and talk time. Confirmed PBX voicemail contributes zero conversation time. [Verification](docs/release-1.0.35-local-qualification.md)
 - [ ] **REPORT-02 — Scheduled reports (Build).** Add filters, saved views, exports and scheduled email delivery. Done when recipients receive only their permitted data and failures/retries are visible.
 - [ ] **REPORT-03 — Recording controls (Partial).** Expose policy inheritance, start/stop rights, pause/resume and caller consent choices. Done when internal, outside, queued and transferred calls record exactly the permitted portions.
   - Debian 1.0.33 adds an incoming destination override, a PBX-scoped VC Recordings archive, emailed playback and seven-day expiry. [VC Recordings](docs/vc-recordings.md)
@@ -284,6 +288,7 @@ These areas complete the broader [3CX feature catalogue](https://www.3cx.com/ord
 
 - [ ] **SCOPE-01 — Maintain a complete feature-to-test map (Partial; P1).** Expand each catalogue entry and V20 workflow into linked implementation/test cases under these IDs, including each provider, phone and integration variant. Done when no baseline feature is unclassified and every claimed equivalent has repeatable evidence. New vendor features require a dated scope update.
 - [ ] **RELEASE-01 — End-to-end regression suite (Partial; P1).** Automate the installer, migration, tenant, app, call, queue and hotel scenarios, with real engine/audio checks where relevant. Done when both platform release candidates pass and test records are removed without changing customer data. Version 1.0.9 evidence includes 19 native queue/switchboard/callback/first-call checks, 21 core HTTPS checks, isolated backup restoration and twelve final signed-direct Android scenarios. Whole-release Debian fresh/installed-upgrade/two-rollback and final signed direct/Play checks passed. These results do not close the broader two-platform regression task; the 1.0.10 default notification-store correction passed fresh/upgraded normal HTTPS, both signed rollbacks and eighteen hosted save/reload checks. All 7,096 live mapping hashes/modes/owners, services/timer links and private recovery-snapshot integrity passed; the true public Android update and five direct native RTP cases passed; three exact AAB-derived Play native cases also passed with independent peer RTP; scoped fixture cleanup passed with zero owned DB/contact/media state and unchanged customer/reviewer data.
+  - [x] **Debian 1.0.35 standalone install.** The public archive passed a clean, isolated Debian 13.7 setup through local administrator sign-in and the registration screen. Public activation, carrier calls and upgrades from older versions are separate checks. [Qualification](docs/release-1.0.35-qualification.md#complete-installer)
   - [x] **Debian 1.0.31 standalone install.** The original archive passed clean setup, and the downloadable archive has the same installer and runtime. [Qualification](docs/release-1.0.31-local-qualification.md#complete-installer)
 - [ ] **RELEASE-02 — Access and abuse controls (Partial; P1).** Qualify roles, second-factor sign-in, session revocation, phone/call abuse limits, administration network restrictions and audit logs across all new interfaces. Done when permission and isolation checks cover successful and denied operations, including recordings and APIs. The 1.0.9 core, backup and phone endpoints retained tenant ownership, authentication, permissions and CSRF. Actual HTTPS checks rejected unprivileged members, foreign calls/queues, tenant backup actions/downloads and missing CSRF. Full second-factor/network-abuse qualification remains open.
 - [ ] **RELEASE-03 — Prove setup simplicity (Verify; P1).** Have new administrators independently install, restore, add a phone/provider, change hours, create a queue and recover a backup using only the product and its help. Done when both OS workflows need no developer intervention; record task times and fix observed stumbling points. The 1.0.9 simplified provider/first-call/routing/queue workflows have isolated and maintainer-led native/HTTPS evidence. Independent new-administrator task timing on both operating systems remains unperformed.

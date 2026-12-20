@@ -1,19 +1,19 @@
 # OpenWeb PBX working guide
 
-Updated **18 December 2026**. Start with this guide, then read the part of the [roadmap](3CX.md) that covers your task. The roadmap tracks delivered workflows and open acceptance criteria. [Feature coverage](docs/feature-coverage.md)
+Updated **20 December 2026**. Start with this guide, then read the part of the [roadmap](3CX.md) that covers your task. The roadmap tracks delivered workflows and open acceptance criteria. [Feature coverage](docs/feature-coverage.md)
 
 ## Current Debian release
 
-**Debian 1.0.33** is the public standalone installer for clean Debian 13 amd64. Hosted Main runs **1.0.35** with per-extension Call Log. The signed channel continues to offer 1.0.31 from 1.0.27. [Installation](docs/installing-1.0.33.md) · [Verification](docs/release-1.0.33-qualification.md)
+**Debian 1.0.35** is the public standalone installer for clean Debian 13 amd64. Hosted Main runs **1.0.35**. The signed Debian channel offers 1.0.31 from 1.0.27. [Installation](docs/installing-1.0.35.md) · [Verification](docs/release-1.0.35-qualification.md)
 
-- The original package passed isolated fresh setup. The downloadable package matches its installer and runtime. The signed Debian channel offers 1.0.31 from 1.0.27.
+- The exact standalone archive passed an isolated Debian 13.7 installation with local TLS, a new database and administrator sign-in. Keep external activation, carrier calls and signed upgrade tests separate.
 - Use customer archives only for authorized local inspection and isolated restore qualification. Keep unknown builds gated, imported trunks disabled and unsupported objects visible in Restore Report. Compare credentials and media privately.
 - The owner confirmed calling works on the live test PBX on 21 November. Record that pilot substep independently from carrier failover, an independently guided signup and the physical-device matrix. Use the existing caller and tenant boundaries when recording first-call results. [Roadmap](3CX.md)
 - The goal is functional 3CX-level workflows in an independent OpenWeb implementation. Proprietary 3CX clients and hosted services require OpenWeb equivalents. Keep each platform's delivered status separate from the broader parity goal.
 
 ## Hosted Debian 1.0.35
 
-The active source branch is `debian-1.0.35-local` in `/root/.openwebpbx-debian134`. Use that worktree for the next Debian change. Preserve unrelated edits in the earlier customization checkout. The private operation pointer is `/srv/openwebpbx/state/active-debian135-local-path.txt`.
+The installer and source tag `debian-v1.0.35` use commit `899bacd62336c00944503f1c74c6609587edbe7e`. Keep the independent signed feeds intact. Private test and publication receipts are indexed by `/srv/openwebpbx/state/active-debian135-public-path.txt`.
 
 Admin → Users → select an extension → Call Log distinguishes an answered connection from PBX voicemail. Keep the staff report boundary and existing historical records. A reachable registration alone cannot establish that the intended handset rang. [Test evidence](docs/release-1.0.35-local-qualification.md) · [Operator guide](docs/installing-1.0.35.md)
 
@@ -30,7 +30,7 @@ BizVoIP's Porta connector is on Hosted Main with carrier provisioning paused. Th
 | Component | Current state | Reference |
 | --- | --- | --- |
 | Hosted PBX at `call.openweb.co.za` | Application, native Core and updater **1.0.35**. Nine registrations and 27 protected table comparisons passed. | [Verification](docs/release-1.0.35-local-qualification.md) |
-| Debian PBX server | Public **1.0.33** standalone installer for Debian 13 amd64. The signed Debian channel offers 1.0.31 from 1.0.27. | [Install](docs/installing-1.0.33.md) · [Verification](docs/release-1.0.33-qualification.md) |
+| Debian PBX server | Public **1.0.35** standalone installer for Debian 13 amd64. Signed offer **1.0.31** from 1.0.27. | [Install](docs/installing-1.0.35.md) · [Qualification](docs/release-1.0.35-qualification.md) |
 | Windows PBX server | Public **1.0.29** standalone for Windows Server 2025 x64 with Desktop Experience. Existing Windows 1.0.27 installations can choose the signed 1.0.29 update from the Dashboard or Software Updates. | [Install](docs/installing-windows-1.0.29.md), [qualification](docs/release-windows-1.0.29-qualification.md) |
 | Android Free Phone | Public **1.0.19** APK. Google Play publication is pending. | [Android setup](docs/android.md), [tenant addresses](docs/android-tenant-addresses-1.0.18.md) |
 | Windows Free Phone | In development on its own branch. Separate from the working Windows server manager. | [Client plan](docs/windows-client-plan.md) |

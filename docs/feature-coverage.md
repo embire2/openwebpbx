@@ -1,8 +1,8 @@
 # OpenWeb PBX feature coverage
 
-## Hosted Debian 1.0.35 · 18 December 2026
+## Public and hosted Debian 1.0.35 · 20 December 2026
 
-Each saved extension has a [Call Log](installing-1.0.35.md) showing the caller, destination, direction, status, whether the call connected and talk time. Existing report permissions apply. [Evidence](release-1.0.35-local-qualification.md)
+Each saved extension has a [Call Log](installing-1.0.35.md) showing the caller, destination, direction, status, whether the call connected and talk time. Existing report permissions apply. [Hosted evidence](release-1.0.35-local-qualification.md) · [Standalone installation](release-1.0.35-qualification.md)
 
 ## Debian 1.0.31 — 30 November 2026
 

@@ -1,7 +1,71 @@
 {
-  "reviewed_on": "2026-12-15",
+  "reviewed_on": "2026-12-20",
   "repository": "embire2/openwebpbx",
   "releases": [
+    {
+      "version": "1.0.35",
+      "component": "Debian server",
+      "url": "https://github.com/embire2/openwebpbx/releases/tag/debian-v1.0.35",
+      "published_at": "2026-12-20T15:28:23Z",
+      "publication_status": "published",
+      "prerelease": false,
+      "build_source_commit": "899bacd62336c00944503f1c74c6609587edbe7e",
+      "build_sources": {
+        "debian": "899bacd62336c00944503f1c74c6609587edbe7e"
+      },
+      "public_source_commit": "899bacd62336c00944503f1c74c6609587edbe7e",
+      "source_tags": {
+        "debian": "debian-v1.0.35"
+      },
+      "fresh_install": {
+        "package_type": "full",
+        "previous_installation_required": false,
+        "minimum_existing_version": null,
+        "separate_pbx_patches_required": false,
+        "operating_system": "Debian 13 amd64",
+        "entrypoint": "install.sh",
+        "local_postgresql_setup_included": true
+      },
+      "update_compatibility": {
+        "minimum_installed_version": "1.0.27",
+        "actual_qualified_starting_versions": [
+          "1.0.27"
+        ],
+        "qualification": "docs/release-1.0.31-local-qualification.md#signed-upgrade",
+        "purpose": "Existing Debian servers use the signed 1.0.31 update. Use the 1.0.35 standalone installer on a clean Debian 13 server.",
+        "latest_signed_version": "1.0.31",
+        "signed_channel_release": "https://github.com/embire2/openwebpbx/releases/tag/debian-update-v1.0.31"
+      },
+      "qualification": "docs/release-1.0.35-qualification.md",
+      "canonical_tar_mirror": "https://github.com/embire2/openwebpbx/releases/download/v1.0.35/openwebpbx-1.0.35-debian13-amd64.tar.gz",
+      "scope": "Complete installer for clean Debian 13 amd64. Adds extension Call Log, scheduled destinations for incoming calls and API 2.3.1 with revised API key management.",
+      "assets": [
+        {
+          "name": "SHA256SUMS",
+          "bytes": 298,
+          "sha256": "9dca7c4bd8497e136df9de4af833763751c67040ae80ea662d110aea9f586372",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/debian-v1.0.35/SHA256SUMS"
+        },
+        {
+          "name": "installing-1.0.35.md",
+          "bytes": 3247,
+          "sha256": "12561e30780af1b44602487615e57dd991f0c17480abd54c8ac8f23a85ebb693",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/debian-v1.0.35/installing-1.0.35.md"
+        },
+        {
+          "name": "openwebpbx-1.0.35-debian-source.tar.gz",
+          "bytes": 52706151,
+          "sha256": "efeb3462d409804aa6c728b6001a56cbbba1eb8ec4a8b3664fb83cc6d207fe02",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/debian-v1.0.35/openwebpbx-1.0.35-debian-source.tar.gz"
+        },
+        {
+          "name": "openwebpbx-1.0.35-debian13-amd64.tar.gz",
+          "bytes": 490832588,
+          "sha256": "754365e3ef3af2443da631c01e9540d44834fa39fbd5fd193066fe2b6c09d71d",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/debian-v1.0.35/openwebpbx-1.0.35-debian13-amd64.tar.gz"
+        }
+      ]
+    },
     {
       "version": "1.0.33",
       "component": "Debian server",
@@ -429,7 +493,7 @@
       },
       "signed_feed_sequence": 1794929086,
       "canonical_tar_mirror": "https://github.com/embire2/openwebpbx/releases/download/v1.0.27/openwebpbx-1.0.27-debian13-amd64.tar.gz",
-      "scope": "Complete standalone Debian13 installer27: no previous PBX or separate patch required. Actual clean installation, full package/no-write checks, normal verified-owner setup,54UI/API controls, synthetic two-way SIP/RTP and automatic reboot pass. Actual original26\u219227 signed update preserves195tables/full schema/roles,324private files/media and original credentials; unchanged22/23 transition/rollback evidence is explicitly reused. HostedMain26/Windows23/Android19 and broader roadmap remain separate.",
+      "scope": "Complete standalone Debian13 installer27: no previous PBX or separate patch required. Actual clean installation, full package/no-write checks, normal verified-owner setup,54UI/API controls, synthetic two-way SIP/RTP and automatic reboot pass. Actual original26→27 signed update preserves195tables/full schema/roles,324private files/media and original credentials; unchanged22/23 transition/rollback evidence is explicitly reused. HostedMain26/Windows23/Android19 and broader roadmap remain separate.",
       "assets": [
         {
           "name": "debian-update-manifest.json",
@@ -1801,7 +1865,7 @@
       "name": "Debian 13",
       "architecture": "amd64",
       "status": "published complete standalone installer; no previous PBX required",
-      "version": "1.0.33",
+      "version": "1.0.35",
       "fresh_install": {
         "package_type": "full",
         "previous_installation_required": false,
@@ -1817,7 +1881,7 @@
           "1.0.27"
         ],
         "qualification": "docs/release-1.0.31-local-qualification.md#signed-upgrade",
-        "purpose": "Existing Debian servers use the signed 1.0.31 update. The 1.0.33 archive is the standalone installer for a clean Debian 13 server.",
+        "purpose": "Existing Debian servers use the signed 1.0.31 update. Use the 1.0.35 standalone installer on a clean Debian 13 server.",
         "latest_signed_version": "1.0.31",
         "signed_channel_release": "https://github.com/embire2/openwebpbx/releases/tag/debian-update-v1.0.31"
       }
@@ -1886,9 +1950,9 @@
     "package": "https://github.com/embire2/openwebpbx/releases/download/v1.0.19/openwebpbx-1.0.19-admin-update.tar.gz"
   },
   "hosted_core": {
-    "version": "1.0.33",
-    "source_commit": "66a3dc9ab51fbf83bdab0b7024fae9f22b12a894",
-    "status": "Hosted Debian application, Core and updater 1.0.33. VC Recordings and the DID recording control passed HTTPS verification.",
+    "version": "1.0.35",
+    "source_commit": "899bacd62336c00944503f1c74c6609587edbe7e",
+    "status": "Hosted Main runs the 1.0.35 application, Core and updater. The extension Call Log and voicemail classification passed authenticated HTTPS checks.",
     "calling_fix_commit": "06f139229881aa7ce87219583fb5c7caef859084"
   },
   "installer_policy": {

@@ -1,9 +1,45 @@
 # Install OpenWeb PBX 1.0.35 on Debian 13
 
-This standalone candidate targets clean Debian 13 amd64. Verify the archive’s SHA-256, extract into an empty folder, run `sudo ./install.sh` there and follow the setup address. It includes PostgreSQL setup, FreeSWITCH, the web application and the independent updater. A clean installation needs no previous PBX.
+Use a clean Debian 13 amd64 server, a root shell and a reachable public IP address.
+The complete archive includes local PostgreSQL setup, FreeSWITCH, the PBX web
+console and API, prompts, background services and Software Updates. Debian
+package installation and managed PBX registration require internet access.
 
-Complete managed-address setup, then check **System → Software Updates** for the installed version. On existing servers, wait for a qualified signed update in Software Updates. Keep a recovery copy and verify registrations and calling before retiring the previous server.
+## Verify the download
+
+Place the [standalone archive](https://github.com/embire2/openwebpbx/releases/download/v1.0.35/openwebpbx-1.0.35-debian13-amd64.tar.gz) in an empty private directory. Stop if the checksum fails. The optional preflight needs Python 3. The full installer installs Python if needed.
+
+```sh
+echo '754365e3ef3af2443da631c01e9540d44834fa39fbd5fd193066fe2b6c09d71d  openwebpbx-1.0.35-debian13-amd64.tar.gz' | sha256sum -c -
+tar -xzf openwebpbx-1.0.35-debian13-amd64.tar.gz
+cd openwebpbx-1.0.35-debian13-amd64
+./install.sh --check
+```
+
+Run setup on the clean server. Use its public IP address and the email address
+for your OpenWeb account.
+
+```sh
+./install.sh --bootstrap-registration --address YOUR_PUBLIC_IP --email admin@example.com --stun
+```
+
+Choose a local administrator password and open the registration link shown
+by setup. Verify the account, choose a PBX subdomain and complete registration.
+Open **Users** to add phones, then use **Voice & Chat → First Calls** to check
+incoming and outgoing calls.
+
+The standalone setup is for clean servers. Existing installations use
+**Admin → System → Updates** for compatible signed releases.
+The signed Debian channel currently offers 1.0.31. Keep the existing PBX and its recovery copy until a qualified upgrade is available. [Software Updates and recovery](https://github.com/embire2/openwebpbx/blob/customization/docs/updates.md)
+
+## Review a call
 
 Open **Admin → Users**, choose a saved extension and select **Call Log**. The log uses the PBX time zone and lists 100 completed calls per page. Choose **Older** or **Newer** to browse and **Latest calls** to refresh. Incoming rows show the caller number received by the PBX. Outgoing rows show the originating extension and the dialled number. Restored rows can show only the identity retained by the source system.
 
 **Answered** means the switch connected a call leg or the imported history recorded an answer. It cannot establish who spoke or distinguish a remote carrier's answering service from a person. PBX voicemail is separate and contributes zero talk time. New records use bridge time and subtract recorded hold time. Older connected records can only use the timing the system kept. **Unknown** indicates insufficient evidence. Staff need existing personal or department reporting access to the extension as well as access to its editor.
+
+## Plan the next incoming call
+
+Under **Voice & Chat**, edit the incoming number. Choose the usual destination, then add any dated routing periods and check the time zone. Select **Record All Calls** only where authorized. **VC Recordings** manages playback and email delivery. The recording and shared playback link expire after seven days.
+
+[Release verification](https://github.com/embire2/openwebpbx/blob/customization/docs/release-1.0.35-qualification.md) · [API reference](https://openwebpbx.com/api-docs)
