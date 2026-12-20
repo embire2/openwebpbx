@@ -79,6 +79,14 @@ try {
     $deny(fn()=>$updates->request('sh -c unsafe'),'Arbitrary action rejected');
     $q("update v_pbx_update_status set status_json=?::jsonb,updated_at=now() where singleton=1",[json_encode(['state'=>'downloaded','message'=>'Ready','progress_bytes'=>9,'total_bytes'=>10,'private_path'=>'hidden','token'=>'hidden'])]);
     $status=$updates->status();$check($status['service_online']&&$status['progress_bytes']===9&&!isset($status['token'],$status['private_path']),'Status allowlist excludes private fields');
+    if(PHP_OS_FAMILY==='Windows') {
+        $check(isset($status['server_controls']),'Windows provides update controls to the instance administrator');
+        foreach ([false,true] as $ready) {
+            $windowsStatus=['installed_version'=>'1.0.27','available_version'=>'1.0.29','state'=>'ready','progress_bytes'=>100,'total_bytes'=>100,'download_ready'=>$ready];
+            $q('update v_pbx_update_status set status_json=?::jsonb,updated_at=now() where singleton=1',[json_encode($windowsStatus)]);
+            $check($updates->status()['server_controls']['download_verified']===$ready,'Windows relies on the worker verification flag even when all bytes arrived');
+        }
+    }
     if(PHP_OS_FAMILY==='Linux') {
         $state=['installed_version'=>'1.0.27','available_version'=>'1.0.28','state'=>'available','progress_bytes'=>0,'total_bytes'=>100];
         $controls=static function(array $change=[]) use($q,$updates,$state):array {

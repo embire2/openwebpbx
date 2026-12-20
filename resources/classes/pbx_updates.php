@@ -113,7 +113,8 @@ class pbx_updates {
         $out['updated_at'] = $row['updated_at'] ?? null;
         $out['service_online'] = !empty($data) && strtotime($row['updated_at'] ?? '') > time()-180;
         $out['recent'] = $this->q('select action,status,left(message,500) message,created_at,finished_at from v_pbx_update_commands order by created_at desc limit 10')->fetchAll(PDO::FETCH_ASSOC);
-        if (PHP_OS_FAMILY === 'Linux') {
+        if (in_array(PHP_OS_FAMILY, ['Linux','Windows'], true)) {
+            $windows = PHP_OS_FAMILY === 'Windows';
             // `available_version` may be present even when signed compatibility
             // checks fail. Only actionable worker states describe an offer.
             $version = '/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/D';
@@ -129,8 +130,10 @@ class pbx_updates {
             $out['server_controls'] = [
                 'offered_version' => $offer ? $out['available_version'] : '',
                 'up_to_date' => $out['service_online'] && $state === 'up_to_date',
-                'download_verified' => $offer && $out['total_bytes'] > 0 && $out['progress_bytes'] === $out['total_bytes'] &&
-                    in_array($state, ['ready','waiting_calls','waiting_window','installing'], true),
+                'download_verified' => $offer && ($windows
+                    ? ($data['download_ready'] ?? false) === true
+                    : ($out['total_bytes'] > 0 && $out['progress_bytes'] === $out['total_bytes'] &&
+                        in_array($state, ['ready','waiting_calls','waiting_window','installing'], true))),
                 'check' => $canRequest,
                 'download' => $canRequest && $offer && $state === 'available',
                 'install' => $canRequest && $offer,

@@ -16,7 +16,7 @@ try {
         elseif ($action === 'save_tenant') { $updates->saveTenant($tenant, $_POST); $notice = 'Android update settings saved for this tenant.'; }
         elseif (is_string($action) && in_array($action, ['check','download','install'], true)) {
             $updates->request($action);
-            $notice = $action === 'install' && PHP_OS_FAMILY === 'Linux'
+            $notice = $action === 'install'
                 ? 'Update requested. Installation waits for a verified download and idle calls.'
                 : 'Request queued. The update service will report progress below.';
         }
@@ -64,12 +64,12 @@ $document['title'] = 'Software Updates'; require_once PROJECT_ROOT.'/resources/h
 <?php endforeach; ?>
 <a class="setup-button" href="?<?= $tenant !== '' ? 'tenant='.$e($tenant) : '' ?>">Refresh status</a></div></form>
 <?php if ($controls !== null): ?>
-<p class="setup-hint">Update Now queues installation for this instance. It checks the complete package and waits for active calls to finish, even outside the scheduled window.</p>
+<p class="setup-hint">Update Now queues installation for this instance. It checks the complete package and waits for active calls to finish.<?php if (PHP_OS_FAMILY === 'Linux'): ?> A manual request can run outside the scheduled window.<?php endif; ?></p>
 <?php endif; ?>
 <p class="setup-hint">The server backs up its current state before installing and restarting. The updater reports whether it restored the previous version or needs administrator recovery. This page reconnects when the server returns.</p>
 <?php if ($status['recent']): ?><details><summary>Recent requests</summary><?php foreach ($status['recent'] as $request): ?><p><?= $e(ucfirst($request['action']).' · '.$request['status'].' · '.$request['created_at']) ?><?php if ($request['message']): ?><br><?= $e($request['message']) ?><?php endif; ?></p><?php endforeach; ?></details><?php endif; ?>
 </section>
-<section class="setup-card"><h2>Automatic server updates</h2><p>This server hosts every tenant. Only an instance administrator can change these settings.</p>
+<section class="setup-card"><h2><?= PHP_OS_FAMILY === 'Windows' ? 'Windows server updates' : 'Automatic server updates' ?></h2><p>This server hosts every tenant. Only an instance administrator can change its update settings.</p>
 <?php if (PHP_OS_FAMILY === 'Windows'): ?>
 <p>Windows checks for a signed release every five minutes and downloads it automatically. The Windows desktop shows a required update prompt, and a red banner appears at the top of the web console. Your PBX keeps running while you postpone installation.</p>
 <p>Choose <strong>Update now</strong> in the banner or on the Windows server. Installation waits for active calls, runs without installer questions and restarts the phone system and Windows manager. Only an instance administrator or Windows administrator can start it.</p>
