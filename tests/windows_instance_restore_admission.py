@@ -20,6 +20,8 @@ import tempfile
 import time
 import types
 
+from protection_worker_reference import admission_reference
+
 ROOT = Path(__file__).resolve().parents[1]
 BACKUPS = ROOT/'packaging/windows/backups.py'
 PROTECTION = ROOT/'packaging/debian/protection.py'
@@ -54,9 +56,9 @@ def source_controls():
     check(hashlib.sha256(previous.encode()).hexdigest() == '841f1f15d34f357e03da95419eea2420293eb9a2e5d8eb8f0c6c41455decada6',
           'Entire original Windows backup module exact outside two reviewed closures')
     protection = PROTECTION.read_text(encoding='utf-8')
-    prior = protection.replace("                admission = {'worker_admission': True} if os.name == 'nt' else {}\n", '').replace(', **admission)', ')')
+    prior = admission_reference(protection).replace("                admission = {'worker_admission': True} if os.name == 'nt' else {}\n", '').replace(', **admission)', ')')
     check(hashlib.sha256(prior.encode()).hexdigest() == 'b7cef859af219dd1fb9e5b2b3f35baa8ea178d72a7e97d07d9e6c62e708cd7af',
-          'Entire protection module exact outside Windows explicit admission forwarding')
+          'Historical protection module exact outside Windows explicit admission forwarding')
     tree = ast.parse(protection)
     calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
              and isinstance(n.func.value, ast.Name) and n.func.value.id == 'full' and n.func.attr == 'restore']

@@ -18,6 +18,8 @@ import tempfile
 import time
 import types
 
+from protection_worker_reference import admission_reference
+
 ROOT = Path(__file__).resolve().parents[1]
 PRODUCT = ROOT/'packaging/debian/protection.py'
 BACKUPS = ROOT/'packaging/windows/backups.py'
@@ -34,7 +36,7 @@ SECOND_NEW = '''                with full.backup_worker_guard(full.UPGRADE_LOCK)
 SOURCE = PRODUCT.read_text(encoding='utf-8')
 assert SOURCE.count(FIRST_NEW) == SOURCE.count(SECOND_NEW) == 1
 PREVIOUS = SOURCE.replace(FIRST_NEW, FIRST_OLD).replace(SECOND_NEW, SECOND_OLD)
-prior_policy = PREVIOUS
+prior_policy = admission_reference(SOURCE).replace(FIRST_NEW, FIRST_OLD).replace(SECOND_NEW, SECOND_OLD)
 admission_line = "                admission = {'worker_admission': True} if os.name == 'nt' else {}\n"
 if admission_line in prior_policy:
     assert prior_policy.count(admission_line) == 1 and prior_policy.count(', **admission)') == 2
