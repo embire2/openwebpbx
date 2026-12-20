@@ -14,13 +14,15 @@ import json
 import os
 from pathlib import Path, PureWindowsPath
 import re
+import runpy
 import subprocess
 import sys
 import tempfile
 import time
 import types
 
-from protection_worker_reference import admission_reference
+# Native lock holders use python -I. Load only the adjacent fixture by path.
+admission_reference = runpy.run_path(str(Path(__file__).resolve().with_name('protection_worker_reference.py')))['admission_reference']
 
 ROOT = Path(__file__).resolve().parents[1]
 BACKUPS = ROOT/'packaging/windows/backups.py'
