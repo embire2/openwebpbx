@@ -10,7 +10,7 @@ class config{static function load(){return new self;}function get($key,$default=
 class cache{static array $deleted=[];function delete($key){self::$deleted[]=$key;}}
 class event_socket{static array $commands=[];static function api($s){self::$commands[]=$s;throw new RuntimeException('No SIP engine is available in this isolated test.');}}
 class database{static function new(){return(object)['db'=>$GLOBALS['db']];}}
-foreach(['pbx_staff_access','pbx_setup','pbx_tenants','pbx_admin','pbx_call_me_back','pbx_trunk_routes','pbx_did_routes','pbx_did_schedule','pbx_schedule','pbx_departments','pbx_v20_restore','token'] as $class)require PROJECT_ROOT.'/resources/classes/'.$class.'.php';
+foreach(['pbx_commerce','pbx_staff_access','pbx_setup','pbx_tenants','pbx_admin','pbx_call_me_back','pbx_trunk_routes','pbx_did_routes','pbx_did_schedule','pbx_schedule','pbx_departments','pbx_v20_restore','token'] as $class)require PROJECT_ROOT.'/resources/classes/'.$class.'.php';
 $dsn=getenv('OPENWEB_TEST_DSN');if(!is_string($dsn)||!preg_match('/^pgsql:host=127\.0\.0\.1;port=[0-9]{4,5};dbname=postgres$/D',$dsn))throw new RuntimeException('Use a disposable loopback PostgreSQL cluster through OPENWEB_TEST_DSN.');
 $db=new PDO($dsn,'postgres',null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);$GLOBALS['db']=$db;
 $schema='did_'.bin2hex(random_bytes(6));$db->exec('create schema '.$schema);$db->exec('set search_path to '.$schema);
