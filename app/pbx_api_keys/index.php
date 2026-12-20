@@ -17,7 +17,7 @@ try {
             $purpose=$_POST['purpose']??'integration';
             $input=array_intersect_key($_POST,array_flip(['name','scopes','tenant_uuid','domain_uuid']));
             if($purpose==='minibar'){
-                if(PHP_OS_FAMILY!=='Linux'||!empty($choices['account_only'])||!empty($input['scopes']))
+                if(!in_array(PHP_OS_FAMILY,['Linux','Windows'],true)||!empty($choices['account_only'])||!empty($input['scopes']))
                     throw new pbx_api_access_denied('Generate the minibar connector key with its dedicated permission.');
                 if(empty($input['domain_uuid']))throw new InvalidArgumentException('Choose a PBX service for this minibar connector.');
                 $input['scopes']=[pbx_access_keys::HOTEL_MINIBAR_SCOPE];
@@ -37,7 +37,7 @@ $e=static fn($v)=>htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');
 $form=(new token)->create('/app/pbx_api_keys/index.php');$csrf=static function()use($form,$e){echo '<input type="hidden" name="'.$e($form['name']).'" value="'.$e($form['hash']).'">';};
 $document['title']='API Keys';require_once PROJECT_ROOT.'/resources/header.php';
 $labels=['me:read'=>'Read my phone, contacts, calls and voicemail','me:write'=>'Manage my status, contacts, voicemail and app access','me:calls'=>'Control my own live calls','me:credentials'=>'Read or explicitly reset my own QR setup','staff:read'=>'Read within my current department roles','staff:write'=>'Edit within my current department roles','staff:calls'=>'Control calls within my current department roles','pbx:read'=>'View PBX settings and reports','pbx:write'=>'Manage users, trunks and routing','calls:control'=>'Control live calls and run call tests','credentials:read'=>'Read phone passwords and QR setup','backups:read'=>'View and download backups','backups:write'=>'Create, verify and restore backups','templates:read'=>'View PBX templates and services','templates:write'=>'Manage templates and create services','reseller:manage'=>'Manage packages and approve resources','keys:manage'=>'Manage integration keys within this scope','system:manage'=>'Manage this entire server'];
-$canCreateMinibar=PHP_OS_FAMILY==='Linux'&&empty($choices['account_only'])&&!empty($choices['services']);
+$canCreateMinibar=in_array(PHP_OS_FAMILY,['Linux','Windows'],true)&&empty($choices['account_only'])&&!empty($choices['services']);
 $minibarPreset=$canCreateMinibar&&($_POST['purpose']??$_GET['purpose']??'')==='minibar';
 ?>
 <link rel="stylesheet" href="/app/pbx_setup/setup.css?v=4">

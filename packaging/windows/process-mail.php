@@ -6,6 +6,10 @@ $web=$argv[1]??'';
 if($web===''||!is_file($web.'/resources/require.php'))throw new RuntimeException('Installed web root unavailable.');
 require $web.'/resources/require.php';
 $db=$database->db;$db->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);
+// The one-minute mail job holds the same maintenance lock as the restore worker.
+// Expiry runs even when no SMTP relay is configured. Keep unrelated mail flowing.
+try { pbx_vc_recordings::maintain($db); }
+catch (Throwable) { error_log('OpenWeb PBX could not complete VC Recordings maintenance.'); }
 // Check the global transport before any attempt/status mutation. Unconfigured
 // queues remain waiting and retain their retry allowance.
 try{(new outgoing_mail($db))->transport();}

@@ -19,11 +19,13 @@ class pbx_vc_recordings {
     }
 
     public static function ready(PDO $db): bool {
-        return PHP_OS_FAMILY === 'Linux' &&
+        return in_array(PHP_OS_FAMILY,['Linux','Windows'],true) &&
             (bool)$db->query("SELECT to_regclass('v_pbx_vc_recording_deliveries')")->fetchColumn();
     }
 
     private static function root(): string {
+        // Windows backups include storage and recordings, but never this short-lived spool.
+        if (PHP_OS_FAMILY === 'Windows') return pbx_paths::state() . '/voice-chat';
         return rtrim((string)config::load()->get('switch.recordings.dir', '/var/lib/freeswitch/recordings'), '/');
     }
 

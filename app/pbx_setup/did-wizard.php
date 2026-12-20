@@ -115,7 +115,7 @@ $didScheduledRow=static function(array $row,?int $index=null)use($e,$didSchedule
 </div>
 <?php if(!empty($didRule['use_holiday'])): ?><p class="setup-message" data-did-holiday>Existing holiday routing is retained for normal routing: <?= $e(pbx_trunk_routes::label($didRule['holiday']??['type'=>'None'],$didConfig)) ?>. Call Me Back, when selected, answers instead.</p><?php endif; ?>
 <?php $check('enabled','Accept incoming calls on this number',$didEnabled); ?>
-<?php if(PHP_OS_FAMILY==='Linux'): ?>
+<?php if(in_array(PHP_OS_FAMILY,['Linux','Windows'],true)): ?>
 <input type="hidden" name="record_all_calls" value="0">
 <?php $check('record_all_calls','Record All Calls',$didValue('record_all_calls',!empty($didRule['record_all_calls'])?'1':'0')==='1'); ?>
 <p class="setup-hint">Records answered calls through this destination regardless of each user’s recording settings. Listen in <a class="admin-link" href="/app/pbx_vc_recordings/">VC Recordings</a> for up to seven days.</p>

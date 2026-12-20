@@ -14,7 +14,7 @@ function minibar_reply(int $status,array $payload): never {
     exit;
 }
 
-if (PHP_OS_FAMILY!=='Linux') {
+if (!in_array(PHP_OS_FAMILY,['Linux','Windows'],true)) {
     minibar_reply(404,['error'=>'Minibar is unavailable on this release.']);
 }
 if (!in_array($_SERVER['HTTPS']??'',['on','1'],true)) {

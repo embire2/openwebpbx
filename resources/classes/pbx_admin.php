@@ -310,7 +310,7 @@ class pbx_admin {
         $revision=$this->text($in,'revision',64);if(!preg_match('/^[a-f0-9]{64}$/D',$revision))throw new InvalidArgumentException('Refresh this number before saving.');
         foreach(['enabled']as$flag)if(isset($in[$flag])&&$in[$flag]!=='1')throw new InvalidArgumentException('Choose a valid incoming-number setting.');
         if(array_key_exists('record_all_calls',$in)&&!in_array($in['record_all_calls'],['0','1',false,true],true))throw new InvalidArgumentException('Choose whether to record calls to this number.');
-        if(PHP_OS_FAMILY!=='Linux'&&in_array($in['record_all_calls']??false,['1',true],true))throw new InvalidArgumentException('VC Recordings is available on Debian PBX servers.');
+        if(!in_array(PHP_OS_FAMILY,['Linux','Windows'],true)&&in_array($in['record_all_calls']??false,['1',true],true))throw new InvalidArgumentException('VC Recordings requires a supported PBX server.');
         $this->db->beginTransaction();try {
             $c=$this->config(true);$old=null;$callback=null;
             if($key!=='new'){if(!is_uuid($key))throw new InvalidArgumentException('Choose a number from this PBX.');[, $old]=$this->row($c['inbound_rules'],$key,'rule_id');}

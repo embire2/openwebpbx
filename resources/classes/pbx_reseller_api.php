@@ -383,7 +383,7 @@ class pbx_reseller_api {
                 pbx_vc_recordings::saveEmail($this->db,$this->vcRecordingDomain(),self::text($in,'email','',254));
                 break;
             case 'system-health':
-                if(PHP_OS_FAMILY!=='Linux')throw new DomainException('System diagnostics require Debian.');
+                if(!in_array(PHP_OS_FAMILY,['Linux','Windows'],true))throw new DomainException('System diagnostics require a supported PBX server.');
                 $instance=$this->key['instance']&&in_array('system:manage',$this->key['scopes'],true);
                 return (new pbx_system_health($this->db))->snapshot((string)$_SESSION['domain_uuid'],$instance);
             case 'hotel-phone-settings':

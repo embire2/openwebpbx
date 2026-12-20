@@ -4,7 +4,7 @@ require_once PROJECT_ROOT.'/resources/check_auth.php';
 
 header('Cache-Control: no-store');
 header('Referrer-Policy: no-referrer');
-if (PHP_OS_FAMILY!=='Linux') {
+if (!in_array(PHP_OS_FAMILY,['Linux','Windows'],true)) {
     http_response_code(404);
     exit('Minibar is unavailable on this release.');
 }

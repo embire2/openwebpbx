@@ -541,7 +541,7 @@ local function run()
         session:setVariable('openweb_call_internal','false')
         session:setVariable('call_direction','inbound');internal=false
         session:setVariable('provider_uuid',trunk.gateway_uuid)
-        if package.config:sub(1,1)=='/' and rule.record_all_calls==true and session:getVariable('openweb_vc_recording')~='true' then
+        if rule.record_all_calls==true and session:getVariable('openweb_vc_recording')~='true' then
             local did=rule.condition=='BasedOnDID' and rule.number or ''
             if not did:match('^%+?%d+$') then
                 did=P.incoming_number(trunk,function(variable) return session:getVariable(variable) end)

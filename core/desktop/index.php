@@ -84,7 +84,7 @@ if((new pbx_setup)->canManage()&&(new pbx_admin)->restored())foreach($applicatio
     if($key==='/app/pbx_setup/')$application['title']='Admin';
 }
 unset($application);
-if(PHP_OS_FAMILY==='Linux')foreach([
+if(in_array(PHP_OS_FAMILY,['Linux','Windows'],true))foreach([
     'pbx_tenant_backup'=>['/app/pbx_protection/','Backup & Restore','fa-solid fa-hard-drive'],
     'pbx_api_key_manage'=>['/app/pbx_api_keys/','API Keys','fa-solid fa-key'],
     'pbx_service_view'=>['/app/pbx_reseller/','Packages & Resources','fa-solid fa-box']
@@ -96,7 +96,7 @@ if ((new pbx_tenants)->installed() && (new pbx_tenants)->workspaceOnly() && !per
 }
 if ((new pbx_staff_access)->owner() && (new pbx_admin)->restored()) {
     $applications['/app/pbx_greetings/'] = ['id'=>'greetings','title'=>'Greetings','url'=>PROJECT_PATH.'/app/pbx_greetings/','group'=>'Admin','icon'=>'fa-solid fa-microphone-lines'];
-    if (PHP_OS_FAMILY === 'Linux') {
+    if (in_array(PHP_OS_FAMILY,['Linux','Windows'],true)) {
         $applications['/app/pbx_vc_recordings/'] = ['id'=>'vc-recordings','title'=>'VC Recordings',
             'url'=>PROJECT_PATH.'/app/pbx_vc_recordings/','group'=>'Admin','icon'=>'fa-solid fa-microphone'];
     }

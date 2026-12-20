@@ -384,7 +384,14 @@ WriteUtf8 "$private\runtime.json" ($runtime|ConvertTo-Json -Depth 4)
 if(!(Test-Path IIS:\Sites\OpenWebPBX)){New-Website -Name OpenWebPBX -PhysicalPath "$root\web" -ApplicationPool OpenWebPBX -Port $HttpsPort -HostHeader $DomainName -Ssl | Out-Null}
 Add-Type -Path "$env:windir\System32\inetsrv\Microsoft.Web.Administration.dll"
 $manager=New-Object Microsoft.Web.Administration.ServerManager
-try {$section=$manager.GetApplicationHostConfiguration().GetSection('system.webServer/handlers','OpenWebPBX');$section.OverrideMode=[Microsoft.Web.Administration.OverrideMode]::Allow;$manager.CommitChanges()}
+try {
+ $application=$manager.GetApplicationHostConfiguration()
+ $section=$application.GetSection('system.webServer/handlers','OpenWebPBX')
+ $section.OverrideMode=[Microsoft.Web.Administration.OverrideMode]::Allow
+ # Never put bearer links in IIS access logs. Keep normal logging on other requests.
+ $share=$application.GetSection('system.webServer/httpLogging','OpenWebPBX/app/pbx_vc_recordings/share.php')
+ $share.SetAttributeValue('dontLog',$true)
+ $manager.CommitChanges()}
 finally {$manager.Dispose()}
 if(!$CertificateThumbprint){$cert=New-SelfSignedCertificate -DnsName $DomainName -CertStoreLocation Cert:\LocalMachine\My -FriendlyName 'OpenWeb PBX local test';$CertificateThumbprint=$cert.Thumbprint;Export-Certificate -Cert $cert -FilePath "$private\local-test.cer"|Out-Null;Import-Certificate -FilePath "$private\local-test.cer" -CertStoreLocation Cert:\LocalMachine\Root|Out-Null}
 (Get-WebBinding -Name OpenWebPBX -Protocol https).AddSslCertificate($CertificateThumbprint,'My')
@@ -397,6 +404,11 @@ $null=Assert-OpenWebCallRecordOrdinary $switch -Directory
 if(!(Test-Path -LiteralPath $engineDatabase)){New-Item -ItemType Directory -Path $engineDatabase | Out-Null}
 $null=Assert-OpenWebCallRecordOrdinary $engineDatabase -Directory
 Run icacls.exe @($engineDatabase,'/grant','IIS AppPool\OpenWebPBX:(OI)(CI)M')
+# FreeSWITCH and maintenance run under LocalSystem. IIS only needs read access.
+$voiceChat=Join-Path $private 'voice-chat'
+if(!(Test-Path -LiteralPath $voiceChat)){New-Item -ItemType Directory -Path $voiceChat|Out-Null}
+$null=Assert-OpenWebCallRecordOrdinary $voiceChat -Directory
+Run icacls.exe @($voiceChat,'/inheritance:r','/grant:r','*S-1-5-18:(OI)(CI)F','*S-1-5-32-544:(OI)(CI)F','IIS AppPool\OpenWebPBX:(OI)(CI)RX')
 icacls $private /grant 'IIS AppPool\OpenWebPBX:RX' /grant '*S-1-5-19:RX' /grant '*S-1-5-20:RX' | Out-Null
 icacls "$private\runtime.json" /grant '*S-1-5-19:R' | Out-Null
 icacls $configRoot /grant 'IIS AppPool\OpenWebPBX:(OI)(CI)R' | Out-Null

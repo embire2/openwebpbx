@@ -2,7 +2,7 @@
 if(!isset($admin,$view,$key)||$view!=='voice'||$key==='new'){http_response_code(404);exit;}
 $didListing=(new pbx_did_routes)->listing();$didTrunkRules=[];$didTrunkFallbacks=[];
 foreach($didListing['rows'] as $entry){if((string)$entry['rule']['trunk_id']!==$key)continue;if(($entry['rule']['condition']??'')==='ForwardAll'||trim((string)$entry['rule']['number'])==='')$didTrunkFallbacks[]=$entry;else $didTrunkRules[]=$entry;}
-$vcRecordingAvailable = PHP_OS_FAMILY === 'Linux';
+$vcRecordingAvailable = in_array(PHP_OS_FAMILY,['Linux','Windows'],true);
 $didTrunkRows=static function(array $entries)use($e,$row,$vcRecordingAvailable): array {
     $rows=[];foreach($entries as $entry){$rule=$entry['rule'];$current=$entry['current'];$current=is_array($current)?($current['label']??'Unavailable'):$current;
         $schedule=is_array($entry['current'])&&($entry['current']['slot']??'')==='callback'?'Call Me Back · all day':(!empty($rule['use_outside'])?'Office hours + closed-hours destination':'All day');

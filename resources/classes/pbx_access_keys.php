@@ -77,7 +77,7 @@ class pbx_access_keys {
         $tenant=$in['tenant_uuid']??null;$domain=$in['domain_uuid']??null;$platform=$this->instance($actor);
         foreach([$tenant,$domain] as $id)if($id!==null&&(!is_string($id)||($id!==''&&!is_uuid($id))))throw new InvalidArgumentException('Choose a tenant and PBX.');
         if(in_array(self::HOTEL_MINIBAR_SCOPE,$scopes,true)&&
-           (PHP_OS_FAMILY!=='Linux'||!$domain||$scopes!==[self::HOTEL_MINIBAR_SCOPE]))
+           (!in_array(PHP_OS_FAMILY,['Linux','Windows'],true)||!$domain||$scopes!==[self::HOTEL_MINIBAR_SCOPE]))
             throw new pbx_api_access_denied('Use a dedicated minibar connector key on one PBX service.');
         $account=self::accountOnly($scopes);
         if($account){

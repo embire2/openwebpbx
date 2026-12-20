@@ -27,6 +27,11 @@ function R.start(session)
 end
 
 function R.arm(session,root,realm,did)
+    -- The service and the web reader use the same private, seven-day Windows spool.
+    if package.config:sub(1,1)=='\\' then
+        local data=os.getenv('ProgramData') or 'C:/ProgramData'
+        root=data:gsub('\\','/'):gsub('/+$','')..'/OpenWebPBX/voice-chat'
+    end
     local id=session:getVariable('uuid')
     if not uuid(id) or type(root)~='string' or root==''
       or type(realm)~='string' or not realm:match('^[%w][%w%.%-]*$') then

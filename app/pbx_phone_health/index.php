@@ -18,7 +18,7 @@ $document['title']='Phone Health · Admin';require_once PROJECT_ROOT.'/resources
  <div id="health-message" class="setup-message" role="status" hidden></div>
  <div class="health-counts" aria-label="Current phone health"><div><strong data-count="online">—</strong><span>Online phones</span></div><div><strong data-count="offline">—</strong><span>Offline phones</span></div><div><strong data-count="blocked_offices">—</strong><span>Blocked offices</span></div><div><strong data-count="provider_failures">—</strong><span>Provider problems</span></div></div>
  <section class="setup-card"><h2>Needs attention</h2><p>Security blocks and provider failures appear here. Online means connected; make a test call to check ringing and sound.</p><div id="health-issues" class="health-list"><p>Waiting for the first check.</p></div></section>
- <?php if (PHP_OS_FAMILY==='Linux') { ?>
+ <?php if (in_array(PHP_OS_FAMILY,['Linux','Windows'],true)) { ?>
  <section class="setup-card">
   <h2>System checks</h2>
   <p>Review the services and HTTPS certificate for this PBX. Instance administrators can also check system storage and backup status.</p>

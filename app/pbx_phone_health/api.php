@@ -21,13 +21,13 @@ try{
   $domain=(string)$_SESSION['domain_uuid'];
   $view=$_GET['view']??'';
   if ($view==='diagnostics') {
-   if (PHP_OS_FAMILY!=='Linux') {http_response_code(501);throw new RuntimeException('System diagnostics require a supported Debian server.');}
+   if (!in_array(PHP_OS_FAMILY,['Linux','Windows'],true)) {http_response_code(501);throw new RuntimeException('System diagnostics require a supported PBX server.');}
    $reply=(new pbx_system_health(database::new()->db))->snapshot($domain);
    header('Content-Disposition: attachment; filename="openweb-pbx-health.json"');
   } else {
    $settings=$health->alertSettings();if(session_status()===PHP_SESSION_ACTIVE)session_write_close();
    $reply=$health->snapshot();$reply['domain_uuid']=$domain;$reply['alert_settings']=$settings;
-   if (PHP_OS_FAMILY==='Linux') {
+   if (in_array(PHP_OS_FAMILY,['Linux','Windows'],true)) {
     try {$reply['system_health']=(new pbx_system_health(database::new()->db))->snapshot($domain);}
     catch(Throwable) {$reply['system_health']=null;}
    }

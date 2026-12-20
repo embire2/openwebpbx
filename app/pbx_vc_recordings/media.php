@@ -5,7 +5,7 @@ require_once PROJECT_ROOT.'/resources/check_auth.php';
 header('Cache-Control: private, no-store');
 header('Referrer-Policy: no-referrer');
 
-if (PHP_OS_FAMILY !== 'Linux' || !(new pbx_staff_access)->owner()) {
+if (!in_array(PHP_OS_FAMILY,['Linux','Windows'],true) || !(new pbx_staff_access)->owner()) {
     http_response_code(403);
     exit('PBX administrator access required.');
 }
