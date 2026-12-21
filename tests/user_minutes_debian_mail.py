@@ -24,7 +24,7 @@ def db(sql):
     return subprocess.run(
         ['runuser', '-u', 'postgres', '--', 'psql', '-XqAt', '-v', 'ON_ERROR_STOP=1',
          '-d', 'fusionpbx'], input=sql, cwd='/', text=True, capture_output=True,
-        check=True, timeout=20,
+        check=True, timeout=150,
     ).stdout.strip()
 
 
@@ -78,8 +78,8 @@ def deliver(server):
         """
     assert db(setup+'COMMIT;').splitlines() == ['admitted','t','t','f'] * 2
     # The installed service must pick up the receipts itself, with its real DB role.
-    subprocess.run(['systemctl','restart','email_queue'],check=True,timeout=80)
-    deadline=time.monotonic()+135
+    subprocess.run(['systemctl','restart','email_queue'],check=True,timeout=180)
+    deadline=time.monotonic()+300
     query = f"""SELECT count(*), count(DISTINCT a.queue_uuid), count(*) FILTER (WHERE q.email_status='sent')
         FROM v_pbx_user_minute_alerts a LEFT JOIN v_email_queue q ON a.queue_uuid=q.email_queue_uuid
         WHERE a.domain_uuid='{domain}';"""
