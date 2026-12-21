@@ -361,6 +361,69 @@ function CopyTree([string]$From, [string]$To, [switch]$Mirror) {
  & robocopy.exe $From $To $mode /COPY:DAT /DCOPY:T /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
  if ($LASTEXITCODE -ge 8) { throw 'A server folder could not be copied.' }
 }
+# Upgrade web.config in place so that the meeting proxy and any local handlers
+# survive. The sealed backup contains both this file and the proxy ownership record.
+function Add-OpenWebDocumentationRule {
+ param([string]$Installed,[string]$Template,[string]$Ledger)
+ $owner=Get-Content -LiteralPath $Ledger -Raw|ConvertFrom-Json
+ $previous=(Get-FileHash -LiteralPath $Installed -Algorithm SHA256).Hash
+ if($owner.Schema -ne 1 -or $owner.Complete -ne $true -or $previous -cne $owner.WebConfigHash){
+  throw 'The installed meeting proxy does not own this web configuration.'
+ }
+ $current=[xml]::new();$current.XmlResolver=$null;$current.Load($Installed)
+ $candidate=[xml]::new();$candidate.XmlResolver=$null;$candidate.Load($Template)
+ $path='/configuration/system.webServer/rewrite/rules'
+ $rules=$current.SelectSingleNode($path)
+ $rulePath=$path+'/rule[@name="OpenWebPBX API Documentation"]'
+ $wanted=$candidate.SelectSingleNode($rulePath)
+ if(!$rules -or !$wanted -or $wanted.match.url -cne '^api-docs/?$' -or $wanted.action.url -cne 'app/pbx_api_docs/index.php'){
+  throw 'The signed API documentation rule or the installed rewrite collection is missing.'
+ }
+ $present=$current.SelectNodes($rulePath)
+ if($present.Count -eq 1 -and $present[0].OuterXml -ceq $wanted.OuterXml){return}
+ foreach($rule in $rules.SelectNodes('rule')){
+  if($rule.name -eq $wanted.name -or $rule.match.url -eq $wanted.match.url){throw 'An existing API documentation rule conflicts with this update.'}
+ }
+ $null=$rules.PrependChild($current.ImportNode($wanted,$true))
+ $temporary=$Installed+'.'+[Guid]::NewGuid().ToString('N')+'.new'
+ try{
+  $file=[IO.FileStream]::new($temporary,'CreateNew','Write','None')
+  try{$current.Save($file);$file.Flush($true)}finally{$file.Dispose()}
+  if((Get-FileHash -LiteralPath $Installed -Algorithm SHA256).Hash -cne $previous){throw 'IIS configuration changed during the update.'}
+  [IO.File]::Replace($temporary,$Installed,[NullString]::Value)
+ }finally{Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue}
+ $owner.WebConfigHash=(Get-FileHash -LiteralPath $Installed -Algorithm SHA256).Hash
+ Write-OpenWebPrivateState -Path $Ledger -Value $owner
+}
+function Install-OpenWebPortalAccess {
+ Assert-OpenWebCallRecordLock -StateRoot $private -MaintenanceLock $lock
+ $installed=Assert-OpenWebCallRecordOrdinary (Join-Path $root 'web\web.config')
+ $template=Assert-OpenWebCallRecordOrdinary (Join-Path $payload 'web.config')
+ $ledger=Assert-OpenWebCallRecordOrdinary (Join-Path $private 'meet-proxy.json')
+ Add-OpenWebDocumentationRule -Installed $installed -Template $template -Ledger $ledger
+
+ # Preserve recordings through rollback. The web pool only reads them.
+ $voiceChat=Join-Path $private 'voice-chat'
+ if(!(Test-Path -LiteralPath $voiceChat)){New-Item -ItemType Directory -Path $voiceChat|Out-Null}
+ $null=Assert-OpenWebCallRecordOrdinary $voiceChat -Directory
+ Run icacls.exe @($voiceChat,'/inheritance:r','/grant:r','*S-1-5-18:(OI)(CI)F','*S-1-5-32-544:(OI)(CI)F','IIS AppPool\OpenWebPBX:(OI)(CI)RX')
+ # Only bearer-link requests should be absent from IIS logs. Keep this privacy
+ # protection in place even if an operator subsequently restores an older build.
+ Add-Type -Path "$env:windir\System32\inetsrv\Microsoft.Web.Administration.dll"
+ $location='OpenWebPBX/app/pbx_vc_recordings/share.php'
+ $manager=[Microsoft.Web.Administration.ServerManager]::new()
+ try{
+  $site=$manager.Sites['OpenWebPBX']
+  if(!$site -or $site.Applications['/'].VirtualDirectories['/'].PhysicalPath -ine "$root\web"){throw 'The PBX website has an unexpected location.'}
+  $share=$manager.GetApplicationHostConfiguration().GetSection('system.webServer/httpLogging',$location)
+  if(!$share.GetAttributeValue('dontLog')){$share.SetAttributeValue('dontLog',$true);$manager.CommitChanges()}
+ }finally{$manager.Dispose()}
+ $manager=[Microsoft.Web.Administration.ServerManager]::new()
+ try{
+  $share=$manager.GetApplicationHostConfiguration().GetSection('system.webServer/httpLogging',$location)
+  if(!$share.GetAttributeValue('dontLog')){throw 'Private recording links could appear in the IIS log.'}
+ }finally{$manager.Dispose()}
+}
 function StopPbx {
  if((Get-Website -Name OpenWebPBX).State -ne 'Stopped'){Stop-Website OpenWebPBX}
  if ((Get-WebAppPoolState OpenWebPBX).Value -ne 'Stopped') { Stop-WebAppPool OpenWebPBX }; WaitPool 'Stopped'
@@ -784,6 +847,7 @@ try {
  # Retain the intentional dedicated Greeting grant after unrelated ACL replay.
  $support=Get-Content -LiteralPath (Join-Path $backup 'support-state.json') -Raw|ConvertFrom-Json
  Install-OpenWebGreetingAccess -Snapshot $support.GreetingAccess -StateRoot $private -MaintenanceLock $lock
+ Install-OpenWebPortalAccess
  StartPbx; ResumeEngine; $stopped = $false; CheckHealth $version
  if(Test-Path "$payload\updater\OpenWebPbx.Updater.exe"){& "$payload\Install-Updater.ps1" -PackageRoot $payload -DeferRestart -DeferServiceSelection}
  Complete-OpenWebUpgradeRecovery -Entry $script:upgradeRecoveryEntry -Root $root -StateRoot $private -EngineRoot $switch -MaintenanceLock $lock -Outcome Success
