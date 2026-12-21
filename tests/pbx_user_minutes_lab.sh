@@ -8,9 +8,9 @@ if [[ "$EUID" != 0 ]]; then
     echo "This test needs root to create a loopback-only network namespace." >&2
     exit 2
 fi
-if [[ $# == 0 ]]; then
+if [[ $# == 0 || ( $# == 1 && "$1" == --media ) ]]; then
     exec env -i PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C \
-        unshare --net -- bash tests/pbx_user_minutes_lab.sh isolated
+        unshare --net -- bash tests/pbx_user_minutes_lab.sh isolated "$@"
 fi
 [[ "$1" == isolated && "$(ip -o link | wc -l)" == 1 && -e /sys/class/net/lo ]]
 ip link set lo up
@@ -30,6 +30,10 @@ runuser -u postgres -- initdb -A trust -E UTF8 --no-locale --no-sync >/dev/null
 export PGHOST=127.0.0.1 PGPORT=41822 PGDATABASE=postgres PGUSER=postgres
 export OPENWEBPBX_TEST_PG_DSN="pgsql:host=$PGHOST;port=$PGPORT;dbname=postgres"
 runuser -u postgres -- pg_ctl -o "-F -p $PGPORT -h $PGHOST -k $PGDATA" -l "$PGDATA/log" -w start >/dev/null
+if [[ "${2:-}" == --media ]]; then
+    python3 tests/pbx_user_minutes_media.py
+    exit
+fi
 lua tests/pbx_route_runtime.lua
 lua tests/pbx_hosted_outbound.lua
 psql -Xq -v ON_ERROR_STOP=1 -f tests/pbx_hosted_outbound.sql

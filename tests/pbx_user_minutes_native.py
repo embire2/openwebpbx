@@ -29,7 +29,7 @@ def sql(text):
 
 
 @contextmanager
-def isolated_switch():
+def isolated_switch(prepare=None):
     password = secrets.token_hex(18)
     with tempfile.TemporaryDirectory(prefix='openweb-minutes-switch-') as folder:
         base = Path(folder)
@@ -69,6 +69,8 @@ def isolated_switch():
 </section>
 <section name="dialplan"></section><section name="directory"></section>
 </document>''')
+        if prepare is not None:
+            prepare(base, scripts)
         for file in (base, *base.rglob('*')):
             shutil.chown(file, 'nobody', 'nogroup')
         command = ['freeswitch','-nf','-nonat','-np','-nocal','-base',folder,'-mod','/usr/lib/freeswitch/mod']
