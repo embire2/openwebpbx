@@ -36,6 +36,22 @@ try{
  $primary=$_
  try{
   $record=Get-QualificationOperatorRestoreError $primary;$journal=Get-QualificationOperatorJournal;if($journal){$record.journal=$journal}
+  # Closed labels and numeric error codes only. Do not modify the call, command or exit code.
+  $labels=@('web','server','desktop','php','config','switch-scripts','switch-conf','switch-mod','switch-sounds','tools','storage','phone-tls','updater-slots','dtls-setup','backup-runtime','acme-runtime','mobile-notifications','mail-state','meet-proxy','tenant-domains','stun-setup','phone-health-runtime','automatic-backups','backup-restore','backup-control','backup-downloads','tenant-backups','tenant-backup-downloads','protection','protection-status','protection-inbox','upload-admission','upload-gate','codec-compiler-cache','codec-build','openweb-music','PBX files')
+  $d=$primary.Exception
+  $record.restore_lines=@([regex]::Matches($primary.ScriptStackTrace,'(?m)Upgrade-OpenWebPBX\.ps1: line (\d{1,5})')|ForEach-Object {[int]$_.Groups[1].Value}|Select-Object -First 10)
+  for($i=0;$i -lt 8 -and $null -ne $d;$i++){
+   if($d.Data['command_basename'] -ceq 'robocopy.exe'){
+    $copy=@{source='other'}
+    if([string]$d.Data['component'] -cin $labels){$copy.source=[string]$d.Data['component']}
+    foreach($field in 'command_exit','win32_code','caller_line'){
+     if($null -ne $d.Data[$field] -and [string]$d.Data[$field] -cmatch '^[0-9]{1,9}$'){$copy[$field]=[int]$d.Data[$field]}
+    }
+    $record.copy_failure=$copy
+    break
+   }
+   $d=$d.InnerException
+  }
   $bytes=[Text.UTF8Encoding]::new($false).GetBytes(($record|ConvertTo-Json -Depth 5 -Compress));$stream=[IO.File]::Open($output,'CreateNew','Write','None');try{$stream.Write($bytes,0,$bytes.Length);$stream.Flush($true)}finally{$stream.Dispose()}
  }catch{}
  throw $primary
