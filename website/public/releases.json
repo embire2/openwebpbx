@@ -1,5 +1,5 @@
 {
-  "reviewed_on": "2026-12-20",
+  "reviewed_on": "2026-12-21",
   "repository": "embire2/openwebpbx",
   "releases": [
     {
@@ -91,12 +91,12 @@
         "current_ordered_updater_included": true
       },
       "update_compatibility": {
-        "minimum_installed_version": "1.0.27",
-        "purpose": "For existing Windows servers only. The signed 1.0.27 to 1.0.29 update remains available. A clean installation of 1.0.35 requires no earlier PBX.",
-        "qualification": "docs/release-windows-1.0.29-qualification.md#signed-upgrade-from-windows-1027",
+        "minimum_installed_version": "1.0.29",
+        "purpose": "Existing Windows 1.0.29 servers can update directly to 1.0.35. Windows 1.0.27 takes 1.0.29 first. A clean installation requires no earlier PBX.",
+        "qualification": "docs/release-windows-1.0.35-qualification.md#signed-update-and-recovery",
         "historical_ordered_prefix_guide": "docs/windows-upgrade-path-repair.md",
-        "latest_signed_version": "1.0.29",
-        "signed_feed_sequence": 1795355947
+        "latest_signed_version": "1.0.35",
+        "signed_feed_sequence": 1797875003
       },
       "scope": "Standalone Windows Server 2025 x64 installer with local PostgreSQL. Includes extension Call Log, scheduled incoming routes, tenant API 2.3.1, VC Recordings, Hotel Services and system health.",
       "assets": [
@@ -1966,12 +1966,12 @@
         "current_ordered_updater_included": true
       },
       "update_compatibility": {
-        "minimum_installed_version": "1.0.27",
-        "purpose": "For existing Windows servers only. The signed 1.0.27 to 1.0.29 update remains available. A clean installation of 1.0.35 requires no earlier PBX.",
-        "qualification": "docs/release-windows-1.0.29-qualification.md#signed-upgrade-from-windows-1027",
+        "minimum_installed_version": "1.0.29",
+        "purpose": "Existing Windows 1.0.29 servers can update directly to 1.0.35. Windows 1.0.27 takes 1.0.29 first. A clean installation requires no earlier PBX.",
+        "qualification": "docs/release-windows-1.0.35-qualification.md#signed-update-and-recovery",
         "historical_ordered_prefix_guide": "docs/windows-upgrade-path-repair.md",
-        "latest_signed_version": "1.0.29",
-        "signed_feed_sequence": 1795355947
+        "latest_signed_version": "1.0.35",
+        "signed_feed_sequence": 1797875003
       }
     },
     {
@@ -2015,7 +2015,7 @@
   "hosted_core": {
     "version": "1.0.35",
     "source_commit": "899bacd62336c00944503f1c74c6609587edbe7e",
-    "status": "Hosted Main runs the 1.0.35 application, Core and updater. The extension Call Log and voicemail classification passed authenticated HTTPS checks.",
+    "status": "The last public hosted release record covers the 1.0.35 application, Core and updater. The extension Call Log and voicemail classification passed authenticated HTTPS checks.",
     "calling_fix_commit": "06f139229881aa7ce87219583fb5c7caef859084"
   },
   "installer_policy": {
@@ -2046,6 +2046,38 @@
         "url": "https://github.com/embire2/openwebpbx/releases/download/v1.0.31/openwebpbx-1.0.31-debian13-amd64.tar.gz",
         "bytes": 489051073,
         "sha256": "4cdcf231d6936a4c2f6da34de0d25ba0e7c1f4b9b848bf27c940696c79841174"
+      }
+    },
+    "windows-x64": {
+      "version": "1.0.35",
+      "minimum_installed_version": "1.0.29",
+      "actual_qualified_starting_versions": [
+        "1.0.29"
+      ],
+      "qualification": "docs/release-windows-1.0.35-qualification.md#signed-update-and-recovery",
+      "tag": "windows-update-v1.0.35",
+      "release_id": 491381774,
+      "release_url": "https://github.com/embire2/openwebpbx/releases/tag/windows-update-v1.0.35",
+      "source_commit": "4a4ed908208d496c6ff59f1cd416f82f2cb146ef",
+      "latest_feed_url": "https://github.com/embire2/openwebpbx/releases/latest/download/windows-update-manifest.json",
+      "released_feed": {
+        "url": "https://github.com/embire2/openwebpbx/releases/download/windows-update-v1.0.35/windows-update-manifest.json",
+        "bytes": 1204,
+        "sha256": "a15798fa037a87c317ff87ab4c9cecc345d87d5e8a19d5cfeb12f6907c4da40f",
+        "sequence": 1797875003,
+        "expires_at": "2027-06-19T17:43:23Z"
+      },
+      "ordered_path": {
+        "url": "https://github.com/embire2/openwebpbx/releases/download/windows-update-v1.0.35/windows-upgrade-path.json",
+        "bytes": 2172,
+        "sha256": "670d94bf5b243ef583774003404086eddaeb74481a69807a581afb19657783d6",
+        "sequence": 1797875003,
+        "expires_at": "2027-04-21T13:59:07Z"
+      },
+      "package": {
+        "url": "https://github.com/embire2/openwebpbx/releases/download/v1.0.35/openwebpbx-1.0.35-windows-x64.zip",
+        "bytes": 645893814,
+        "sha256": "e49310c65b1e114b32f21f710c57f3d76824068b6a102890d7f194f9d1bd3ebc"
       }
     }
   }

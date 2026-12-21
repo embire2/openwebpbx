@@ -2,7 +2,7 @@
 
 ## Windows Server 1.0.35
 
-The [standalone package](installing-windows-1.0.35.md) brings the shared administration and calling workflows through Debian 1.0.35 to Windows. [Qualification](release-windows-1.0.35-qualification.md) records the exact clean-install checks. Provider accounts, hosted signup and payment processing remain hosted services. The signed update channel still offers Windows 1.0.29. Qualify an existing-data update, recovery and active-call deferral separately.
+The [standalone package](installing-windows-1.0.35.md) brings the shared administration and calling workflows through Debian 1.0.35 to Windows. [Qualification](release-windows-1.0.35-qualification.md) records the exact clean-install checks. Provider accounts, hosted signup and payment processing remain hosted services. The [signed step from 1.0.29](release-windows-1.0.35-qualification.md#signed-update-and-recovery) preserved the test database, protected settings, meeting proxy and sample media. The independent operator restored the original version. Retest active-call deferral and interrupted-update recovery on this build.
 
 ## Debian 1.0.35
 
@@ -32,9 +32,9 @@ Update the Windows result only after checking the actual Windows package.
 
 | Component | Current status |
 |---|---|
-| Hosted Debian at call.openweb.co.za | **1.0.35**, with matching native Core and updater. [Hosted rollout](release-1.0.35-local-qualification.md#verification). |
+| Hosted Debian at call.openweb.co.za | Last public deployment record **1.0.35**, with matching native Core and updater. [Hosted rollout](release-1.0.35-local-qualification.md#verification). |
 | Public Debian installer | **1.0.35** standalone for Debian 13 amd64. The signed Debian channel offers 1.0.31 from 1.0.27. [Installation](installing-1.0.35.md) · [Qualification](release-1.0.35-qualification.md) |
-| Public Windows installer | **1.0.35**, complete standalone Windows Server 2025 x64 Desktop Experience installer. The signed update channel offers 1.0.29 to existing Windows 1.0.27 installations. [Qualification](release-windows-1.0.35-qualification.md). |
+| Public Windows installer | **1.0.35**, complete standalone Windows Server 2025 x64 Desktop Experience installer. The signed channel offers 1.0.35 from 1.0.29. The previous 1.0.27 → 1.0.29 step remains available. [Qualification](release-windows-1.0.35-qualification.md). |
 | Android | **1.0.19**. Server fixes do not imply an Android release. |
 
 A hosted deployment, source commit and downloadable installer are separate

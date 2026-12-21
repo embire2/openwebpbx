@@ -55,7 +55,7 @@ if($Child){
  $env:GITHUB_ACTIONS='true';$env:RUNNER_ENVIRONMENT='github-hosted';$env:GITHUB_REPOSITORY='embire2/openwebpbx';$env:GITHUB_RUN_ID=[string]$p.run_id
  $env:PSModulePath=$PSHOME+'\Modules;'+[Environment]::GetFolderPath('ProgramFiles')+'\WindowsPowerShell\Modules'
  Need (!(Test-Path $result)-and !(Test-Path $nativeOut)-and !(Test-Path $nativeErr)) 'The one-use operator child outputs are occupied.'
- $arguments=if($p.actor_mode-ceq 'operator'){'-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+$wrapper+'" -Context "'+$Context+'"'}else{'-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+$PSCommandPath+'" -Context "'+$Context+'" -ProbePayload'}
+ $arguments=if($p.actor_mode-ceq 'operator'){'-NoProfile -NonInteractive -Mta -ExecutionPolicy Bypass -File "'+$wrapper+'" -Context "'+$Context+'"'}else{'-NoProfile -NonInteractive -Mta -ExecutionPolicy Bypass -File "'+$PSCommandPath+'" -Context "'+$Context+'" -ProbePayload'}
  $start=[Diagnostics.ProcessStartInfo]::new($ps,$arguments);$start.UseShellExecute=$false;$start.CreateNoWindow=$true;$start.RedirectStandardOutput=$true;$start.RedirectStandardError=$true;$start.WorkingDirectory=$full
  Need ([DateTimeOffset]::UtcNow-lt $deadline) 'The original fence expired before the single native invocation.';$process=[Diagnostics.Process]::Start($start);$birth=$process.StartTime.ToUniversalTime().ToString('o');$out=$process.StandardOutput.ReadToEndAsync();$err=$process.StandardError.ReadToEndAsync()
  $remaining=[int][Math]::Max(0,[Math]::Min(1200000,($deadline-[DateTimeOffset]::UtcNow).TotalMilliseconds));$finished=$process.WaitForExit($remaining)
@@ -68,7 +68,7 @@ function InvokeOperatorTaskController {
 $name='OpenWebPBX-QA-IndependentOperator-'+$id.ToString('N');$scheduler=New-Object -ComObject Schedule.Service;$scheduler.Connect();$folder=$scheduler.GetFolder('\')
 Need (!(Get-ScheduledTask -TaskName $name -TaskPath '\' -ErrorAction SilentlyContinue)-and !(Test-Path $result)) 'The one-use independent operator task is occupied.'
 $definition=$scheduler.NewTask(0);$definition.Principal.UserId='SYSTEM';$definition.Principal.LogonType=5;$definition.Principal.RunLevel=1;$definition.Settings.Enabled=$true;$definition.Settings.MultipleInstances=2;$definition.Settings.ExecutionTimeLimit='PT0S';$definition.Settings.RestartCount=0
-$arguments='-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+$PSCommandPath+'" -Context "'+$Context+'" -Child';$action=$definition.Actions.Create(0);$action.Path=$ps;$action.Arguments=$arguments;$action.WorkingDirectory=$full
+$arguments='-NoProfile -NonInteractive -Mta -ExecutionPolicy Bypass -File "'+$PSCommandPath+'" -Context "'+$Context+'" -Child';$action=$definition.Actions.Create(0);$action.Path=$ps;$action.Arguments=$arguments;$action.WorkingDirectory=$full
 $retained=Join-Path $full 'operator-task-unfinished.private.json';WriteNew $retained @{schema=1;operation_uuid=$p.operation_uuid;task_name=$name;original_deadline_utc=$p.operator_deadline_utc;one_run=$true;no_kill_or_replay=$true}
 Need ([DateTimeOffset]::UtcNow-lt $deadline) 'The original fence expired before task registration.'
 $null=$folder.RegisterTaskDefinition($name,$definition,18,'SYSTEM',$null,5,'O:BAG:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)');$task=$folder.GetTask($name);AssertOperatorTask $task $name $ps $arguments $full;$xml=$task.Xml;$security=$task.GetSecurityDescriptor(7);AssertOperatorTaskSecurity $security;$priorLastRun=[DateTime]$task.LastRunTime

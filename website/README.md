@@ -32,8 +32,8 @@ supports clean Windows Server 2025 x64 installations with Desktop Experience.
 Both downloads set up PostgreSQL on the PBX server and include the updater.
 Each release has its own source archive, checksum and installation guide.
 The signed Debian channel offers 1.0.31 from 1.0.27.
-The Windows update channel offers signed 1.0.29 to existing Windows 1.0.27
-servers. An administrator can choose **Update Now** from the Dashboard or
+The Windows update channel offers signed 1.0.35 from 1.0.29.
+Windows 1.0.27 takes the 1.0.29 step first. An administrator can choose **Update Now** from the Dashboard or
 **Admin → System → Updates**. Earlier eligible releases use the ordered path.
 [Windows updates](../docs/windows-server-updates.md)
 

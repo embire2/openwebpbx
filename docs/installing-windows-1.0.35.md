@@ -66,13 +66,8 @@ confirmed. [Calling guide](core-calling.md) · [3CX restore](v20-restore.md)
 
 ## Update an existing PBX
 
-The 1.0.35 ZIP is for clean installations. Preserve an installed server and use its signed update channel. The standalone download does not change that channel.
+Keep your encrypted backup and its password separately. Sign in as an instance administrator. Choose **Admin → System → Updates → Update Now** when the verified download is ready and confirm installation.
 
+Windows 1.0.29 can install [signed 1.0.35](https://github.com/embire2/openwebpbx/releases/tag/windows-update-v1.0.35) in one step. On 1.0.27, follow the 1.0.29 step first. The updater waits for active calls to finish, keeps a recovery snapshot and checks service health. Choosing **Later** keeps the PBX running.
 
-Windows 1.0.27 can install the signed 1.0.29 update from the Dashboard or
-**Admin → System → Updates**. Sign in as an instance administrator, choose
-**Update Now**, then confirm. The updater verifies the complete download,
-waits for active calls to end and retains a recovery snapshot. Postponing
-keeps the PBX running. Keep your encrypted backup and its password
-separately. [Windows updates and earlier supported paths](windows-server-updates.md) ·
-[Recovery](windows-backups.md)
+Use the clean ZIP at the top of this guide for a new server. The update worker requests its own [in-place package](release-windows-1.0.35-qualification.md#signed-update-and-recovery) to migrate existing settings. [Earlier versions](windows-upgrade-path-repair.md) · [Windows updates](windows-server-updates.md) · [Recovery](windows-backups.md)
