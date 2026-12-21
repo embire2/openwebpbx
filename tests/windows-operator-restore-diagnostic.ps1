@@ -1,6 +1,41 @@
 # QA-only wrapper: one unchanged installed helper invocation, closed errors only.
 param([Parameter(Mandatory)][string]$Context)
 $ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue'
+# This diagnostic run records closed labels from native Robocopy and passes its
+# output along, and fails directly on a native error to prevent masking any failed step.
+$global:openWebQaFailedNative=$null
+function robocopy.exe {
+ $nativeArgs=$args
+ $lines=& "$env:SystemRoot\System32\robocopy.exe" @nativeArgs
+ $resultCode=$LASTEXITCODE
+ if($resultCode -ge 8 -or $resultCode -lt 0){
+  $labels=@('web','server','desktop','php','config','switch-scripts','switch-conf','switch-mod','switch-sounds','tools','storage','phone-tls','updater-slots','backup-runtime','acme-runtime','mobile-notifications','mail-state','meet-proxy','tenant-domains','stun-setup','phone-health-runtime','automatic-backups','backup-restore','backup-control','backup-downloads','tenant-backups','tenant-backup-downloads','protection','protection-status','protection-inbox','upload-admission','upload-gate','codec-compiler-cache','codec-build','openweb-music','dtls-setup','acme','meeting','support-files','greetings')
+  $label=[IO.Path]::GetFileName([string]$nativeArgs[0])
+  if($label -notin $labels){$label='other'}
+  $joined=$lines -join ' '
+  $errors=@([regex]::Matches($joined,'(?i)\bERROR\s+(\d{1,6})\s+\(0x[0-9a-f]{8}\)')|ForEach-Object {[int]$_.Groups[1].Value}|Select-Object -Unique -First 5)
+  $known=@('Extra File','Extra Dir','Accessing','Deleting','Copying File','Security','Invalid Parameter','usage','Retry','Parameter','\modules','/COPY:','/MIR','Unable','maximum','name is too long','invalid','insufficient','attributes','protected','Time-Stamp','disk space','ERROR','failed','ERROR 123','/DCOPY','OpenWebPbx','Chrome','htaccess','web.config','favicon','license','Offline','x64','locale','browser','upgrade','audio','pycache','OpenWebPBXUpdater','powershell','SIP','\.php','python','data','camera','/R:','Copying Directory','Accessing Source','Accessing Destination','Deleting Extra','Changing File','Creating Destination','sharing violation','being used','Access is denied','denied','directory is not empty','retry limit','not found','cannot find','OpenWebPbx.Updater.exe','OpenWebPbx.Server.exe','OpenWebPbx.Desktop.exe','php-cgi.exe','OpenWebPbx.Updater.dll','php.exe','OpenWebPbx','runtime','powershell','.exe','.log','.dll','.json','.db','.pyc','.ps1','.conf','.php','.xml','.pem','.key','.wav','.tmp','__pycache__','web.config','notification','switch','recordings','voicemail','registration','sessions','cache','voice-chat','tools','error_log')|Where-Object {$joined -like ('*'+$_+'*')}
+  $global:openWebQaFailedNative=@{source=$label;command_exit=[int]$resultCode;error_codes=$errors;tokens=@($known)}
+  # File names remain private. Match hashes to the synthetic archives offline.
+  try{
+   $sha=[Security.Cryptography.SHA256]::Create()
+   $fingerprints=@()
+   foreach($line in $lines){
+    if($line -notmatch '(?i)([A-Z]:\\.+?)\\?\s*$'){continue}
+    $labelName=[IO.Path]::GetFileName($Matches[1].Trim().TrimEnd('\')).ToLowerInvariant()
+    $fingerprints+=([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($labelName))).Replace('-','').Substring(0,24))
+    if($fingerprints.Count -ge 10){break}
+   }
+   $global:openWebQaFailedNative.hashes=@($fingerprints|Select-Object -Unique)
+   $sha.Dispose()
+  }catch{}
+  throw 'A native error stopped diagnostic qualification.'
+ }
+ $lines
+ Set-Variable -Name LASTEXITCODE -Scope 1 -Value $resultCode
+ $global:LASTEXITCODE=$resultCode
+}
+
 function Get-QualificationOperatorRestoreError($Failure){
  $types=@('RuntimeException','IOException','UnauthorizedAccessException','Win32Exception','InvalidOperationException','MethodInvocationException','ItemNotFoundException','FileNotFoundException','DirectoryNotFoundException','ArgumentException','NotSupportedException','other')
  $type=$Failure.Exception.GetType().Name;if($type-cnotin $types){$type='other'}
@@ -52,6 +87,7 @@ try{
    }
    $d=$d.InnerException
   }
+  if($global:openWebQaFailedNative){$record.copy_failure=$global:openWebQaFailedNative}
   $bytes=[Text.UTF8Encoding]::new($false).GetBytes(($record|ConvertTo-Json -Depth 5 -Compress));$stream=[IO.File]::Open($output,'CreateNew','Write','None');try{$stream.Write($bytes,0,$bytes.Length);$stream.Flush($true)}finally{$stream.Dispose()}
  }catch{}
  throw $primary
