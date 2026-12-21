@@ -358,10 +358,13 @@ function Run([string]$Exe, [string[]]$Arguments) {
 }
 function CopyTree([string]$From, [string]$To, [switch]$Mirror) {
  $mode = if ($Mirror) { '/MIR' } else { '/E' }
+ # A stopped service or file scanner may still be closing a file when
+ # recovery starts. Bound native retries per file. Never skip a failure.
+ $retry = if ($Mirror) { @('/R:3','/W:2') } else { @('/R:1','/W:1') }
  # Robocopy's output can include customer filenames. Keep only the first
  # numeric Windows error, independent of the server's display language.
  $nativeCode=$null
- & robocopy.exe $From $To $mode /COPY:DAT /DCOPY:T /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | ForEach-Object {
+ & robocopy.exe $From $To $mode /COPY:DAT /DCOPY:T @retry /NFL /NDL /NJH /NJS /NP | ForEach-Object {
   if($null -eq $nativeCode -and $_ -match '\(0x([0-9a-f]{8})\)'){$nativeCode=[Convert]::ToUInt32($Matches[1],16)}
  }
  $code=$LASTEXITCODE

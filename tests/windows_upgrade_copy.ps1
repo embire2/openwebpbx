@@ -29,11 +29,25 @@ try{
     $failure.Message.Contains($work) -or $failure.Message.Contains($file)){
   throw 'A locked file must stop recovery with only safe native details.'
  }
- CopyTree $from $to -Mirror
+ # Hold the target for longer than the previous one-second retry window.
+ Add-Type -TypeDefinition @'
+using System;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+public static class OpenWebTestCopyLock {
+ public static Task Hold(string path) {
+  var stream = File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+  return Task.Run(() => { using (stream) { Thread.Sleep(2600); } });
+ }
+}
+'@
+ $releasing=[OpenWebTestCopyLock]::Hold($target)
+ try{CopyTree $from $to -Mirror}finally{$releasing.GetAwaiter().GetResult()}
  if([IO.File]::ReadAllText($target) -cne 'original' -or (Test-Path $extra)){
   throw 'The mirror failed to restore the original files after the lock was released.'
  }
  CopyTree $from $to -Mirror
  if($LASTEXITCODE -ne 0){throw 'A repeated copy changed the mirror.'}
- Write-Host 'Verified native copy, refusal on a locked target, private diagnostics and successful repeat.'
+ Write-Host 'Verified native copy, permanent lock refusal, private diagnostics, transient lock recovery and successful repeat.'
 }finally{Remove-Item -LiteralPath $work -Recurse -Force}
