@@ -78,6 +78,11 @@ try{
  if((Get-ScheduledTask -TaskName $name -TaskPath '\').Settings.Enabled){throw 'New starts were not paused.'}
  CopyTree $from $to -Mirror
  if([IO.File]::ReadAllText("$to\example.dat") -cne 'original content'){throw 'Could not restore exact bytes.'}
+ # The runner propagates the last native command's status. A mirror with
+ # files copied returns 1. A second, identical mirror must return 0.
+ if($LASTEXITCODE -ne 1){throw 'The first mirror should have copied a single file.'}
+ CopyTree $from $to -Mirror
+ if($LASTEXITCODE -ne 0){throw 'The restored runtime changed on a repeated mirror.'}
  Write-Host 'Verified new starts were paused, the live worker exited normally and the original bytes were restored.'
 }finally{
  $guard.Dispose()
