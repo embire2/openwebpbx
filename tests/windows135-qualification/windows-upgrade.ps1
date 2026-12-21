@@ -152,6 +152,8 @@ try {
   if($proc.ExitCode){
    if($Name -eq 'rollback' -and (Test-Path -LiteralPath $operatorFailure)){
     $brief=Get-Content $operatorFailure -Raw|ConvertFrom-Json
+    $receipt.restore_lines=$brief.restore_lines
+    $receipt.copy_failure=$brief.copy_failure
     $receipt.rollback_error=@($brief.source_basename,$brief.source_line,$brief.win32_code)
    }
    $receipt.private_log_markers=@('complete update transaction','Verifying','passed preflight','Saving a private backup','Backup complete','Restoring the previous','recovery needs attention','previous installation','updated phone listener','meeting proxy','API documentation','web configuration','local codec','could not be verified','Use Update Now','SQL','restore','failed','recovered','meeting','timed out','missing','Waiting','cannot find','Access is denied'|Where-Object {$trace.Contains($_)})
