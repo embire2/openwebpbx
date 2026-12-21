@@ -76,3 +76,11 @@ A [second fresh Windows Server 2025 run](https://github.com/embire2/openwebpbx/a
 The independent operator then invoked the installed restore helper with that recovery point. The original 1.0.29 worker, services, HTTPS, protected data, media, web configuration, meeting settings and helper were verified after restoration.
 
 This test used local certificates, synthetic data and pinned release bytes. Live carrier calls, active-call deferral on this exact step, an interrupted update, and the full multi-step route from older servers remain separate checks. [Update instructions](windows-server-updates.md)
+
+## Live channel on the existing test server
+
+On 21 December, the test machine's Windows service reported PostgreSQL as running, but the database did not respond to local requests. Its last checkpoint and successful release check were on 18 December. After confirming zero calls, the operator retained the cluster files, restarted the database and its dependent updater, and verified a new logical dump by reading it back. The original FreeSWITCH and Core processes stayed running. The cause of the earlier database stall remains undetermined.
+
+The updater resumed five-minute checks. It detected 1.0.35 at 18:18 UTC, downloaded 645,893,814 bytes and reported ready at 18:23 UTC. There were transient management connection timeouts during verification. The ZIP, manifest and six-step catalogue hashes matched the public release. The web status in PostgreSQL and the desktop status agreed, and no request was pending. On RDP sign-in, the installed 1.0.29 manager opened the 1.0.35 notice with **Update now** enabled. Selecting **Later** left a red banner and all four service processes running.
+
+The test session was logged off. The downloaded update remains staged on 1.0.29. This server had less than 5 GB free after the download. Expand the volume before an in-place installation. The two separate Windows Server 2025 runs above tested actual installation and rollback.

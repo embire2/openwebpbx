@@ -19,6 +19,8 @@ The [signed Windows update](https://github.com/embire2/openwebpbx/releases/tag/w
 
 The first operator rollback check refused an unverifiable process chain before making changes. The independent administrator test restored the sealed 1.0.29 baseline on Windows Server 2025. Preserve the ancestry check and the distinction between a controlled operator rollback and automatic recovery from an interrupted upgrade.
 
+The dedicated 1.0.29 test server detected 1.0.35 on the public five-minute check. The downloaded ZIP and both signed manifests matched. The Windows manager opened the prompt on RDP sign-in. **Later** kept the red banner and all four services running. The machine has under 5 GB free after download. Keep the recovery copies and expand storage before installing there. Two disposable Windows Server 2025 systems passed the complete upgrade and operator rollback.
+
 ## Hosted and private Debian 1.0.36
 
 [Calling Minutes](docs/user-calling-minutes.md) is live on Hosted Main and part of the private Debian installer. Existing users keep unlimited minutes. The two policies reset monthly in the PBX time zone. +27 and 0027 are national. Test saves on isolated systems. The encrypted recovery check preserved usage and alert IDs. The installed mail worker delivered six alerts to a loopback inbox. Physical calls, external inboxes and a Windows rollout remain separate. [Debian qualification](docs/release-1.0.36-local-qualification.md)
