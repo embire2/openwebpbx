@@ -108,6 +108,8 @@ try {
   return $result
  }
  function Verify-Kept([string]$Step){
+  if((@(Get-WorkerFlags) -join '|') -cne ($workerFlags -join '|')){throw 'The original worker enabled states did not survive the operation.'}
+  $receipt[$Step+'_worker_schedules']=4
   $after=@(Fingerprint)
   $verified=@(0..($before.Count-1)|Where-Object {$before[$_] -ceq $after[$_]})
   $receipt[$Step+'_protected_tables']=$verified.Count
@@ -121,6 +123,22 @@ try {
  }
  $receipt.phase='baseline live';Save-Receipt
  if(@(Get-Service -Name $serviceNames|Where-Object Status -ne 'Running').Count -or (Invoke-RestMethod 'http://127.0.0.1:8087/health' -TimeoutSec 10).version -cne '1.0.29'){throw 'The old server must be running first.'}
+ function Get-WorkerFlags {
+  foreach($jobName in 'OpenWebPBX-Backups','OpenWebPBX-Protection','OpenWebPBX-TenantDomains','OpenWebPBX-Onboarding'){
+   $job=Get-ScheduledTask -TaskName $jobName -TaskPath '\' -ErrorAction Stop
+   if(@($job).Count -ne 1 -or $job.Settings.Enabled -isnot [bool]){throw 'A PBX worker schedule is unavailable.'}
+   "$jobName=$($job.Settings.Enabled)"
+  }
+ }
+ if($env:OWPBX_QA_DISABLED_WORKER -ceq 'true'){
+  if($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or !$receipt.earlier_pbx_absent){throw 'Only a clean disposable runner can exercise disabled worker preservation.'}
+  Disable-ScheduledTask -TaskName OpenWebPBX-TenantDomains -TaskPath '\' -ErrorAction Stop|Out-Null
+  $receipt.fixture_disabled_tenant_domains=$true
+ }else{$receipt.fixture_disabled_tenant_domains=$false}
+ $workerFlags=@(Get-WorkerFlags)
+ if($receipt.fixture_disabled_tenant_domains -and 'OpenWebPBX-TenantDomains=False' -cnotin $workerFlags){throw 'The synthetic disabled job state was not applied.'}
+ if($workerFlags.Count -ne 4){throw 'Missing an original worker schedule.'}
+ $receipt.original_worker_schedules=4
  $before=@(Fingerprint)
  if($before.Count -ne 6 -or $before[0] -like '0|*' -or $before[1] -like '0|*'){throw 'Baseline data incomplete.'}
  $marker=Join-Path $state 'storage\synthetic-upgrade-media.wav'
