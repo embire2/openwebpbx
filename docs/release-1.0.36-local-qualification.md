@@ -47,6 +47,10 @@ The recovery test encrypted and verified two PostgreSQL archives, each restored 
 
 The first test launcher stopped before accessing any database because a shared sysfs mount showed host interfaces. The fixture now checks interfaces visible to its own network namespace and verifies the temporary PostgreSQL data directory before creating its test databases.
 
+## Multiple tenants and simultaneous alerts
+
+In each of three fresh runs, two PBXs shared 40 extension numbers across 80 users. Two call completion processes and three dispatchers handled 160 exhausted allowances. The global queue contained exactly 480 distinct messages in each run. Every domain, recipient, subject, threshold and category matched. Another mail pass returned zero. This test checks database queueing only. The installed SMTP worker test above measured delivery to a local receiver.
+
 ## Remaining scope
 
 The lab used synthetic phone accounts, audio tones and local certificates. External SMTP delivery, real carrier charging, physical phones, public tenant activation, the signed Debian in-place update and Windows installation of the allowances have separate acceptance checks.

@@ -99,6 +99,59 @@ def main():
         for pool in ['international', 'national']:
             assert reserve(current, pool, uuid.uuid4(), uuid.uuid4()) == 'exhausted|0'
         print('PASS Debian encrypted PostgreSQL recovery of legacy unlimited users, both exhausted balances and six original notification IDs.')
+        check_parallel_alerts(b, legacy, enqueue)
+
+
+def check_parallel_alerts(b, db, enqueue):
+    """Two PBXs reuse the same 40 numbers. Force mail and completion to race."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    b.query(db, """
+        CREATE TABLE fixture_mail_accounts AS
+          SELECT domain_uuid, gen_random_uuid() AS extension_uuid, n::text AS number,
+                 domain_uuid::text||'-'||n||'@test.invalid' AS email
+            FROM (SELECT gen_random_uuid() AS domain_uuid FROM generate_series(1,2)) d
+            CROSS JOIN generate_series(2001,2040) n;
+        INSERT INTO v_domains(domain_uuid) SELECT DISTINCT domain_uuid FROM fixture_mail_accounts;
+        INSERT INTO v_pbx_restore
+          SELECT domain_uuid, jsonb_build_object('timezone','Africa/Johannesburg','users',
+            jsonb_object_agg(number,jsonb_build_object('extension_uuid',extension_uuid,
+              'number',number,'enabled',true,'email',email,'international_minutes',1,'national_minutes',1)))
+            FROM fixture_mail_accounts GROUP BY domain_uuid;
+        INSERT INTO v_pbx_user_minutes(domain_uuid,extension_uuid,pool,period_start,owner_number,
+          lease_uuid,leg_uuid,limit_minutes,reserved_seconds,reserved_at,answered_at)
+          SELECT domain_uuid,extension_uuid,pool,openweb_user_minutes_period('Africa/Johannesburg'),
+                 number,gen_random_uuid(),gen_random_uuid(),1,60,now()-interval '70 seconds',now()-interval '65 seconds'
+            FROM fixture_mail_accounts CROSS JOIN (VALUES('national'),('international')) categories(pool);
+    """)
+    def finish(pool):
+        assert pool in ('national', 'international')
+        sql = f"""SELECT count(*) FILTER (WHERE openweb_user_minutes_finish(domain_uuid,lease_uuid,leg_uuid))
+                    FROM (SELECT * FROM v_pbx_user_minutes WHERE pool='{pool}'
+                           ORDER BY domain_uuid,extension_uuid,pool,period_start) m"""
+        assert b.query(db, sql) == '80'
+
+    with ThreadPoolExecutor(max_workers=5) as workers:
+        finishes = [workers.submit(finish, p) for p in ('national', 'international')]
+        batches = [workers.submit(enqueue, db) for _ in range(3)]
+        for job in finishes:
+            job.result()
+        counts = [int(job.result()) for job in batches]
+        for _ in range(3):
+            counts.extend(map(int, workers.map(enqueue, [db] * 3)))
+    assert all(0 <= count <= 100 for count in counts)
+    assert sum(counts) == 480 and enqueue(db) == '0'
+    assert b.query(db, """SELECT count(*),count(DISTINCT a.queue_uuid),count(DISTINCT q.email_to),
+              count(*) FILTER (WHERE q.email_to=f.email AND q.domain_uuid=f.domain_uuid
+                  AND q.email_subject='OpenWeb PBX · '||a.threshold||'% of your '||
+                      CASE a.pool WHEN 'national' THEN 'National All Network Calling Minutes'
+                                  ELSE 'International Calling Minutes' END||' used'),
+              (SELECT count(*) FROM v_email_queue)
+          FROM v_pbx_user_minute_alerts a
+          JOIN v_email_queue q ON a.queue_uuid=q.email_queue_uuid
+          JOIN fixture_mail_accounts f ON a.domain_uuid=f.domain_uuid AND a.extension_uuid=f.extension_uuid
+          """) == '480|480|80|480|480'
+    print('PASS two PBXs, 40 shared extension numbers, concurrent debit and mail, 480 distinct correctly scoped alerts and zero duplicates.')
 
 
 if __name__ == '__main__':
