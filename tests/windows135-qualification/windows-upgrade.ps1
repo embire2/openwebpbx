@@ -154,8 +154,9 @@ try {
     $brief=Get-Content $operatorFailure -Raw|ConvertFrom-Json
     $receipt.rollback_error=@($brief.source_basename,$brief.source_line,$brief.win32_code)
    }
-   $receipt.private_log_markers=@('complete update transaction','Verifying','passed preflight','Saving a private backup','Backup complete','Restoring the previous','recovery needs attention','previous installation','updated phone listener','meeting proxy','API documentation','web configuration','local codec','could not be verified','missing','Waiting','cannot find','Access is denied'|Where-Object {$trace.Contains($_)})
+   $receipt.private_log_markers=@('complete update transaction','Verifying','passed preflight','Saving a private backup','Backup complete','Restoring the previous','recovery needs attention','previous installation','updated phone listener','meeting proxy','API documentation','web configuration','local codec','could not be verified','Use Update Now','SQL','restore','failed','recovered','meeting','timed out','missing','Waiting','cannot find','Access is denied'|Where-Object {$trace.Contains($_)})
    $receipt.fault_locations=@([regex]::Matches($trace,'([a-zA-Z0-9_.-]+\.(?:ps1|php))(?::| on line )(\d{1,5})')|ForEach-Object {$_.Value}|Select-Object -Unique -First 12)
+   $receipt.stack_frames=@([regex]::Matches($trace,'([a-zA-Z0-9_.-]+\.ps1): line (\d{1,5})')|ForEach-Object {$_.Value}|Select-Object -Unique -First 10)
    $receipt.last_failure_type=if($trace -match 'CategoryInfo\s+:\s+(\w+)'){$Matches[1]}else{'unclassified'}
    Save-Receipt;throw 'An installed upgrade or recovery step failed.'
   }
