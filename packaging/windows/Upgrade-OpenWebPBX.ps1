@@ -358,8 +358,30 @@ function Run([string]$Exe, [string[]]$Arguments) {
 }
 function CopyTree([string]$From, [string]$To, [switch]$Mirror) {
  $mode = if ($Mirror) { '/MIR' } else { '/E' }
- & robocopy.exe $From $To $mode /COPY:DAT /DCOPY:T /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
- if ($LASTEXITCODE -ge 8) { throw 'A server folder could not be copied.' }
+ # Robocopy's output can include customer filenames. Keep only the first
+ # numeric Windows error, independent of the server's display language.
+ $nativeCode=$null
+ & robocopy.exe $From $To $mode /COPY:DAT /DCOPY:T /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | ForEach-Object {
+  if($null -eq $nativeCode -and $_ -match '\(0x([0-9a-f]{8})\)'){$nativeCode=[Convert]::ToUInt32($Matches[1],16)}
+ }
+ $code=$LASTEXITCODE
+ if ($code -lt 0 -or $code -ge 8) {
+  $component=[IO.Path]::GetFileName($From)
+  if($component -cnotin @('web','server','desktop','php','config','switch-scripts','switch-conf','switch-mod','switch-sounds',
+      'tools','storage','phone-tls','updater-slots','dtls-setup','backup-runtime','acme-runtime','mobile-notifications',
+      'mail-state','meet-proxy','tenant-domains','stun-setup','phone-health-runtime','automatic-backups','backup-restore',
+      'backup-control','backup-downloads','tenant-backups','tenant-backup-downloads','protection','protection-status',
+      'protection-inbox','upload-admission','upload-gate','codec-compiler-cache','codec-build','openweb-music')){$component='PBX files'}
+  $detail=if($null -ne $nativeCode){" Windows error $nativeCode."}else{''}
+  $failure=[InvalidOperationException]::new("The server could not copy $component. Robocopy returned $code.$detail")
+  $failure.Data['command_basename']='robocopy.exe'
+  $failure.Data['command_exit']=[int]$code
+  $failure.Data['component']=$component
+  if($null -ne $nativeCode){$failure.Data['win32_code']=$nativeCode}
+  $caller=@(Get-PSCallStack)[1]
+  if($caller){$failure.Data['caller_basename']=[IO.Path]::GetFileName($caller.ScriptName);$failure.Data['caller_line']=[int]$caller.ScriptLineNumber}
+  throw $failure
+ }
 }
 # Upgrade web.config in place so that the meeting proxy and any local handlers
 # survive. The sealed backup contains both this file and the proxy ownership record.
