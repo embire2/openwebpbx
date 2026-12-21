@@ -20,8 +20,8 @@ jobs:
         shell: pwsh
     env:
       RELEASE_ID: '491381774'
-      RELEASE_SOURCE: '116ea116d0516adfc8e2155709fda8d65e4767ca'
-      RELEASE_SHA256: '720e7567819060508da46957ba11784c49d5222dd1f0b5edc3a0889e2c31aefc'
+      RELEASE_SOURCE: '088f9ed974e3cd9b4460d900401bf46601070025'
+      RELEASE_SHA256: '8cf0eb78f8332377e109546f850dac43217d928e6239b6bf18336672cf08e6fc'
       PREVIOUS_SHA256: 'f3683b91832a1ff3d62c12174c0c1684979868313f97aa2850f9771c06bd2608'
     steps:
       - name: Check out the isolated credential-free test fixture
@@ -41,9 +41,9 @@ jobs:
           $evidence=Join-Path $sandbox 'receipts'
           New-Item -ItemType Directory -Path $evidence -Force | Out-Null
           $expected=@(
-            @{id=916376837;name='openwebpbx-1.0.35-windows-x64.zip';size=645892150;hash='720e7567819060508da46957ba11784c49d5222dd1f0b5edc3a0889e2c31aefc'}
-            @{id=916377054;name='windows-update-manifest.json';size=1204;hash='066c146c8bb59cb9affb5e03ec3af62bb3c257d37480449a28aa4866fb7d1033'}
-            @{id=916377041;name='windows-upgrade-path.json';size=2172;hash='7d47edd9e5800663051bd69c878e39d69c35aca96f333ed8eca996a5d0a6662d'}
+            @{id=916844143;name='openwebpbx-1.0.35-windows-x64.zip';size=645892743;hash='8cf0eb78f8332377e109546f850dac43217d928e6239b6bf18336672cf08e6fc'}
+            @{id=916843829;name='windows-update-manifest.json';size=1204;hash='008afb1d399d0e8877d87ca5546b9ec88324758b88daaa546b01b7bb91bd9efd'}
+            @{id=916844093;name='windows-upgrade-path.json';size=2172;hash='98908562ebd97e2bd14e8504a3072f107908d9b791f15d1565f80d9003eb347f'}
           )
           foreach($item in $expected){
             $asset=@($release.assets | Where-Object { $_.id -eq $item.id -and $_.name -ceq $item.name })
