@@ -1,5 +1,13 @@
 [
   {
+    "version": "2.4.0",
+    "changes": [
+      "PBX administrators can read and set monthly national and international calling allowances with GET and POST /pbx/{domain_uuid}/extension-minutes/{number}.",
+      "Users accept national_minutes and international_minutes. Use null for unlimited or zero to block that category. A positive allowance requires a user email address.",
+      "Balances include connected seconds, remaining time and the next reset date in the PBX time zone. Users receive email at 80%, 95% and 100% of each allowance."
+    ]
+  },
+  {
     "version": "2.3.1",
     "changes": [
       "New dashboard API keys stay active until revoked, replaced or their access is withdrawn. Existing keys with a deadline retain it.",

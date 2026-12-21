@@ -1,0 +1,53 @@
+# Install OpenWeb PBX 1.0.36 on Debian 13
+
+Use a clean Debian 13 amd64 server, a root shell and a reachable public IP address.
+The complete archive includes local PostgreSQL setup, FreeSWITCH, the PBX web
+console and API, prompts, background services and Software Updates. Debian
+package installation and managed PBX registration require internet access.
+
+## Verify the download
+
+Place the complete installer and its companion checksum file in an empty private directory. Stop if the checksum fails. The optional preflight needs Python 3. The full installer installs Python if needed.
+
+```sh
+sha256sum -c openwebpbx-1.0.36-debian13-amd64.tar.gz.sha256
+tar -xzf openwebpbx-1.0.36-debian13-amd64.tar.gz
+cd openwebpbx-1.0.36-debian13-amd64
+./install.sh --check
+```
+
+Run setup on the clean server. Use its public IP address and the email address
+for your OpenWeb account.
+
+```sh
+./install.sh --bootstrap-registration --address YOUR_PUBLIC_IP --email admin@example.com --stun
+```
+
+Choose a local administrator password and open the registration link shown
+by setup. Verify the account, choose a PBX subdomain and complete registration.
+Open **Users** to add phones, then use **Voice & Chat → First Calls** to check
+incoming and outgoing calls.
+
+The standalone setup is for clean servers. Existing installations use
+**Admin → System → Updates** for compatible signed releases.
+The signed Debian channel currently offers 1.0.31. Keep the existing PBX and its recovery copy until a qualified upgrade is available. [Software Updates and recovery](https://github.com/embire2/openwebpbx/blob/customization/docs/updates.md)
+
+## Choose a user's calling minutes
+
+In **Admin → Users**, choose a user and open **Calling Minutes**. Leave either category on **Default - Unlimited** or choose **Set minutes**. Enter a whole number and save. Enter an email address on **General** for users with a positive allowance. Zero blocks outside calls in that category.
+
+The two balances reset independently at midnight on the first of each month in the PBX time zone. Numbers beginning with +27 or 0027 use national minutes. Other + or 00 numbers use international minutes. All other outside numbers use national minutes. Internal calls and configured emergency calls remain available.
+
+Confirm the instance's outgoing mail settings. The PBX emails the user at 80%, 95% and 100% of each allowance. [Calling minutes and limits](user-calling-minutes.md)
+
+## Review a call
+
+Open **Admin → Users**, choose a saved extension and select **Call Log**. The log uses the PBX time zone and lists 100 completed calls per page. Choose **Older** or **Newer** to browse and **Latest calls** to refresh. Incoming rows show the caller number received by the PBX. Outgoing rows show the originating extension and the dialled number. Restored rows can show only the identity retained by the source system.
+
+**Answered** means the switch connected a call leg or the imported history recorded an answer. It cannot establish who spoke or distinguish a remote carrier's answering service from a person. PBX voicemail is separate and contributes zero talk time. New records use bridge time and subtract recorded hold time. Older connected records can only use the timing the system kept. **Unknown** indicates insufficient evidence. Staff need existing personal or department reporting access to the extension as well as access to its editor.
+
+## Plan the next incoming call
+
+Under **Voice & Chat**, edit the incoming number. Choose the usual destination, then add any dated routing periods and check the time zone. Select **Record All Calls** only where authorized. **VC Recordings** manages playback and email delivery. The recording and shared playback link expire after seven days.
+
+[API reference](https://openwebpbx.com/api-docs)

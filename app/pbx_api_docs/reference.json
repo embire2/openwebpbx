@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "OpenWeb PBX Tenant Administration API",
-    "version": "2.3.1",
+    "version": "2.4.0",
     "description": "Manage one tenant and all its CloudPBX services. A tenant-wide key has a tenant_uuid and no domain_uuid. The API checks current account permissions and tenant/PBX availability for each administration request. This reference covers tenant operations and version discovery. Public hosted registration is documented at https://openwebpbx.com/api-docs. Full tenant administration never grants another tenant or server-wide settings."
   },
   "servers": [
@@ -23187,7 +23187,7 @@
         "description": "Version of the API contract used by this response, independent of the server release.",
         "schema": {
           "type": "string",
-          "example": "2.3.1"
+          "example": "2.4.0"
         }
       }
     }
@@ -23210,6 +23210,14 @@
     }
   ],
   "x-changelog": [
+    {
+      "version": "2.4.0",
+      "changes": [
+        "PBX administrators can read and set monthly national and international calling allowances with GET and POST /pbx/{domain_uuid}/extension-minutes/{number}.",
+        "Users accept national_minutes and international_minutes. Use null for unlimited or zero to block that category. A positive allowance requires a user email address.",
+        "Balances include connected seconds, remaining time and the next reset date in the PBX time zone. Users receive email at 80%, 95% and 100% of each allowance."
+      ]
+    },
     {
       "version": "2.3.1",
       "changes": [

@@ -2,7 +2,7 @@
     "openapi": "3.1.0",
     "info": {
         "title": "OpenWeb PBX Administration and Reseller API",
-        "version": "2.3.1",
+        "version": "2.4.0",
         "description": "Personal, department, PBX, tenant and instance credentials. Manage hosted subscriptions, tenant services, calling, templates, resources and recovery. Self-hosted installation and managed-domain authorisation remain available through API v1. PBX routes require the configured service domain UUID, not the platform login or tenant workspace domain. A valid key for an empty workspace receives HTTP 409 pbx_not_configured; this is not a provider outage."
     },
     "servers": [
@@ -38715,7 +38715,7 @@
                 "description": "Version of the API contract used by this response, independent of the server release.",
                 "schema": {
                     "type": "string",
-                    "example": "2.3.1"
+                    "example": "2.4.0"
                 }
             }
         }
@@ -38738,6 +38738,14 @@
         }
     ],
     "x-changelog": [
+        {
+            "version": "2.4.0",
+            "changes": [
+                "PBX administrators can read and set monthly national and international calling allowances with GET and POST /pbx/{domain_uuid}/extension-minutes/{number}.",
+                "Users accept national_minutes and international_minutes. Use null for unlimited or zero to block that category. A positive allowance requires a user email address.",
+                "Balances include connected seconds, remaining time and the next reset date in the PBX time zone. Users receive email at 80%, 95% and 100% of each allowance."
+            ]
+        },
         {
             "version": "2.3.1",
             "changes": [
