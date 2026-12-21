@@ -8,7 +8,7 @@ if [[ "$EUID" != 0 ]]; then
     echo "This test needs root to create a loopback-only network namespace." >&2
     exit 2
 fi
-if [[ $# == 0 || ( $# == 1 && "$1" == --media ) ]]; then
+if [[ $# == 0 || ( $# == 1 && ( "$1" == --media || "$1" == --recovery ) ) ]]; then
     exec env -i PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C \
         unshare --net -- bash tests/pbx_user_minutes_lab.sh isolated "$@"
 fi
@@ -30,6 +30,10 @@ runuser -u postgres -- initdb -A trust -E UTF8 --no-locale --no-sync >/dev/null
 export PGHOST=127.0.0.1 PGPORT=41822 PGDATABASE=postgres PGUSER=postgres
 export OPENWEBPBX_TEST_PG_DSN="pgsql:host=$PGHOST;port=$PGPORT;dbname=postgres"
 runuser -u postgres -- pg_ctl -o "-F -p $PGPORT -h $PGHOST -k $PGDATA" -l "$PGDATA/log" -w start >/dev/null
+if [[ "${2:-}" == --recovery ]]; then
+    python3 tests/pbx_user_minutes_recovery.py
+    exit
+fi
 if [[ "${2:-}" == --media ]]; then
     python3 tests/pbx_user_minutes_media.py
     exit

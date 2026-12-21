@@ -51,6 +51,8 @@ The local checks cover admin creation and editing, scoped API keys, reservation 
 
 Run `bash tests/pbx_user_minutes_lab.sh --media` on a disposable build host to test full routing, SIP responses, media in both directions, hold, provider failover and the owner of a forwarded call. This starts an isolated switch and database and requires a build host without an active installation registration gate. Leave any installed gate intact. Every SIP peer, including the simulated emergency route, is bound to the private loopback network. The test has no external carrier.
 
+Run `bash tests/pbx_user_minutes_lab.sh --recovery` for the Debian encrypted database recovery test. This uses the production backup code with synthetic databases, separate loopback PostgreSQL and a temporary directory in the source tree. The test volume must have at least 10 GiB of free space plus working room for the archive and its verification.
+
 The installed-mail test uses `tests/user_minutes_debian_mail.py` and its sibling SMTP fixture. It requires a disposable, unregistered Debian installer guest with loopback as its only interface. It replaces outbound mail settings inside that guest and creates a synthetic subscriber. Keep it off configured systems. The test checks six distinct messages through the installed mail worker, without delivering them to any external inbox.
 
 See [Debian 1.0.36 qualification](release-1.0.36-local-qualification.md) for the exact archive, hosted scope and installer results.

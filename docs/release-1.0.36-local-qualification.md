@@ -41,6 +41,12 @@ The installed global mail service delivered one 80%, 95% and 100% email for each
 
 The first run recorded six sent rows, but the test's 20-second database query timed out before it verified the messages. The retry cleared only the synthetic account and its records. It increased the test timeouts and repeated both categories successfully on the same installation. The archive, application and mail service stayed unchanged.
 
+## Database recovery
+
+The recovery test encrypted and verified two PostgreSQL archives, each restored into its own empty database. The legacy fixture used a 1.0.35-style user without allowances. Schema migration left it unlimited and created no usage. A 1.0.36 fixture used both allowances and queued six emails. After the fixture marked them sent, recovery preserved the exact configuration, balances, six queue IDs and mail records. Both categories refused a new call and a worker check queued zero repeat messages. This test exercises the database part of recovery with synthetic data and omits media and service replacement.
+
+The first test launcher stopped before accessing any database because a shared sysfs mount showed host interfaces. The fixture now checks interfaces visible to its own network namespace and verifies the temporary PostgreSQL data directory before creating its test databases.
+
 ## Remaining scope
 
 The lab used synthetic phone accounts, audio tones and local certificates. External SMTP delivery, real carrier charging, physical phones, public tenant activation, the signed Debian in-place update and Windows installation of the allowances have separate acceptance checks.
