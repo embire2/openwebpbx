@@ -18,7 +18,7 @@ clear trust to skip them.
 | Component | Complete new installation | Updating an existing installation |
 | --- | --- | --- |
 | Debian 13 amd64 | Public **1.0.35**, complete standalone installer. [Install](installing-1.0.35.md) | The signed channel offers **1.0.31** from **1.0.27**. Use **Update Now** on a compatible server. [Qualification](release-1.0.31-local-qualification.md#signed-upgrade) |
-| Windows Server 2025 x64 Desktop Experience | Public **1.0.35**, complete standalone installer. [Install](installing-windows-1.0.35.md). | Independent signed feed offers **1.0.29**. The direct signed 1.0.27 → 1.0.29 step passed through Dashboard **Update Now**. Earlier eligible servers use the ordered path. [Signed qualification](release-windows-1.0.29-qualification.md#signed-upgrade-from-windows-1027) · [Legacy ordered updater](windows-upgrade-path-repair.md). |
+| Windows Server 2025 x64 Desktop Experience | Public **1.0.35**, complete standalone installer. [Install](installing-windows-1.0.35.md). | Signed **1.0.35** is available from **1.0.29**. Windows 1.0.27 uses 1.0.29 first. [Signed qualification](release-windows-1.0.35-qualification.md#signed-update-and-recovery) · [Earlier releases](windows-upgrade-path-repair.md) |
 | Android | Public **1.0.19** native app | Its own server/API compatibility and app update policy. |
 
 Every future complete Debian or Windows release must include its current
@@ -41,7 +41,9 @@ can run outside the automatic window. **Install automatically** remains an
 explicit policy choice. Save a daily UTC window and use the displayed browser
 time to confirm the next start. [Debian installer](installing-1.0.35.md)
 
-## Windows Server 1.0.29
+## Windows Server 1.0.35
+
+Use [the signed channel](https://github.com/embire2/openwebpbx/releases/tag/windows-update-v1.0.35) to preserve an existing server. The direct 1.0.29 → 1.0.35 package contains the migration steps for private VC Recordings and the API documentation while preserving existing meeting URLs.
 
 Sign in as an instance administrator and choose **Update Now** on the
 Dashboard banner or in **Admin → System → Updates**. The Windows worker

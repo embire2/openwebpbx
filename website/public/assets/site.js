@@ -222,7 +222,7 @@
         "icon": "i-download",
         "color": "violet",
         "description": "For a new server, use the complete standalone installer: no earlier OpenWeb PBX or separate PBX patch is required. For an existing server, choose its update policy. Complete signed downloads are checked, active calls are respected and recovery snapshots are retained. Windows Server includes the ordered updater, checks every five minutes and shows a native notice plus red web banner; services remain available until installation is requested. Hosted Android policies remain separate.",
-        "limits": "Fresh installation and updating existing data have different checks. The normal server updater verifies compatibility and keeps signed history; use the published qualification for supported starting versions. Historical Windows21/22 installations retain their documented updater repair. Use the complete ZIP on a clean server. From Windows 1.0.27, an administrator can select Update Now on the Dashboard or in Admin → System → Updates to install the signed 1.0.29 release. Android installation and reopening can still require a tap; Google Play follows store rules.",
+        "limits": "On Windows Server 1.0.29, choose Update Now on the Dashboard or under Admin → System → Updates for signed 1.0.35. Version 1.0.27 takes the 1.0.29 step first. Older Windows releases can need the ordered updater repair. Clean installations use the full ZIP. Android can require a tap to install or reopen the app. Google Play manages its own updates.",
         "guide": "docs/updates.md"
     },
     "hours": {

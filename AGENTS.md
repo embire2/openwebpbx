@@ -1,10 +1,10 @@
 # OpenWeb PBX working guide
 
-Updated **20 December 2026**. Start with this guide, then read the part of the [roadmap](3CX.md) that covers your task. The roadmap tracks delivered workflows and open acceptance criteria. [Feature coverage](docs/feature-coverage.md)
+Updated **21 December 2026**. Start with this guide, then read the part of the [roadmap](3CX.md) that covers your task. The roadmap tracks delivered workflows and open acceptance criteria. [Feature coverage](docs/feature-coverage.md)
 
 ## Current Debian release
 
-**Debian 1.0.35** is the public standalone installer for clean Debian 13 amd64. Hosted Main runs **1.0.35**. The signed Debian channel offers 1.0.31 from 1.0.27. [Installation](docs/installing-1.0.35.md) · [Verification](docs/release-1.0.35-qualification.md)
+**Debian 1.0.35** is the public standalone installer for clean Debian 13 amd64. Check Hosted Main independently before any deployment. The signed Debian channel offers 1.0.31 from 1.0.27. [Installation](docs/installing-1.0.35.md) · [Verification](docs/release-1.0.35-qualification.md)
 
 - The exact standalone archive passed an isolated Debian 13.7 installation with local TLS, a new database and administrator sign-in. Keep external activation, carrier calls and signed upgrade tests separate.
 - Use customer archives only for authorized local inspection and isolated restore qualification. Keep unknown builds gated, imported trunks disabled and unsupported objects visible in Restore Report. Compare credentials and media privately.
@@ -15,7 +15,9 @@ Updated **20 December 2026**. Start with this guide, then read the part of the [
 
 The complete Windows Server 2025 x64 installer is tagged `windows-v1.0.35` at `fb51617d171d6bc85852866a9975f301248dc9c1`. [Install](docs/installing-windows-1.0.35.md) · [Qualification](docs/release-windows-1.0.35-qualification.md)
 
-Keep the Windows signed channel separate. The test desktop retained its working installation. Use a disposable server to reproduce the full clean setup. See the [Windows ledger](docs/debian-windows-sync.md) before scheduling real carrier calls, external registration or an in-place release.
+The [signed Windows update](https://github.com/embire2/openwebpbx/releases/tag/windows-update-v1.0.35) is sequence `1797875003` with a direct step from 1.0.29. Keep the five earlier signed steps and both independent platform feeds intact. The update ZIP carries the in-place migration helper. Its hash differs from the clean installer of the same name. [Upgrade and recovery checks](docs/release-windows-1.0.35-qualification.md#signed-update-and-recovery) · [Windows ledger](docs/debian-windows-sync.md)
+
+The first operator rollback check refused an unverifiable process chain before making changes. The independent administrator test restored the sealed 1.0.29 baseline on Windows Server 2025. Preserve the ancestry check and the distinction between a controlled operator rollback and automatic recovery from an interrupted upgrade.
 
 ## Hosted Debian 1.0.35
 
@@ -35,9 +37,9 @@ BizVoIP's Porta connector is on Hosted Main with carrier provisioning paused. Th
 
 | Component | Current state | Reference |
 | --- | --- | --- |
-| Hosted PBX at `call.openweb.co.za` | Application, native Core and updater **1.0.35**. Nine registrations and 27 protected table comparisons passed. | [Verification](docs/release-1.0.35-local-qualification.md) |
+| Hosted PBX at `call.openweb.co.za` | At the public **1.0.35** checkpoint the application, native Core and updater matched. Nine registrations and 27 protected table comparisons passed. | [Verification](docs/release-1.0.35-local-qualification.md) |
 | Debian PBX server | Public **1.0.35** standalone installer for Debian 13 amd64. Signed offer **1.0.31** from 1.0.27. | [Install](docs/installing-1.0.35.md) · [Qualification](docs/release-1.0.35-qualification.md) |
-| Windows PBX server | Public **1.0.35** standalone for Windows Server 2025 x64 with Desktop Experience. Existing Windows 1.0.27 installations can choose the signed 1.0.29 update from the Dashboard or Software Updates. | [Install](docs/installing-windows-1.0.35.md), [qualification](docs/release-windows-1.0.35-qualification.md) |
+| Windows PBX server | Public **1.0.35** standalone for Windows Server 2025 x64 with Desktop Experience. Software Updates offers 1.0.35 from 1.0.29. Older eligible releases follow the ordered path. | [Install](docs/installing-windows-1.0.35.md), [qualification](docs/release-windows-1.0.35-qualification.md) |
 | Android Free Phone | Public **1.0.19** APK. Google Play publication is pending. | [Android setup](docs/android.md), [tenant addresses](docs/android-tenant-addresses-1.0.18.md) |
 | Windows Free Phone | In development on its own branch. Separate from the working Windows server manager. | [Client plan](docs/windows-client-plan.md) |
 

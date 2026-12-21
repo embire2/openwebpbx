@@ -1,16 +1,18 @@
 # Windows Server updates
 
-## Windows 1.0.35 standalone and 1.0.29 signed update
+## Windows 1.0.35
 
-On a clean Windows Server 2025 x64 machine with Desktop Experience, use the
-complete Windows 1.0.35 installer. Existing servers keep the signed 1.0.29 channel. On an existing Windows 1.0.27 server,
-use **Update Now** in the Dashboard banner or **Admin → System → Updates**.
-The direct signed step passed on an existing test PBX. Windows stable feed
-sequence `1795355947` retains the earlier ordered steps. Check the supported
-route for an earlier release before proceeding.
-[Standalone installer](installing-windows-1.0.35.md) ·
-[Signed update evidence](release-windows-1.0.29-qualification.md#signed-upgrade-from-windows-1027) ·
-[Earlier upgrade paths](windows-upgrade-path-repair.md)
+| Installed version | What to do |
+| --- | --- |
+| No PBX | Use the [standalone installer](installing-windows-1.0.35.md) for Windows Server 2025 x64 with Desktop Experience. |
+| 1.0.35 | Check the installed version in **Admin → System → Updates**. No reinstall is needed. |
+| 1.0.29 | Choose **Update Now** for 1.0.35. |
+| 1.0.27 | Follow the signed 1.0.29 step first, then the 1.0.35 step. Verify each version after installation. |
+| 1.0.20–1.0.23 | Check the [ordered updater repair](windows-upgrade-path-repair.md) before starting. Original updaters can require a one-time repair. |
+
+The [Windows stable feed](https://github.com/embire2/openwebpbx/releases/tag/windows-update-v1.0.35) uses sequence `1797875003`. The six steps end with 1.0.29 → 1.0.35. Keep an encrypted backup and store its password separately. Allow space for the complete download, staging area and recovery copy.
+
+The updater checks the release signature, exact package identity and installation requirements. Use its **Update Now** command on an existing PBX. The clean installation ZIP has the same name and a separate checksum. The [qualification record](release-windows-1.0.35-qualification.md#signed-update-and-recovery) lists both.
 
 <!-- WINDOWS22-CURRENT-STATUS-BEGIN -->
 ## Earlier Windows 1.0.22 evidence
