@@ -51,3 +51,57 @@ public static class OpenWebTestCopyLock {
  if($LASTEXITCODE -ne 0){throw 'A repeated copy changed the mirror.'}
  Write-Host 'Verified native copy, permanent lock refusal, private diagnostics, transient lock recovery and successful repeat.'
 }finally{Remove-Item -LiteralPath $work -Recurse -Force}
+
+# Check the installed task selection without changing any machine task.
+& {
+ $node=$ast.Find({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq 'Wait-OpenWebBackupRuntime'},$true)
+ if(!$node -or $node.Extent.Text -match 'Stop-(Process|ScheduledTask)'){throw 'The worker drain must not terminate running jobs.'}
+ . ([scriptblock]::Create($node.Extent.Text))
+ $private=Join-Path ([IO.Path]::GetTempPath()) ('openweb-runtime-'+[Guid]::NewGuid().ToString('N'))
+ $null=New-Item -ItemType Directory -Path $private
+ $root='C:\OpenWebPBX'
+ $lock=[IO.File]::Open((Join-Path $private 'upgrade.lock'),'CreateNew','ReadWrite','None')
+ try{
+  $name='OpenWebPBX-Backups'
+  $job=[pscustomobject]@{TaskName=$name;TaskPath='\';Principal=@{UserId='SYSTEM'};Settings=@{Enabled=$true};
+   Actions=@([pscustomobject]@{Execute="$root\backup-runtime\python.exe";Arguments='-I "C:\OpenWebPBX\tools\backups.py" worker';WorkingDirectory="$root\tools"})}
+  $state=@{disabled=0;polls=0;checked=0}
+  $running=[pscustomobject]@{Enabled=$false}
+  $running|Add-Member ScriptMethod GetInstances {param($flags) $state.polls++;return [pscustomobject]@{Count=[int]($state.polls -eq 1)}}
+  $folder=[pscustomobject]@{}
+  $folder|Add-Member ScriptMethod GetTask {param($taskName)if($taskName -cne 'OpenWebPBX-Backups'){throw 'Unexpected task.'};return $running}
+  $service=[pscustomobject]@{}
+  $service|Add-Member ScriptMethod Connect {}
+  $service|Add-Member ScriptMethod GetFolder {param($path)if($path -cne '\'){throw 'Unexpected task folder.'};return $folder}
+  function Assert-OpenWebRecoveryLock($MaintenanceLock,$StateRoot){
+   if(![object]::ReferenceEquals($MaintenanceLock,$lock) -or $StateRoot -cne $private){throw 'Missing test lock.'}
+   $state.checked++
+  }
+  function Get-ScheduledTask($TaskPath,$ErrorAction) {
+   if($TaskPath -cne '\'){throw 'Wrong task path.'}
+   [pscustomobject]@{TaskName='Another application'}
+   $job
+  }
+  function Disable-ScheduledTask($InputObject,$ErrorAction){
+   if(![object]::ReferenceEquals($InputObject,$job)){throw 'Foreign task selected.'}
+   $state.disabled++
+  }
+  function New-Object($ComObject){if($ComObject -cne 'Schedule.Service'){throw 'Unexpected object.'};return $service}
+  function Get-CimInstance($ClassName,$Filter,$OperationTimeoutSec,$ErrorAction){
+   if($ClassName -ne 'Win32_Process' -or $Filter -ne "Name='python.exe'"){throw 'Unexpected process query.'}
+   [pscustomobject]@{ExecutablePath=if($state.polls -eq 2){"$root\backup-runtime\python.exe"}else{'C:\Other\python.exe'}}
+  }
+  '{"schema":1,"Tasks":{"OpenWebPBX-Backups":{"Exists":true,"Enabled":true}}}'|Set-Content (Join-Path $private 'support-state.json') -Encoding UTF8
+  Wait-OpenWebBackupRuntime -Backup $private -MaintenanceLock $lock
+  if($state.disabled -ne 1 -or $state.polls -ne 3 -or $state.checked -ne 1){throw 'The scheduled worker or its mapped Python process was not drained.'}
+  $job.Settings.Enabled=$false
+  Wait-OpenWebBackupRuntime -Backup $private -MaintenanceLock $lock
+  if($state.disabled -ne 1){throw 'An already disabled worker was changed.'}
+  $job.Settings.Enabled=$true
+  $job.Actions[0].Execute='C:\Other\python.exe'
+  $denied=$false
+  try{Wait-OpenWebBackupRuntime -Backup $private -MaintenanceLock $lock}catch{$denied=$_.Exception.Message -like '*unexpected owner or action*'}
+  if(!$denied -or $state.disabled -ne 1){throw 'An unowned runtime task was accepted.'}
+  Write-Host 'Verified scoped worker pause, active worker and child drain, disabled settings and foreign task refusal.'
+ }finally{$lock.Dispose();Remove-Item -LiteralPath $private -Recurse -Force}
+}

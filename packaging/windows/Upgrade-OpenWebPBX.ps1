@@ -542,11 +542,70 @@ function VerifyBackup([string]$Backup) {
  }
  if(!$manifest.files.'database.dump' -or !$manifest.files.'installation.json'){throw 'The recovery backup is incomplete.'}
 }
+function Wait-OpenWebBackupRuntime {
+ param([Parameter(Mandatory)][string]$Backup,[Parameter(Mandatory)][IO.FileStream]$MaintenanceLock)
+ # A scheduled process can have Python mapped for its entire 30-second
+ # maintenance-lock wait. Operator rollback starts with recurring jobs enabled.
+ # Pause new starts first. Never kill a backup or a system Python process.
+ $inventory=Join-Path $Backup 'support-state.json'
+ if(!(Test-Path -LiteralPath $inventory -PathType Leaf)){return} # Older sealed backups without support state.
+ Assert-OpenWebRecoveryLock -MaintenanceLock $MaintenanceLock -StateRoot $private
+ $saved=Get-Content -LiteralPath $inventory -Encoding UTF8 -Raw|ConvertFrom-Json
+ if($saved.schema -ne 1 -or $saved.Tasks -isnot [pscustomobject]){throw 'The support task inventory is invalid.'}
+ $python=Join-Path $root 'backup-runtime\python.exe'
+ $workers=[ordered]@{
+  'OpenWebPBX-Backups'='-I "C:\OpenWebPBX\tools\backups.py" worker'
+  'OpenWebPBX-TenantDomains'='-I -B "C:\OpenWebPBX\tools\tenant-domains.py"'
+  'OpenWebPBX-Onboarding'='-I -B "C:\OpenWebPBX\tools\onboarding.py" --tick'
+  'OpenWebPBX-Protection'='-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "C:\OpenWebPBX\tools\Protection-Worker.ps1"'
+ }
+ $owned=@()
+ foreach($task in Get-ScheduledTask -TaskPath '\' -ErrorAction Stop){
+  $name=$task.TaskName
+  if(!$workers.Contains($name)){continue}
+  # Restore-OpenWebSupport replays only jobs in this verified inventory,
+  # including explicit disabled settings and jobs absent on the old version.
+  $item=$saved.Tasks.PSObject.Properties[$name]
+  if(!$item){continue}
+  $exe=if($name -eq 'OpenWebPBX-Protection'){"$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"}else{$python}
+  $actions=@($task.Actions)
+  if($item.Value.Exists -isnot [bool] -or $item.Value.Enabled -isnot [bool] -or
+     $task.TaskPath -cne '\' -or $task.Principal.UserId -notin 'SYSTEM','S-1-5-18' -or
+     $actions.Count -ne 1 -or $actions[0].Execute -ine $exe -or
+     $actions[0].Arguments -cne $workers[$name] -or $actions[0].WorkingDirectory -ine "$root\tools"){
+   throw 'A scheduled backup runtime task has an unexpected owner or action.'
+  }
+  $owned+=$task
+ }
+ foreach($task in $owned){
+  if($task.Settings.Enabled){Disable-ScheduledTask -InputObject $task -ErrorAction Stop|Out-Null}
+ }
+ $scheduler=New-Object -ComObject Schedule.Service
+ $scheduler.Connect()
+ $folder=$scheduler.GetFolder('\')
+ $timer=[Diagnostics.Stopwatch]::StartNew()
+ do{
+  $busy=$false
+  foreach($task in $owned){
+   $registered=$folder.GetTask($task.TaskName)
+   if($registered.Enabled){throw 'A backup runtime job was enabled during maintenance.'}
+   if($registered.GetInstances(0).Count -gt 0){$busy=$true}
+  }
+  if(!$busy){
+   $mapped=@(Get-CimInstance Win32_Process -Filter "Name='python.exe'" -OperationTimeoutSec 5 -ErrorAction Stop |
+       Where-Object { $_.ExecutablePath -ieq $python })
+   if(!$mapped.Count){return}
+  }
+  if($timer.Elapsed.TotalSeconds -ge 75){throw 'A PBX background worker still uses the backup runtime. Wait for the job to finish before retrying recovery.'}
+  Start-Sleep -Milliseconds 500
+ }while($true)
+}
 function RestorePbx([string]$Backup) {
  if (!(Test-Path "$Backup\complete.json")) { throw 'The selected backup is incomplete.' }
  VerifyBackup $Backup
  . (Join-Path $script:recoveryCodeRoot 'PhoneHealth-Security.ps1')
  Stop-OpenWebHealthTask -MaintenanceLock $lock -Disable
+ Wait-OpenWebBackupRuntime -Backup $Backup -MaintenanceLock $lock
  # Restore the separate original20 compatibility ACL before-image while the
  # current helper paths still exist; unchanged mirrors restore original bytes.
  if(($RestoreBackup -or $script:operatorRollback) -and (Get-Content -LiteralPath (Join-Path $Backup 'complete.json') -Raw|ConvertFrom-Json).version -ceq '1.0.20'){Restore-OpenWeb20GreetingCompatibility -Backup $Backup -OperatorRollback}
@@ -858,6 +917,7 @@ try {
  & "$payload\Install-Meet.ps1" -PackageRoot $payload -MaintenanceLock $lock
  & "$payload\Install-Dtls.ps1" -PackageRoot $payload -MaintenanceLock $lock
  Run "$root\php\php.exe" @("$payload\configure-music.php","$payload\music","$root\web","$switch\conf\vars.xml")
+ Wait-OpenWebBackupRuntime -Backup $backup -MaintenanceLock $lock
  & "$payload\Install-Backups.ps1" -PackageRoot $payload -DeferRestart -UpgradeLockHeld
  & "$payload\Install-Reseller.ps1" -PackageRoot $payload -DeferRestart -UpgradeLockHeld
  & "$payload\Install-MailQueue.ps1" -PackageRoot $payload -DeferStart -MaintenanceLock $lock
