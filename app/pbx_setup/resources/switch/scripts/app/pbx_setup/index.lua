@@ -236,7 +236,14 @@ run_outbound=function(number,owner)
             if mode=='mobile' then timeout=math.min(timeout,math.max(0,(tonumber(session:getVariable('openweb_mobile_deadline')) or 0)-os.time())) end
             if timeout<=0 then session:hangup('NO_ANSWER');return end
             local claim,rejection
-            contact,claim,rejection=hosted_outbound.prepare(db,api,domain,plan,canonical,contact,observation and observation.leg)
+            -- Never charge an outside caller just because their CLI matches
+            -- a local extension. A forwarded call belongs to its route owner.
+            local payer=not emergency and (owner or authenticated_user) and config.users[origin] or nil
+            if not emergency and ((authenticated_user and not owner) or mode=='mobile') and not payer then
+                session:hangup('CALL_REJECTED');return
+            end
+            contact,claim,rejection=hosted_outbound.prepare(db,api,domain,plan,canonical,contact,
+                observation and observation.leg,payer,number)
             if not contact then
                 attempts.finish(db,observation,rejection or 'CALL_REJECTED',nil,nil,false,session:ready(),false)
                 session:hangup(rejection or 'CALL_REJECTED');return

@@ -1691,6 +1691,8 @@ def _restore(source, password, settings, *, dry_run=False, confirm_database=None
                 atomic_copy(extracted / 'mobile-push/file', notification_fallback, mode=0o600)
             apply_voicemail_policy(settings)
             apply_mobile_schema(settings)
+            minutes = ordinary(WEB_VERSION.parent / 'app/pbx_setup/resources/user-minutes.sql')
+            query(settings, minutes.read_text(encoding='utf-8'))
             restore_meeting(settings)
             if meeting_proxy:
                 reload_meeting_proxy()

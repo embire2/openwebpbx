@@ -90,6 +90,18 @@ Download [the complete OpenAPI document](../website/public/api-openapi-v2.json).
 
 Named actions use `/pbx/{domain_uuid}/actions/{name}`. Their HTTP verb and permissions appear in the OpenAPI document and `GET /` catalogue. POST bodies use the dashboard's validated business fields, including explicit `id`, `number`, `trunk`, `action` and confirmation fields where relevant. These are forms/commands rather than unrestricted JSON merge patches: send the complete settings you intend to save. Public configuration reads are safe projections, not a private backup or an unredacted round-trip document.
 
+## Calling minutes
+
+Use `GET /pbx/{domain_uuid}/extension-minutes/{number}` with `pbx:read` to retrieve both limits, the PBX time zone, the current month, the next reset date and `usage` by category. Each category returns `used_seconds`, `remaining_seconds` and `in_use`. Remaining seconds are null for an unlimited allowance.
+
+Use `POST` on the same path with `pbx:write` to change one or both limits. A missing property keeps its current value. This request sets 120 national minutes and restores the international default.
+
+```json
+{"national_minutes":120,"international_minutes":null}
+```
+
+The same fields work when creating or editing a user. Send a whole number from 0 through 999999 or null for unlimited. Zero blocks the category. Any positive value requires a valid email for the user’s 80%, 95% and 100% alerts. [Monthly counting and renewal](user-calling-minutes.md)
+
 ## Packages and resource orders
 
 For a new hosted subscription, read `GET /commerce/plans` and choose an available plan. Submit the signup to `POST /registrations` and confirm the emailed code at `POST /registrations/confirm`. The response includes a two-hour registration bearer for status and checkout. `POST /registrations/session` issues a new bearer after sign-in. Read `GET /registrations/{tenant_uuid}` for the assigned numbers, PBX address and enabled billing options. An empty object at `POST /registrations/{tenant_uuid}/checkout` starts PayPal. To choose enabled Paymento checkout send `{"provider":"paymento"}`. The status endpoint reports payment and provisioning separately. [Hosted contract and examples](https://openwebpbx.com/api-docs#administration-v2)

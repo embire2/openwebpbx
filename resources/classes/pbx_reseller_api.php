@@ -45,7 +45,7 @@ class pbx_reseller_api {
     private pbx_access_keys $keys;
     private array $key=[];
     public const RESOURCES=['users'=>['users','user'],'trunks'=>['trunks','trunk'],'departments'=>['departments','department'],'office-hours'=>['departments','hours'],'queues'=>['queues','queue'],'ring-groups'=>['ring_groups','ring_group'],'receptionists'=>['receptionists','receptionist'],'outgoing-rules'=>['outbound_rules','outbound'],'dids'=>['inbound_rules','incoming'],'scripts'=>['scripts','script']];
-    public const EXTENSION_SETTINGS=['extension-forwarding','extension-voicemail','extension-recording','extension-office-routing'];
+    public const EXTENSION_SETTINGS=['extension-forwarding','extension-voicemail','extension-recording','extension-office-routing','extension-minutes'];
     /** The operation catalogue is also the source of the public OpenAPI document. */
     public const OPERATIONS=[
         'overview'=>['GET','pbx:read','PBX configuration, with secrets and server paths removed'],
@@ -166,7 +166,7 @@ class pbx_reseller_api {
     public static function publicConfig(array $config): array {
         $out=array_intersect_key($config,array_flip(['realm','timezone','origin','company_name','phone_domain','number_country_code','caller_id_name','caller_id_number','users','trunks','queues','ring_groups','receptionists','departments','inbound_rules','outbound_rules','contacts','specials','scripts']));
         $fields=[
-            'users'=>['number','name','first_name','last_name','email','enabled','extension_uuid','voicemail_uuid','voicemail_enabled','voicemail_email','voicemail_delete','greeting_id','status','office_routing','forwarding','departments','groups','caller_id','caller_id_name','caller_id_number','outbound_caller_id_number','outbound_caller_id_name','mobile','mobile_number','ring_timeout','timeout','recording','recording_mode','use_group_hours','office_hours','out_of_office','phone_model','profiles','profile','internal_after_hours','auto_status','record_calls','outbound_caller_id','department','greetings'],
+            'users'=>['number','name','national_minutes','international_minutes','first_name','last_name','email','enabled','extension_uuid','voicemail_uuid','voicemail_enabled','voicemail_email','voicemail_delete','greeting_id','status','office_routing','forwarding','departments','groups','caller_id','caller_id_name','caller_id_number','outbound_caller_id_number','outbound_caller_id_name','mobile','mobile_number','ring_timeout','timeout','recording','recording_mode','use_group_hours','office_hours','out_of_office','phone_model','profiles','profile','internal_after_hours','auto_status','record_calls','outbound_caller_id','department','greetings'],
             'trunks'=>['id','number','name','gateway_uuid','enabled','register','proxy','outbound_proxy','registrar','transport','port','allowed_ips','did_numbers','numbers','main_number','caller_id','caller_id_name','caller_id_number','options','provider','provider_name','auth_type','description','host','type','auth_mode','realm','expires','limit','dids','source_field','allowed_ips_source','provider_port_auto','codecs','sip_cid_type','has_credentials'],
             'scripts'=>['number','name','type','description','enabled','dialplan_uuid'],
         ];

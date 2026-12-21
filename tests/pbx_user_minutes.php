@@ -1,0 +1,224 @@
+<?php
+/** Isolated PostgreSQL 18+ fixture. No phone, mail transport or customer database is used. */
+if (PHP_SAPI!=='cli') exit(2);
+$dsn=getenv('OPENWEBPBX_TEST_PG_DSN');
+if (!$dsn || !str_starts_with($dsn,'pgsql:')) throw new RuntimeException('Provide a disposable OPENWEBPBX_TEST_PG_DSN.');
+$root=dirname(__DIR__);
+require $root.'/resources/functions.php';
+spl_autoload_register(static function(string $name) use ($root): void {
+    $path=$root.'/resources/classes/'.$name.'.php';
+    if (is_file($path)) require_once $path;
+});
+class minute_admin extends pbx_admin {
+    protected function changed(?string $trunk=null,?string $queue=null): void {}
+    protected function engine(string $command): string {return '+OK';}
+}
+class minute_staff extends pbx_staff_access {
+    public function active(): bool {return true;}
+    public function owner(): bool {return false;}
+    public function validateEdit(string $type,string $key,array $in,array $c): void {}
+}
+$database=new stdClass;
+$db=new PDO($dsn,getenv('PGUSER')?:null,getenv('PGPASSWORD')?:null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+$schema='pbx_minute_test_'.bin2hex(random_bytes(6));
+$checks=0;
+$check=static function($result,string $label) use (&$checks): void {
+    if (!$result) throw new RuntimeException($label);
+    $checks++;
+};
+$reject=static function(callable $action,string $label,string $exception=InvalidArgumentException::class) use ($check): void {
+    try { $action(); } catch (Throwable $e) { if ($e instanceof $exception) { $check(true,$label);return; } throw $e; }
+    $check(false,$label);
+};
+$q=static function(string $sql,array $params=[]) use ($db): PDOStatement {
+    $s=$db->prepare($sql);$s->execute($params);return $s;
+};
+try {
+    $db->exec("create schema $schema;set search_path to $schema;set time zone 'UTC'");
+    $db->exec(<<<'SQL'
+        create table v_domains(domain_uuid uuid primary key,domain_enabled boolean default true,domain_name text default 'minutes.invalid');
+        create table v_users(user_uuid uuid,domain_uuid uuid,user_enabled boolean);
+        create table v_user_groups(user_uuid uuid,group_uuid uuid,domain_uuid uuid);
+        create table v_group_permissions(group_uuid uuid,domain_uuid uuid,permission_name text,permission_assigned boolean);
+        create table v_pbx_access_keys(key_uuid uuid,parent_key_uuid uuid,owner_user_uuid uuid,domain_uuid uuid,tenant_uuid uuid,
+            scopes jsonb,token_hash text,revoked_at timestamptz,expires_at timestamptz default 'infinity',
+            last_used_at timestamptz,last_used_ip inet,request_window timestamptz default now(),request_count integer default 0);
+        create table v_pbx_reseller_audit(event_uuid uuid,actor_uuid uuid,tenant_uuid uuid,domain_uuid uuid,event_type text,details jsonb);
+        create table v_pbx_restore(domain_uuid uuid primary key,config jsonb);
+        create table v_pbx_tenants(tenant_uuid uuid,enabled boolean,owner_user_uuid uuid);
+        create table v_pbx_services(tenant_uuid uuid,domain_uuid uuid);
+        create table v_extensions(extension_uuid uuid,domain_uuid uuid,extension text,number_alias text,password text,
+            effective_caller_id_number text,accountcode text,user_context text,dial_domain text,enabled boolean,
+            call_timeout integer,max_registrations int,extension_type text,effective_caller_id_name text,
+            directory_first_name text,directory_last_name text,outbound_caller_id_number text);
+        create table v_voicemails(voicemail_uuid uuid,domain_uuid uuid,voicemail_id text,voicemail_password text,
+            voicemail_enabled boolean,voicemail_tutorial boolean,voicemail_recording_options boolean,
+            voicemail_recording_instructions boolean,voicemail_mail_to text,voicemail_description text,
+            voicemail_file text,voicemail_local_after_email boolean);
+        create table v_ring_groups(domain_uuid uuid,ring_group_extension text);
+        create table v_call_center_queues(domain_uuid uuid,queue_extension text);
+        create table v_ivr_menus(domain_uuid uuid,ivr_menu_extension text);
+        create table v_dialplans(dialplan_uuid uuid,domain_uuid uuid,dialplan_name text,dialplan_number text,
+            dialplan_context text,dialplan_order int,dialplan_continue boolean,dialplan_enabled boolean,
+            dialplan_xml text,dialplan_description text);
+        create table v_email_queue(email_queue_uuid uuid primary key,domain_uuid uuid,hostname text,email_date timestamptz,
+            email_from text,email_to text,email_subject text,email_body text,email_status text);
+        SQL);
+    $migration=file_get_contents($root.'/app/pbx_setup/resources/user-minutes.sql');
+    $db->exec($migration);$db->exec($migration);
+    $own=uuid();$foreign=uuid();$tenant=uuid();
+    $config=['realm'=>'minutes.invalid','timezone'=>'Africa/Johannesburg','users'=>[],'departments'=>[],'trunks'=>[],
+        'queues'=>[],'ring_groups'=>[],'receptionists'=>[],'scripts'=>[],'specials'=>[]];
+    foreach ([$own,$foreign] as $domain) {
+        $q('insert into v_domains(domain_uuid) values(?)',[$domain]);
+        $q('insert into v_pbx_restore values(?,?::jsonb)',[$domain,json_encode($config)]);
+    }
+    $q('insert into v_pbx_tenants values(?,true)',[$tenant]);
+    $q('insert into v_pbx_services values(?,?)',[$tenant,$own]);
+    $_SESSION=['authorized'=>true,'user_uuid'=>uuid(),'domain_uuid'=>$own,'domain_name'=>'minutes.invalid','permissions'=>[]];
+    $admin=new minute_admin($db);
+    $input=['name'=>'Demo User','enabled'=>'1','voicemail_enabled'=>'1','email'=>'user@minutes.invalid'];
+    $read=static fn()=>$admin->extensionSettings('minutes','1000',[],false);
+    $save=static fn($in)=>$admin->extensionSettings('minutes','1000',$in,true);
+    $check($admin->save('user','new',$input)==='1000','A user with no policy is available');
+    $initial=$read();
+    $check($initial['national_minutes']===null && $initial['international_minutes']===null,'Unlimited in both pools by default');
+    $check($initial['usage']['national']['remaining_seconds']===null,'Unlimited has no balance');
+    $admin->save('user','1000',['email'=>'']+$input);
+    $check($admin->config()['users']['1000']['email']==='','Unlimited users do not require an email');
+    $admin->save('user','1000',$input);
+    $check($admin->save('user','new',$input+['national_minutes'=>'30','international_minutes'=>'0'])==='1001','New user with explicit caps');
+    $check($admin->extensionSettings('minutes','1001',[],false)['international_minutes']===0,'Zero blocks a pool');
+    $reject(fn()=>$admin->save('user','new',['name'=>'No address','national_minutes'=>5]),'A positive limit needs an address');
+    $check(count($admin->config()['users'])===2 && (int)$q('select count(*) from v_extensions')->fetchColumn()===2,'Invalid new user rolled back');
+    $x=$admin->config()['users']['1000']['extension_uuid'];
+    $second=$admin->config()['users']['1001']['extension_uuid'];
+    $password=$q('select password from v_extensions where extension_uuid=?',[$x])->fetchColumn();
+    $reject(fn()=>$admin->save('user','1000',$input+['national_minutes_mode'=>'limited']),'A limited pool requires a value');
+    $reject(fn()=>$admin->save('user','1000',$input+['international_minutes_mode'=>'bogus']),'Unknown mode');
+    foreach (['',false,true,1.5,[],'+2','-3','0.5','1e2','1000000'] as $invalid)
+        $reject(fn()=>$save(['national_minutes'=>$invalid]),'Reject non-integer or out-of-range allowance');
+    $reject(fn()=>$save(['used_seconds'=>0]),'No counter edits');
+    $reject(fn()=>$admin->extensionSettings('minutes','2000',[],false),'No foreign user',OutOfBoundsException::class);
+    $admin->save('user','1000',$input+['national_minutes_mode'=>'limited','national_minutes'=>'1','international_minutes_mode'=>'unlimited']);
+    $check($read()['national_minutes']===1 && $read()['international_minutes']===null,'Owner can limit national only');
+    $actor=$_SESSION['user_uuid'];$group=uuid();
+    $q('insert into v_users values(?,?,true)',[$actor,$own]);
+    $q('insert into v_user_groups values(?,?,?)',[$actor,$group,$own]);
+    foreach (['extension_edit','gateway_edit','pbx_api_key_manage'] as $permission)
+        $q('insert into v_group_permissions values(?,?,?,true)',[$group,$own,$permission]);
+    $createKey=static function(array $scopes) use ($actor,$own,$q): string {
+        $token='owpbx_'.bin2hex(random_bytes(16)).'_'.bin2hex(random_bytes(32));
+        $q('insert into v_pbx_access_keys(key_uuid,owner_user_uuid,domain_uuid,scopes,token_hash) values(?,?,?,?,?)',
+            [uuid(),$actor,$own,json_encode($scopes),hash('sha256',$token)]);
+        return 'Bearer '.$token;
+    };
+    $reader=$createKey(['pbx:read']);$writer=$createKey(['pbx:read','pbx:write']);
+    $api=new pbx_reseller_api($db);
+    $endpoint='/pbx/'.$own.'/extension-minutes/1000';
+    $request=static fn($method,$key,$data=[],$path=null)=>$api->handle($method,$path??$endpoint,$data,$key,'192.0.2.81');
+    $check($request('GET',$reader)===$read(),'The scoped API returns the same balances');
+    $reject(fn()=>$request('POST',$reader,['national_minutes'=>0]),'A read key cannot write',pbx_api_access_denied::class);
+    $reject(fn()=>$request('POST',$writer,['national_minutes'=>1],'/pbx/'.$foreign.'/extension-minutes/1000'),'No writes across tenants',pbx_api_access_denied::class);
+    $status=$request('POST',$writer,['international_minutes'=>2]);
+    $check($request('GET',$reader,[],'/pbx/'.$own.'/users/1000')['international_minutes']===2,'GET users includes selected minutes');
+    $q('update v_pbx_access_keys set revoked_at=now()');
+    $reject(fn()=>$request('GET',$reader),'Revoked key refused',pbx_api_access_denied::class);
+    $check($status['national_minutes']===1 && $status['international_minutes']===2,'Partial API change preserves the other pool');
+    $admin->save('user','1000',$input);
+    $check($read()===$status,'An older user form preserves both pools');
+    $reject(fn()=>$admin->save('user','1000',['email'=>'']+$input),'Cannot remove a required email');
+    $staff=new minute_admin($db,new minute_staff($db));
+    $reject(fn()=>$staff->save('user','1000',$input+['national_minutes_mode'=>'unlimited']),'Restricted admin cannot submit a hidden control',pbx_staff_denied::class);
+    $reject(fn()=>$staff->extensionSettings('minutes','1000',['international_minutes'=>null],true),'Restricted admin cannot lift caps',pbx_staff_denied::class);
+    $reject(fn()=>$staff->extensionSettings('minutes','1000',[],false),'Restricted access cannot see balances',pbx_staff_denied::class);
+    $check($status===$read() && $q('select password from v_extensions where extension_uuid=?',[$x])->fetchColumn()===$password,'Preserve settings and SIP identity');
+    $check($q("select openweb_user_minutes_period('Africa/Johannesburg','2026-12-31 21:59:59+00')")->fetchColumn()==='2026-12-01','Last second in the old month');
+    $check($q("select openweb_user_minutes_period('Africa/Johannesburg','2026-12-31 22:00:00+00')")->fetchColumn()==='2027-01-01','Johannesburg month boundary precedes UTC midnight');
+    $check($q("select openweb_user_minutes_period('UTC','2026-12-31 22:00:00+00')")->fetchColumn()==='2026-12-01','Independent PBX time zones');
+    $reserve=static function(string $pool='national',?string $d=null,?string $id=null,string $n='1000') use ($q,$own,$x): array {
+        $params=[$d??$own,$id??$x,$n,$pool,uuid(),uuid()];
+        $row=$q('select * from openweb_user_minutes_reserve(?,?,?,?,?,?)',$params)->fetch(PDO::FETCH_ASSOC);
+        return [$row['decision'],(int)$row['allowed_seconds'],[$params[0],$params[4],$params[5]]];
+    };
+    $answer=static fn(array $leg)=>$q('select allowed_seconds from openweb_user_minutes_answer(?,?,?)',$leg)->fetchColumn();
+    $finish=static fn(array $leg)=>$q('select openweb_user_minutes_finish(?,?,?)',$leg)->fetchColumn();
+    $elapse=static fn(array $leg,float $seconds)=>$q("update v_pbx_user_minutes set answered_at=clock_timestamp()-(?::numeric * interval '1 second') where lease_uuid=?",[$seconds,$leg[1]]);
+    $check($reserve('international',$own,$second,'1001')[0]==='exhausted','Zero refuses provider admission');
+    $check($reserve('national',$foreign)[0]==='unavailable','No admission across domains');
+    $check($reserve('national',$own,$second)[0]==='unavailable','No substituted user identity');
+    $check($reserve('premium')[0]==='unavailable','No unknown categories');
+    $db->beginTransaction();
+    [$decision,$remaining,$first]=$reserve();
+    $check($decision==='admitted' && $remaining===60,'One minute reserves sixty seconds');
+    $peer=new PDO($dsn,getenv('PGUSER')?:null,getenv('PGPASSWORD')?:null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+    $peer->exec("set search_path to $schema;set lock_timeout='150ms'");
+    $race=$peer->prepare("select decision from openweb_user_minutes_reserve(?,?,?,?,?,?)");
+    $raceParams=[$own,$x,'1000','national',uuid(),uuid()];
+    try { $race->execute($raceParams);$check(false,'Simultaneous reservation was not serialized'); }
+    catch (PDOException $error) { $check($error->getCode()==='55P03','Competing transaction takes the same lock'); }
+    $db->commit();
+    $race->execute($raceParams);$check($race->fetchColumn()==='busy','Parallel call cannot double-spend');
+    [$result,$seconds,$other]=$reserve('international');
+    $check($result==='admitted' && $seconds===120,'Different categories remain independent');
+    $check($finish($other) && $finish($first) && !$finish($first),'Duplicate completion does not repeat a debit');
+    $check($read()['usage']['national']['used_seconds']===0 && pbx_user_minutes::queueAlerts($db)===0,'No ring-time charge or alert');
+    [$decision,$remaining,$midnight]=$reserve();
+    $q("update v_pbx_user_minutes set period_start=(period_start-interval '1 month')::date,used_seconds=19,reserved_seconds=41 where lease_uuid=?",[$midnight[1]]);
+    $check($answer($midnight)===60,'A call ringing over midnight takes its full budget from the answer month');
+    $check((int)$q("select used_seconds from v_pbx_user_minutes where pool='national' order by period_start limit 1")->fetchColumn()===19,'The prior month retains its spend');
+    $q("update v_pbx_user_minutes set period_start=(period_start+interval '1 month')::date where lease_uuid=?",[$midnight[1]]);
+    $finish($midnight);
+    $check($read()['usage']['national']['used_seconds']===0,'Answer month accounting does not leak into another period');
+    $q("delete from v_pbx_user_minutes where pool='national'");
+    foreach ([[47.4,48,80],[8.5,57,95],[2.4,60,100]] as [$elapsed,$spent,$threshold]) {
+        [$result,$remaining,$claim]=$reserve();
+        $check($result==='admitted' && $read()['usage']['national']['in_use'],'Pending call has a reservation');
+        $check(!$answer([$foreign,$claim[1],$claim[2]]) && !$finish([$foreign,$claim[1],$claim[2]]),'Cross-domain events rejected');
+        $check($answer($claim)===$remaining && !$answer($claim),'Only the first answer arms the budget');
+        $elapse($claim,$elapsed);
+        $check($finish($claim) && !$finish($claim),'Exactly one debit for answered call');
+        $check($read()['usage']['national']['used_seconds']===$spent,'Charge connected seconds');
+        $check(pbx_user_minutes::queueAlerts($db)===1 && pbx_user_minutes::queueAlerts($db)===0,'Only one email per threshold');
+        $email=$q('select * from v_email_queue order by email_date desc limit 1')->fetch(PDO::FETCH_ASSOC);
+        $check($email['email_to']===$input['email'] && $email['email_from']==='' && $email['email_status']==='waiting'
+            && $email['domain_uuid']===$own && $email['hostname']===gethostname() && str_contains($email['email_subject'],$threshold.'%')
+            && str_contains($email['email_body'],'National All Network Calling Minutes'),'Use the existing system mail queue and exact extension address');
+    }
+    $check($reserve()[0]==='exhausted' && $read()['usage']['national']['remaining_seconds']===0,'Refuse another call at the limit');
+    [$result,$remaining,$leg]=$reserve('international');
+    $check($result==='admitted' && $answer($leg)===120,'International still available');
+    $elapse($leg,96.1);
+    $check(pbx_user_minutes::queueAlerts($db)===1 && pbx_user_minutes::queueAlerts($db)===0,'Long calls trigger the 80% alert during conversation');
+    $elapse($leg,126.0);
+    $check($finish($leg) && $read()['usage']['international']['used_seconds']===120,'Timer latency never charges beyond quota');
+    $q("alter table v_email_queue add constraint mock_failure check (false) not valid");
+    $reject(fn()=>pbx_user_minutes::queueAlerts($db),'Mail row failure is retryable',PDOException::class);
+    $q('alter table v_email_queue drop constraint mock_failure');
+    $q('update v_pbx_tenants set enabled=false');
+    $check(pbx_user_minutes::queueAlerts($db)===0,'Suspended tenant sends no alerts');
+    $q('update v_pbx_tenants set enabled=true');
+    $check(pbx_user_minutes::queueAlerts($db)===2 && pbx_user_minutes::queueAlerts($db)===0,'Queue all newly crossed levels exactly once');
+    $check((int)$q("select count(*) from v_email_queue where email_subject like '%International Calling Minutes%'")->fetchColumn()===3,'Three international alerts');
+    $check($save(['national_minutes'=>null])['national_minutes']===null,'Unlimit one pool');
+    $check($save(['national_minutes'=>2])['usage']['national']['remaining_seconds']===60,'Editing a cap preserves usage');
+
+    [$result,$remaining,$leg]=$reserve();$answer($leg);$elapse($leg,61);$finish($leg);
+    $check(pbx_user_minutes::queueAlerts($db)===0,'Editing a cap never resends the same threshold this month');
+    [$result,$remaining,$leg]=$reserve('national',$own,$second,'1001');
+    $answer($leg);$elapse($leg,1800);$finish($leg);
+    $check(pbx_user_minutes::queueAlerts($db)===3,'One completed call can cross every level');
+    $check((int)$q('select count(*) from v_email_queue')->fetchColumn()===9,'Two users and three separate pools');
+    $save(['national_minutes'=>10]);
+    $q("delete from v_pbx_user_minutes where extension_uuid=? and pool='national'",[$x]);
+    [$result,$remaining,$leg]=$reserve();$answer($leg);$elapse($leg,51.4);$finish($leg);
+    $save(['national_minutes'=>1]);
+    [$result,$remaining,$leg]=$reserve();
+    $check($remaining===8 && $finish($leg) && pbx_user_minutes::queueAlerts($db)===0,'An unanswered call never emits a notification after a limit change');
+    $check((int)$q('select count(*) from v_pbx_user_minutes where domain_uuid=?',[$foreign])->fetchColumn()===0,'No rows for other tenants');
+    $check($q("select config->'users' from v_pbx_restore where domain_uuid=?",[$foreign])->fetchColumn()==='[]','Foreign PBX unchanged');
+    echo "PASS $checks user minute admin, serial admission, scope, rollover, debit and queued email checks.\n";
+} finally {
+    if ($db->inTransaction()) $db->rollBack();
+    $db->exec("drop schema $schema cascade");
+}
