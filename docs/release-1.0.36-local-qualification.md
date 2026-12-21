@@ -29,6 +29,14 @@ A second check verified 609 application and runtime files, all eight service uni
 - A loopback-only switch registered software SIP endpoints and exercised the actual routing scripts from both the packaged source and the hosted installation. Internal and incoming calls rang with decoded audio in both directions. A busy route used no time. A simulated 503 triggered one backup provider attempt. Caller hold, hold audio and two-way media after resume passed.
 - The test verified both South African prefixes and both international forms on actual provider legs. Exhausted callers could still use internal and isolated simulated emergency routes. A separate unlimited user kept calling. The extended fixture also verified that a forwarded call used the forwarding extension's balance and stopped at exhaustion.
 
+## Timed calls and email thresholds
+
+One simulated subscriber made two simultaneous calls through FreeSWITCH with one national minute and one international minute. Each provider leg carried audio in both directions. The PBX refused a third call using either occupied allowance. The test used real elapsed time and the answer time recorded for each call.
+
+The mail dispatcher queued the 80% and 95% messages while each call was still connected. The server ended both calls at about a minute, charged exactly 60 seconds to each allowance and queued both 100% messages. A further dispatch produced zero messages. Neither redial reached the provider. The checks passed with a phone that sent audio during ringing and with a phone that waited for the answer.
+
+The first test assumed simultaneous answers and received three messages in one batch when the first call had already reached 95%. The corrected test uses each provider's own answer time. The early audio fixture also waits for both answer records and excludes ringback samples from its conversation test. A separate routing run sampled an initial packet burst too early. The repeat required a full second of sustained audio in both directions before evaluating the original packet rate and decoded tones.
+
 ## Clean Debian 13 installation
 
 The owner-designated test host booted an isolated Debian 13 amd64 guest with an empty application state, a local package cache and loopback networking. The exact archive passed its checksum and preflight before setup. Installation took 1,205 seconds. The installer created a local PBX database and the six core services started. The native service, web application and selected updater reported 1.0.36 at the ordinary managed-registration gate.

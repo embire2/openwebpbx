@@ -228,7 +228,7 @@ class SourcePhone(Peer):
                 remote = re.search(r'<([^>]+)>', h.get('contact', '<'+uri+'>')).group(1) if code < 300 else uri
                 self.socket.sendto(self.packet('ACK', remote, cid, seq, from_header,
                                                h['to'], branch=None if code < 300 else branch), peer)
-                if code >= 300:
+                if code >= 300 and os.environ.get('OPENWEB_RESTORE_QUALIFICATION') == '1':
                     Path('/var/lib/openwebpbx/restore-phone112/last-invite-response.txt').write_text(text)
             return {'code': code, 'text': text, 'callid': cid, 'seq': seq,
                     'from': from_header, 'to': h['to'], 'uri': uri, 'peer': peer,
