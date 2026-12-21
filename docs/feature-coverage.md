@@ -1,5 +1,9 @@
 # OpenWeb PBX feature coverage
 
+## Hosted and private Debian 1.0.36 · 21 December 2026
+
+[Monthly calling minutes](user-calling-minutes.md) adds separate national and international allowances in Users and API 2.4.0. Connected time, forwarded calls, threshold messages and a first-of-month reset use the PBX's own clock and extension identity. Existing users remain unlimited. The [verification record](release-1.0.36-local-qualification.md) covers the clean installation, software calls, recovery and the six SMTP messages captured locally.
+
 ## Windows Server 1.0.35
 
 The [Windows package](installing-windows-1.0.35.md) includes extension Call Log, scheduled DID routing, VC Recordings with seven-day cleanup, Hotel Services, system health and tenant API 2.3.1. The [signed 1.0.29 → 1.0.35 update](release-windows-1.0.35-qualification.md#signed-update-and-recovery) and operator rollback passed on Windows Server 2025. Public activation, carrier and device tests have separate acceptance criteria.

@@ -1,5 +1,18 @@
 # Debian changes to carry into Windows
 
+## Debian 1.0.36 · Calling Minutes
+
+[Hosted and build scope](release-1.0.36-local-qualification.md) · [Guide](user-calling-minutes.md)
+
+| ID | Delivered in Debian 1.0.36 | Windows acceptance still needed |
+| --- | --- | --- |
+| D36-01 | Per-user national and international limits in Users and scoped API 2.4.0, with used and remaining time. | Verify create, edit, zero, unlimited, monthly reset and role isolation in IIS. |
+| D36-02 | PostgreSQL reservations and answered-leg timers apply to direct and forwarded calls. Internal and configured emergency routes remain available. | Exercise both South African prefixes, international calls, busy release, concurrent attempts, native timers, hold, failover and exhaustion on Windows Server. |
+| D36-03 | The global mail worker handles 80%, 95% and 100% threshold receipts. | Verify the Windows mail dispatcher, six messages, duplicates and retry with an isolated SMTP server. |
+| D36-04 | Full-install schema and restore support preserve accounting independently of user templates. | Qualify fresh installation, extension identity on restore, signed upgrade from 1.0.35 and rollback on Windows before publication. |
+
+Windows 1.0.35 keeps its existing public payload. The new shared code is in the local Debian source at `f7849b459`.
+
 ## Windows Server 1.0.35
 
 The [standalone package](installing-windows-1.0.35.md) brings the shared administration and calling workflows through Debian 1.0.35 to Windows. [Qualification](release-windows-1.0.35-qualification.md) records the exact clean-install checks. Provider accounts, hosted signup and payment processing remain hosted services. The [signed step from 1.0.29](release-windows-1.0.35-qualification.md#signed-update-and-recovery) preserved the test database, protected settings, meeting proxy and sample media. The independent operator restored the original version. Retest active-call deferral and interrupted-update recovery on this build.
@@ -32,7 +45,7 @@ Update the Windows result only after checking the actual Windows package.
 
 | Component | Current status |
 |---|---|
-| Hosted Debian at call.openweb.co.za | Last public deployment record **1.0.35**, with matching native Core and updater. [Hosted rollout](release-1.0.35-local-qualification.md#verification). |
+| Hosted Debian at call.openweb.co.za | **1.0.36** application, native Core and updater. [Rollout](release-1.0.36-local-qualification.md) |
 | Public Debian installer | **1.0.35** standalone for Debian 13 amd64. The signed Debian channel offers 1.0.31 from 1.0.27. [Installation](installing-1.0.35.md) · [Qualification](release-1.0.35-qualification.md) |
 | Public Windows installer | **1.0.35**, complete standalone Windows Server 2025 x64 Desktop Experience installer. The signed channel offers 1.0.35 from 1.0.29. The previous 1.0.27 → 1.0.29 step remains available. [Qualification](release-windows-1.0.35-qualification.md). |
 | Android | **1.0.19**. Server fixes do not imply an Android release. |
