@@ -833,6 +833,8 @@ def reconcile_hotel_and_phone_health_schema(settings):
     # reviewed or scheduled again before the call worker resumes.
     phone_health = ordinary(WEB_VERSION.parent / 'app/pbx_setup/resources/phone_health.sql')
     query(settings, phone_health.read_text(encoding='utf-8'))
+    minutes = ordinary(WEB_VERSION.parent / 'app/pbx_setup/resources/user-minutes.sql')
+    query(settings, minutes.read_text(encoding='utf-8'))
     if query(settings, "select to_regclass('v_pbx_hotel_rooms') is not null") != 't':
         return
     for relative in ('pbx_setup/resources/hotel-front-desk.sql',

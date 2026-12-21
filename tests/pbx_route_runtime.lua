@@ -89,6 +89,9 @@ local function environment(f)
         if sql:find("to_regclass('v_pbx_sip_domains')",1,true)then callback({relation=f.owned_aliases and 'v_pbx_sip_domains' or nil})
         elseif sql:find("to_regclass('v_pbx_onboarding_policy')",1,true) then callback({installed=false})
         elseif sql:find("to_regclass('v_pbx_hosted_call_plans')",1,true) then callback({installed=false})
+        elseif sql:find('from v_pbx_user_minutes',1,true) then return not f.minutes_offline
+        elseif sql:find('openweb_user_minutes_reserve',1,true) then
+            f.minute_request=params;callback({decision=f.minute_result or 'exhausted'});return true
         elseif sql:find('from v_domains d where',1,true)then
             if params.domain==f.config.realm then callback({domain_uuid=domain,domain_name=f.config.realm,domain_enabled=f.active and 'true' or 'false',suspended='false'})end
         elseif sql:find('select a.sip_domain',1,true)then for _,alias in ipairs(f.owned_aliases or {})do callback({sip_domain=alias})end
@@ -191,6 +194,31 @@ check(#f.bridges==2 and f.bridges[1]:find(gateway1,1,true) and f.bridges[2]:find
 check(f.bridges[1]:find('origination_caller_id_number=+27210000003',1,true) and f.bridges[2]:find('origination_caller_id_number=+27210000002',1,true),'Ordinary backup route does not inherit failed caller ID')
 check(f.bridges[1]:find('absolute_codec_string=^^:PCMA',1,true) and f.bridges[2]:find('absolute_codec_string=^^:PCMU',1,true),'Each actual bridge receives its provider codec')
 check(f.bridges[2]:find('/+27123456789',1,true),'Backup provider receives rewritten number')
+-- The owner is resolved by the real routing script. Fixtures stop before
+-- any real provider, including the configured synthetic emergency route.
+for number,pool in pairs({['+27123456789']='national',['0027123456789']='national',['0123456789']='national',
+    ['27123456789']='national',['0044123456789']='international',['+44123456789']='international'}) do
+    f=fixture();f.config.users['100'].national_minutes=0;f.config.users['100'].international_minutes=0
+    f.config.outbound_rules[1].prefix='';f.config.outbound_rules[1].lengths=''
+    f.variables.destination_number=number;run(f)
+    check(#f.bridges==0 and f.hangup=='CALL_REJECTED' and f.minute_request.pool==pool
+        and f.minute_request.owner=='100' and f.minute_request.extension==config.users['100'].extension_uuid,
+        'Minute classification precedes provider rewrite for '..number)
+end
+f=fixture();f.config.users['100'].national_minutes=10;f.minutes_offline=true;run(f)
+check(#f.bridges==0 and f.hangup=='NORMAL_TEMPORARY_FAILURE','Metering outage fails closed for capped users')
+f=fixture();f.config.users['100'].international_minutes=0;run(f)
+check(#f.bridges==2 and not f.minute_request,'Another category remains unlimited during provider fallback')
+f=fixture();f.config.users['100'].national_minutes=0;f.config.calling_rules={emergency_numbers={'112'},emergency_routes={{trunk_id='one'}}}
+f.variables.destination_number='112';run(f)
+check(#f.bridges==1 and not f.minute_request and f.variables.openweb_emergency_call=='true','Configured emergency routing is exempt')
+f=fixture();f.config.users['100'].national_minutes=0;f.config.users['200'].national_minutes=0;run(f,'user','200')
+check(#f.bridges==1 and not f.minute_request,'An internal call never reserves outside minutes')
+f=fixture();f.config.users['100'].national_minutes=0;f.config.users['100'].extension_uuid=nil;run(f)
+check(#f.bridges==0 and f.hangup=='CALL_REJECTED','Missing identity cannot bypass a finite user allowance')
+f=fixture();f.config.users['100'].national_minutes=2;f.minute_result='admitted';run(f)
+check(f.bridges[1]:find('hosted_outbound_hooks.lua answer',1,true) and f.bridges[1]:find(' user',1,true),
+    'A standalone PBX with a finite limit installs its carrier hooks')
 for _, inherited in ipairs({'0','1','3600'}) do
     f=fixture();f.variables.call_timeout=inherited;f.variables.originate_timeout='1';f.variables.progress_timeout='1';run(f)
     check(#f.bridges==2 and f.bridge_timeouts[1]=='60' and f.bridge_timeouts[2]=='60'

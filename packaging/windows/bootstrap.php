@@ -49,6 +49,7 @@ if($stage==='migrate'){
  if(in_array(PHP_OS_FAMILY,['Linux','Windows'],true))foreach(['pbx_reseller/resources/install.sql','pbx_reseller/resources/team_admin.sql','pbx_protection/resources/install.sql','pbx_vc_recordings/resources/install.sql','pbx_hosted/resources/call-policy.sql','pbx_commerce/resources/install.sql'] as $file)$db->exec(file_get_contents($web.'/app/'.$file));
 openweb_install_onboarding_policy();
 $db->exec(file_get_contents($web.'/app/pbx_setup/resources/phone_health.sql'));
+$db->exec(file_get_contents($web.'/app/pbx_setup/resources/user-minutes.sql'));
 foreach(['pbx_setup/resources/hotel-front-desk.sql','pbx_setup/resources/hotel-phone.sql','pbx_hotel_minibar/resources/install.sql'] as $file){
  $db->exec(file_get_contents($web.'/app/'.$file));
 }
@@ -88,6 +89,7 @@ foreach(['tenant_services/resources/install.sql','pbx_tenant_domains/resources/i
 if(in_array(PHP_OS_FAMILY,['Linux','Windows'],true))foreach(['pbx_reseller/resources/install.sql','pbx_reseller/resources/team_admin.sql','pbx_protection/resources/install.sql','pbx_vc_recordings/resources/install.sql','pbx_hosted/resources/call-policy.sql','pbx_commerce/resources/install.sql'] as $file)$db->exec(file_get_contents($web.'/app/'.$file));
 openweb_install_onboarding_policy();
 $db->exec(file_get_contents($web.'/app/pbx_setup/resources/phone_health.sql'));
+$db->exec(file_get_contents($web.'/app/pbx_setup/resources/user-minutes.sql'));
 foreach(['pbx_setup/resources/hotel-front-desk.sql','pbx_setup/resources/hotel-phone.sql','pbx_hotel_minibar/resources/install.sql'] as $file){
  $db->exec(file_get_contents($web.'/app/'.$file));
 }

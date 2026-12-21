@@ -10,6 +10,8 @@ $db=$database->db;$db->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);
 // Expiry runs even when no SMTP relay is configured. Keep unrelated mail flowing.
 try { pbx_vc_recordings::maintain($db); }
 catch (Throwable) { error_log('OpenWeb PBX could not complete VC Recordings maintenance.'); }
+try { pbx_user_minutes::queueAlerts($db); }
+catch (Throwable) { error_log('OpenWeb PBX could not queue calling minute notifications.'); }
 // Check the global transport before any attempt/status mutation. Unconfigured
 // queues remain waiting and retain their retry allowance.
 try{(new outgoing_mail($db))->transport();}

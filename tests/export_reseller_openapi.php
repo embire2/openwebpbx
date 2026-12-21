@@ -74,6 +74,16 @@ $setRequestBody($extensionPath.'voicemail/{number}',[
     'greeting_id'=>['type'=>'string','maxLength'=>10,'description'=>'Choose a greeting from the extension or use an empty string for the system greeting.'],
 ],[],['enabled'=>true,'email_mode'=>'Attachment']);
 $setRequestBody($extensionPath.'recording/{number}',['mode'=>['enum'=>['off','external','all']]],['mode'],['mode'=>'external']);
+$minutePath=$extensionPath.'minutes/{number}';
+$minuteField=['type'=>['integer','null'],'minimum'=>0,'maximum'=>999999,
+    'description'=>'Whole monthly minutes. Use null for Default - Unlimited or 0 to block calls in this category.'];
+$setRequestBody($minutePath,['national_minutes'=>$minuteField,'international_minutes'=>$minuteField],
+    [],['national_minutes'=>120,'international_minutes'=>null]);
+$paths[$minutePath]['post']['requestBody']['content']['application/json']['schema']['minProperties']=1;
+$paths[$minutePath]['post']['description'].=' A positive limit requires the user’s email. Changes apply to new calls and preserve usage. A user gets one email each at 80%, 95% and 100% per category per month.';
+$paths[$minutePath]['get']['description'].=' Read national_minutes and international_minutes, timezone, period_start, resets_on, and usage in each category with used_seconds, remaining_seconds and in_use. Null means unlimited. Both +27 and 0027 are national. Other + and 00 prefixes are international. Remaining outside calls are national. The answer month is measured in the PBX time zone.';
+foreach (['/pbx/{domain_uuid}/users','/pbx/{domain_uuid}/users/{id}'] as $userPath)
+    $paths[$userPath]['post']['description'].=' Optional national_minutes and international_minutes accept monthly whole minutes or null for unlimited. For a targeted change use extension-minutes/{number}.';
 $setRequestBody($extensionPath.'office-routing/{number}',[
     'enabled'=>$bool,'in_office'=>$routeOrDefault,'out_of_office'=>$routeOrDefault,
 ],[],['enabled'=>true,'out_of_office'=>['type'=>'VoiceMail','number'=>'1000']]);

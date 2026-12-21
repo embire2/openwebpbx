@@ -62,7 +62,7 @@ $departmentName=static fn($name)=>in_array($name,['__DEFAULT','__DEFAULT__'],tru
 $audioChoices=[''=>'None','keep-existing'=>'Keep Current Audio'];$audioIds=[];foreach($admin->media('prompts')as$audio){$audioChoices[$audio['media_uuid']]=$audio['title'];$audioIds[$audio['file_path']]=$audio['media_uuid'];}
 $document['title']=$labels[$tab].' · My PBX';require PROJECT_ROOT.'/resources/header.php';
 ?>
-<link rel="stylesheet" href="/app/pbx_setup/setup.css?v=5"><link rel="stylesheet" href="/app/pbx_setup/core.css?v=1"><link rel="stylesheet" href="/app/pbx_staff/staff.css?v=1"><script src="/app/pbx_setup/admin.js?v=5" defer></script>
+<link rel="stylesheet" href="/app/pbx_setup/setup.css?v=5"><link rel="stylesheet" href="/app/pbx_setup/core.css?v=1"><link rel="stylesheet" href="/app/pbx_staff/staff.css?v=1"><script src="/app/pbx_setup/admin.js?v=6" defer></script>
 <main class="pbx-setup pbx-staff"><header class="setup-heading"><div><span class="setup-eyebrow">OPENWEB PBX · MY PBX</span><h1><?= $e($labels[$tab]) ?></h1></div><?php if($owner): ?><a class="setup-button" href="/app/pbx_setup/">PBX Administration</a><?php endif; ?></header>
 <nav class="admin-nav" aria-label="My PBX"><?php foreach($labels as$v=>$label)if($v!=='hotel_wakeups'&&($v!=='hotel'||$hotelVisible)&&(!isset($cap[$v])||$access->can($cap[$v])||($v==='hours'&&$access->can('override')))): ?><a href="?view=<?= $e($v) ?>" class="<?= $tab===$v?'active':'' ?>"><?= $e($label) ?></a><?php endif; ?><a href="/app/pbx_api_keys/">API Keys</a><a href="/api-docs">API Documentation</a></nav>
 <?php if($error): ?><p class="setup-message error" role="alert"><?= $e($error) ?></p><?php endif; ?><?php if($notice): ?><p class="setup-message" role="status"><?= $e($notice) ?></p><?php endif; ?>

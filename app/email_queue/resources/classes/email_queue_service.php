@@ -87,6 +87,13 @@ class email_queue_service extends service {
 				sleep(1);
 			}
 
+			// A notification fault must never interrupt unrelated outgoing mail.
+			try {
+				pbx_user_minutes::queueAlerts($this->database->db);
+			} catch (Throwable) {
+				error_log('OpenWeb PBX could not queue calling minute notifications.');
+			}
+
 			// Get the messages that are waiting to send
 			$sql = "select * from v_email_queue ";
 			$sql .= "where (email_status = 'waiting' or email_status = 'trying') ";

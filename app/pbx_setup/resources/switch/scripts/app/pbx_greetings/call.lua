@@ -56,7 +56,7 @@ local function run()
     if not contact or contact:sub(1,1)~='[' then fail('The recording phone is offline or its outside-call route is unavailable.');return end
     contact=contact:gsub('^%[','[origination_uuid='..greeting.call_uuid..',leg_timeout=45,ignore_early_media=true,',1)
     if not user then
-        contact,claim=hosted_outbound.prepare(db,api,greeting.domain_uuid,plan,canonical,contact,greeting.call_uuid)
+        contact,claim=hosted_outbound.prepare(db,api,greeting.domain_uuid,plan,canonical,contact,greeting.call_uuid,owner,greeting.target_number)
         if not contact then fail('The hosted outside-call allowance is unavailable.');return end
     end
     call=freeswitch.Session(contact)

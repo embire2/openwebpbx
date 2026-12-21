@@ -150,9 +150,12 @@ class pbx_admin {
             'forwarding'=>['profile','timeout','ring_mobile','auto_status','internal_after_hours','routes'],
             'voicemail'=>['enabled','email_mode','greeting_id'],
             'recording'=>['mode'],
+            'minutes'=>['national_minutes','international_minutes'],
             'office-routing'=>['enabled','in_office','out_of_office'],
             default=>throw new InvalidArgumentException('Choose an extension setting.'),
         };
+        if ($section==='minutes' && $this->scope && !$this->scope->owner())
+            throw new pbx_staff_denied('Only a PBX administrator can manage calling minutes.');
         $allowed=$write?$fields:($section==='forwarding'?['profile']:[]);
         if(array_diff(array_keys($in),$allowed)||($write&&!array_diff(array_keys($in),['profile'])))
             throw new InvalidArgumentException('Choose fields for this extension setting.');
@@ -167,6 +170,7 @@ class pbx_admin {
                 'forwarding'=>$this->extensionForwarding($user,$config,$number,$in,$write),
                 'voicemail'=>$this->extensionVoicemail($user,$number,$in),
                 'recording'=>$this->extensionRecording($user,$in),
+                'minutes'=>$this->extensionMinutes($user,$config,$in),
                 'office-routing'=>$this->extensionOfficeRouting($user,$config,$number,$in),
             };
             if($write){
@@ -178,7 +182,9 @@ class pbx_admin {
             if($write&&$this->db->inTransaction())$this->db->rollBack();
             throw $e;
         }
-        if($write)$this->changed();
+        // Minutes are read on every provider admission. A cap-only change
+        // does not need a SIP directory refresh or a dialplan reload.
+        if($write && $section!=='minutes')$this->changed();
         return ['number'=>$number]+$result;
     }
     private function extensionBoolean(array $in,string $field): bool {
@@ -274,6 +280,10 @@ class pbx_admin {
             $user['greeting_id']=$greeting;
         }
         return ['enabled'=>$enabled,'email_mode'=>$mode,'email_address'=>$recipient,'greeting_id'=>$greeting,'greetings'=>$greetings];
+    }
+    private function extensionMinutes(array &$user,array $config,array $in): array {
+        if ($in) pbx_user_minutes::configure($this->db,$user,$in,true);
+        return pbx_user_minutes::status($this->db,$this->domain,$user,$config['timezone']??'UTC');
     }
     private function extensionRecording(array &$user,array $in): array {
         if($in){
@@ -490,12 +500,17 @@ class pbx_admin {
     }
     private function saveUser(string $key,array $in,array &$c): string {
         $new=$key==='new';if($new){$entered=$this->text($in,'number',10);$automatic=$entered===''||(!empty($in['auto_extension'])&&$entered===$this->text($in,'suggested_number',10));$key=$automatic?$this->nextExtension($c):$entered;$this->availableNumber($key,$c);$id=uuid();$auth='ow-'.$key;$password=bin2hex(random_bytes(18));$this->insert('v_extensions',['extension_uuid'=>$id,'domain_uuid'=>$this->domain,'extension'=>$auth,'number_alias'=>$key,'password'=>$password,'effective_caller_id_number'=>$key,'accountcode'=>$c['realm'],'user_context'=>$c['realm'],'dial_domain'=>$c['realm'],'enabled'=>true,'call_timeout'=>20,'max_registrations'=>5,'extension_type'=>'default']);$vm=uuid();$this->insert('v_voicemails',['voicemail_uuid'=>$vm,'domain_uuid'=>$this->domain,'voicemail_id'=>$key,'voicemail_password'=>null,'voicemail_enabled'=>true,'voicemail_tutorial'=>true,'voicemail_recording_options'=>true,'voicemail_recording_instructions'=>true]);$vmDest=['type'=>'VoiceMail','number'=>$key,'external'=>''];$profiles=[];foreach(['Available','Away','Out of office','Custom 1','Custom 2'] as $status)$profiles[$status]=['name'=>$status,'timeout'=>20,'disable_ring_groups'=>!in_array($status,['Available','Custom 1'],true),'ring_mobile'=>false,'queue_status'=>'-1','busy_detection'=>'UsePBXStatus','available'=>in_array($status,['Available','Custom 1'],true)?array_fill_keys(['NoAnswer','Busy','NotRegistered'],['internal_inactive'=>true,'all'=>$vmDest,'internal'=>$vmDest]):[],'away'=>in_array($status,['Available','Custom 1'],true)?[]:array_fill_keys(['Internal','External'],['outside_inactive'=>true,'all'=>$vmDest,'outside'=>$vmDest])];$c['users'][$key]=['number'=>$key,'auth_id'=>$auth,'contact_user'=>$key,'extension_uuid'=>$id,'voicemail_uuid'=>$vm,'dialplan_uuid'=>$this->newDialplan($key,'user',$c),'profiles'=>$profiles,'profile'=>'Available','queue_status'=>'LoggedIn','auto_status'=>'0','record_external_only'=>false,'hours'=>['hours'=>['type'=>'OfficeHours','periods'=>[]],'breaks'=>['periods'=>[]],'outside'=>'','break'=>'','holiday'=>'']];}
-        if(!isset($c['users'][$key]))throw new InvalidArgumentException('This user is not in your PBX.');$u=&$c['users'][$key];$name=$this->text($in,'name',120);if($name==='')throw new InvalidArgumentException('Enter the user name.');$email=$this->text($in,'email',254);if($email!==''&&!filter_var($email,FILTER_VALIDATE_EMAIL))throw new InvalidArgumentException('Enter a valid email address.');$status=$this->text($in,'profile',40,'Available');if(!isset($u['profiles'][$status]))throw new InvalidArgumentException('Choose a user status.');
+        if(!isset($c['users'][$key]))throw new InvalidArgumentException('This user is not in your PBX.');$u=&$c['users'][$key];$name=$this->text($in,'name',120);if($name==='')throw new InvalidArgumentException('Enter the user name.');$email=$this->text($in,'email',254,(string)($u['email']??''));if($email!==''&&!filter_var($email,FILTER_VALIDATE_EMAIL))throw new InvalidArgumentException('Enter a valid email address.');$status=$this->text($in,'profile',40,'Available');if(!isset($u['profiles'][$status]))throw new InvalidArgumentException('Choose a user status.');
+        $u['email']=$email;
+        if (isset($u['national_minutes']) || isset($u['international_minutes'])
+            || array_intersect(['national_minutes','international_minutes','national_minutes_mode','international_minutes_mode'],array_keys($in))) {
+            pbx_user_minutes::configure($this->db,$u,$in,!$this->scope||$this->scope->owner());
+        }
         if(array_key_exists('internal_hours_present',$in)){
             if(!in_array($in['internal_hours_present'],['1',1],true)||(array_key_exists('internal_after_hours',$in)&&!in_array($in['internal_after_hours'],['1',1,'0',0],true)))throw new InvalidArgumentException('Choose whether internal calls may ring outside office hours.');
             $u['internal_after_hours']=in_array($in['internal_after_hours']??'0',['1',1],true);
         }
-        unset($u['mobile_temporary']);$u['name']=$name;$u['email']=$email;$u['profile']=$status;$u['enabled']=!empty($in['enabled']);$u['voicemail_enabled']=!empty($in['voicemail_enabled']);$u['record_calls']=!empty($in['record_calls']);$u['mobile']=$this->text($in,'mobile',32);if($u['mobile']!==''&&!preg_match('/^\+?[0-9]{1,32}$/D',$u['mobile']))throw new InvalidArgumentException('Enter a mobile number.');$u['outbound_caller_id']=$this->text($in,'outbound_caller_id',32);if($u['outbound_caller_id']!==''&&!preg_match('/^\+?[0-9]{1,32}$/D',$u['outbound_caller_id']))throw new InvalidArgumentException('Enter a caller ID number.');$oldFlags=(int)($u['auto_status']??0);$u['auto_status']=(string)(!empty($in['auto_status'])?($oldFlags|1):($oldFlags&~1));$p=&$u['profiles'][$status];$editProfile=$this->text($in,'editing_profile',40,$status);if($editProfile===$status){$p['timeout']=$this->integer($in,'timeout',1,600);$p['ring_mobile']=!empty($in['ring_mobile']);
+        unset($u['mobile_temporary']);$u['name']=$name;$u['profile']=$status;$u['enabled']=!empty($in['enabled']);$u['voicemail_enabled']=!empty($in['voicemail_enabled']);$u['record_calls']=!empty($in['record_calls']);$u['mobile']=$this->text($in,'mobile',32);if($u['mobile']!==''&&!preg_match('/^\+?[0-9]{1,32}$/D',$u['mobile']))throw new InvalidArgumentException('Enter a mobile number.');$u['outbound_caller_id']=$this->text($in,'outbound_caller_id',32);if($u['outbound_caller_id']!==''&&!preg_match('/^\+?[0-9]{1,32}$/D',$u['outbound_caller_id']))throw new InvalidArgumentException('Enter a caller ID number.');$oldFlags=(int)($u['auto_status']??0);$u['auto_status']=(string)(!empty($in['auto_status'])?($oldFlags|1):($oldFlags&~1));$p=&$u['profiles'][$status];$editProfile=$this->text($in,'editing_profile',40,$status);if($editProfile===$status){$p['timeout']=$this->integer($in,'timeout',1,600);$p['ring_mobile']=!empty($in['ring_mobile']);
         foreach(['NoAnswer'=>'no_answer','Busy'=>'busy','NotRegistered'=>'not_registered'] as $reason=>$field){if(isset($p['available'][$reason]))$p['available'][$reason]['all']=$this->destination($in,$field,$c,$p['available'][$reason]['all']);}
         if(!empty($p['away']))foreach(['Internal','External'] as $origin)$p['away'][$origin]['all']=$this->destination($in,'away',$c,$p['away'][$origin]['all']);}
         if(isset($in['hold_music'])){$current=(string)$this->query('select hold_music from v_extensions where domain_uuid=:d and extension_uuid=:id',['d'=>$this->domain,'id'=>$u['extension_uuid']])->fetchColumn();$u['hold_music']=$this->audio($in,'hold_music',$current);$this->query('update v_extensions set hold_music=:music where domain_uuid=:d and extension_uuid=:id',['music'=>$u['hold_music']?:null,'d'=>$this->domain,'id'=>$u['extension_uuid']]);}

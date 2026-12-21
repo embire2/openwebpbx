@@ -14,6 +14,33 @@
     form.querySelectorAll('[data-tab]').forEach(tab => { tab.classList.toggle('selected', tab === button); tab.setAttribute('aria-selected', String(tab === button)); });
   }));
   if (location.hash === '#call-log') document.querySelector('[data-tab="call-log"]')?.click();
+  const pools = document.querySelectorAll('[data-minute-mode]');
+  const refreshLimits = () => {
+    let needsEmail = false;
+    pools.forEach(mode => {
+      const field = mode.closest('[data-minute-pool]').querySelector('input');
+      const limited = mode.value === 'limited';
+      field.disabled = !limited;
+      field.required = limited;
+      field.closest('label').hidden = !limited;
+      if (limited && field.valueAsNumber > 0) needsEmail = true;
+    });
+    const email = pools[0]?.form.elements.email;
+    if (email) email.required = needsEmail;
+  };
+  pools.forEach(mode => {
+    mode.addEventListener('change', refreshLimits);
+    mode.closest('[data-minute-pool]').querySelector('input').addEventListener('input', refreshLimits);
+  });
+  if (pools.length) {
+    refreshLimits();
+    const form = pools[0].form;
+    form.addEventListener('invalid', event => {
+      const panel = form.querySelector(':invalid:not(fieldset)')?.closest('[data-panel]');
+      if (panel?.hidden) form.querySelector('[data-tab="' + panel.dataset.panel + '"]')?.click();
+    }, true);
+    if (location.hash === '#minutes') form.querySelector('[data-tab="minutes"]')?.click();
+  }
   document.querySelectorAll('[data-destination]').forEach(select => {
     const update = () => { const field = select.closest('label').nextElementSibling; if (field?.dataset.external !== undefined) field.hidden = select.value !== 'External:'; };
     select.addEventListener('change', update); update();

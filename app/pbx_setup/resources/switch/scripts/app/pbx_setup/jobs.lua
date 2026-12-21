@@ -71,7 +71,7 @@ local function outbound(number,agent,q)
     local routes={}
     local usable=false
     for _,r in ipairs(rule.routes) do
-        routes[#routes+1]={number=dialled,route=r,agent=agent,plan=plan,canonical=canonical}
+        routes[#routes+1]={number=dialled,route=r,agent=agent,plan=plan,canonical=canonical,dialled=number}
         if gateway_contact(dialled,agent,r) then usable=true end
     end
     if usable then return routes end
@@ -175,7 +175,10 @@ local function deliver()
                 contact=P.track_answer(contact,call:getVariable('uuid'))
                 if not contact then break end
                 if not candidate.contact then
-                    contact,claim,rejection=hosted_outbound.prepare(db,api,job.domain_uuid,candidate.plan,candidate.canonical,contact,observation and observation.leg)
+                    local payer=config.users[tostring(candidate.agent)]
+                    if not payer or not payer.enabled then retry('Callback extension unavailable');return end
+                    contact,claim,rejection=hosted_outbound.prepare(db,api,job.domain_uuid,candidate.plan,candidate.canonical,contact,
+                        observation and observation.leg,payer,candidate.dialled)
                     if not contact then
                         attempts.finish(db,observation,rejection or 'CALL_REJECTED',nil,nil,false,call:ready(),false)
                         if call:ready() then call:hangup('NORMAL_CLEARING') end
