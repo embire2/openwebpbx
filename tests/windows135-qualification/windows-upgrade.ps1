@@ -138,18 +138,22 @@ try {
  if($plan.installed_version -cne '1.0.29' -or $plan.latest_version -cne '1.0.35' -or $plan.steps.Count -ne 1 -or $plan.steps[0].asset.sha256 -cne $env:RELEASE_SHA256 -or $plan.steps[0].minimum_version -cne '1.0.29'){throw 'Unexpected upgrade decision.'}
  $receipt.signed_plan_sequence=$plan.catalogue_trust.sequence
  $receipt.signed_path_accepted=$true
- function Apply-Step([string]$Name,[string[]]$Options){
+ function Apply-Step([string]$Name,[string[]]$Options,[string]$Target=$helper){
   $receipt.phase=$Name
   $receipt[$Name+'_free_gib']=[Math]::Round((Get-PSDrive C).Free / 1GB,1)
   Save-Receipt
   $log=Join-Path $Evidence ($Name+'.private.log')
-  $argsList=@('-NoProfile','-NonInteractive','-Mta','-ExecutionPolicy','Bypass','-File',$helper)+$Options
+  $argsList=@('-NoProfile','-NonInteractive','-Mta','-ExecutionPolicy','Bypass','-File',$Target)+$Options
   $proc=Start-Process -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList $argsList -Wait -PassThru -NoNewWindow -WorkingDirectory $tools -RedirectStandardOutput $log -RedirectStandardError ($log+'.stderr')
   $receipt[$Name+'_exit']=$proc.ExitCode
   $trace=[string](Get-Content $log -Raw)+[string](Get-Content ($log+'.stderr') -Raw)
   $receipt[$Name+'_delegated']=($trace -like '*Using the verified release installer*')
   if(Test-Path -LiteralPath $journal){$receipt[$Name+'_journal']=(Get-Content $journal -Raw|ConvertFrom-Json).state}
   if($proc.ExitCode){
+   if($Name -eq 'rollback' -and (Test-Path -LiteralPath $operatorFailure)){
+    $brief=Get-Content $operatorFailure -Raw|ConvertFrom-Json
+    $receipt.rollback_error=@($brief.source_basename,$brief.source_line,$brief.win32_code)
+   }
    $receipt.private_log_markers=@('complete update transaction','Verifying','passed preflight','Saving a private backup','Backup complete','Restoring the previous','recovery needs attention','previous installation','updated phone listener','meeting proxy','API documentation','web configuration','local codec','could not be verified','missing','Waiting','cannot find','Access is denied'|Where-Object {$trace.Contains($_)})
    $receipt.fault_locations=@([regex]::Matches($trace,'([a-zA-Z0-9_.-]+\.(?:ps1|php))(?::| on line )(\d{1,5})')|ForEach-Object {$_.Value}|Select-Object -Unique -First 12)
    $receipt.last_failure_type=if($trace -match 'CategoryInfo\s+:\s+(\w+)'){$Matches[1]}else{'unclassified'}
@@ -266,7 +270,36 @@ try {
  } finally {Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue;Pop-Location}
  if(!$webPassed){throw 'Administrator or API HTTPS checks failed.'}
  if(!$receipt.pbx_call_records -or !$receipt.pbx_trunk_numbers -or !$receipt.pbx_vc_recordings){throw 'Inspect the isolated Windows feature receipt.'}
- Apply-Step 'rollback' @('-RestoreBackup',$txn.backup_path)
+ $receipt.phase='independent operator'
+ Save-Receipt
+ $work=Join-Path $env:RUNNER_TEMP ('openwebpbx-updater-'+[Guid]::NewGuid().ToString('N'))
+ New-Item -ItemType Directory -Path $work|Out-Null
+ & icacls.exe $work /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F'|Out-Null
+ if($LASTEXITCODE){throw 'Could not secure the operator check.'}
+ $testRoot=Split-Path $PSScriptRoot -Parent
+ $operatorTask=Join-Path $testRoot 'windows-operator-restore-task.ps1'
+ $operatorWrapper=Join-Path $testRoot 'windows-operator-restore-diagnostic.ps1'
+ $operatorContext=Join-Path $work 'operator-restore-context.private.json'
+ $operatorFailure=Join-Path $work 'operator-restore-error.safe.json'
+ function OperatorHash($Path){(Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()}
+ $operatorIssued=[DateTimeOffset]::UtcNow
+ $request=@{schema=1;actor_mode='operator';operation_uuid=[guid]::NewGuid().ToString('D')
+  run_id=$env:GITHUB_RUN_ID;source_commit=$env:GITHUB_SHA;computer_name=$env:COMPUTERNAME
+  boot_utc=$os.LastBootUpTime.ToUniversalTime().ToString('o');runner_temp=$env:RUNNER_TEMP
+  operator_started_utc=$operatorIssued.ToString('o');operator_deadline_utc=$operatorIssued.AddSeconds(1200).ToString('o')
+  helper_path=$helper;helper_sha256=(OperatorHash $helper);wrapper_path=$operatorWrapper;wrapper_sha256=(OperatorHash $operatorWrapper)
+  task_launcher_sha256=(OperatorHash $operatorTask);backup_path=$txn.backup_path;failure_output=$operatorFailure}
+ [IO.File]::WriteAllText($operatorContext,($request|ConvertTo-Json -Compress),[Text.UTF8Encoding]::new($false))
+ Apply-Step 'rollback' @('-Context',$operatorContext) $operatorTask
+ $receipt.operator_actor='independent operator, installed helper, original ancestry protection'
+ $until=(Get-Date).AddSeconds(120)
+ do{
+  Start-Sleep -Seconds 2
+  $recovered=Get-CimInstance Win32_Service -Filter "Name='OpenWebPBXUpdater'"
+  if((Get-Date) -gt $until){throw 'The original updater has not recovered.'}
+ }until($recovered.State -ceq 'Running' -and $recovered.PathName.Trim('"') -ieq $loader -and $recovered.ProcessId -ne $currentProcess.ProcessId)
+ $receipt.recovered_baseline_worker=$true
+ Save-Receipt
  Verify-Kept 'rollback'
  $restored=Get-Content -LiteralPath "$state\installation.json" -Raw|ConvertFrom-Json
  if($receipt.rollback_journal -cne 'rolled_back' -or $restored.Version -cne '1.0.29' -or (Get-FileHash "$root\web\web.config").Hash -cne $originalWeb -or (Get-FileHash "$state\meet-proxy.json").Hash -cne $originalMeet -or (Get-FileHash $helper).Hash -cne $originalHelper){throw 'The rollback did not restore the original installation.'}
