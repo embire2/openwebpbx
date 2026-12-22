@@ -23,7 +23,7 @@ The dedicated 1.0.29 test server detected 1.0.35 on the public five-minute check
 
 ## Hosted and private Debian 1.0.36
 
-[API 2.5.0](docs/tenant-admin-api.md#calling-minutes-and-call-log) adds extension call reports and typed calling limits. Keep /api-docs on every tenant origin. Verify the configured API host, scoped keys and session-free documentation. The first 1.0.36 archive and its clean-install evidence cover API 2.4.0. Qualify the revised archive separately.
+[API 2.5.0](docs/tenant-admin-api.md#calling-minutes-and-call-log) adds extension call reports and typed calling limits. Keep /api-docs on every tenant origin. Verify the configured API host, scoped keys and session-free documentation. The first 1.0.36 archive and its clean-install evidence cover API 2.4.0. Revised private build `c5a9f7fad` passed archive and route checks. Requalify a clean installation before release. See the [revision record](docs/release-1.0.36-local-qualification.md#api-250-revision-on-22-december).
 
 [Calling Minutes](docs/user-calling-minutes.md) is live on Hosted Main and part of the private Debian installer. Existing users keep unlimited minutes. The two policies reset monthly in the PBX time zone. +27 and 0027 are national. Test saves on isolated systems. The encrypted recovery check preserved usage and alert IDs. The installed mail worker delivered six alerts to a loopback inbox. Physical calls, external inboxes and a Windows rollout remain separate. [Debian qualification](docs/release-1.0.36-local-qualification.md)
 

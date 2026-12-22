@@ -2,7 +2,16 @@
 
 [User guide](user-calling-minutes.md) · [Debian setup](installing-1.0.36.md) · [Administration API](reseller-api-v2.md#calling-minutes)
 
-## Scope
+## API 2.5.0 revision on 22 December
+
+[Calling minutes and extension reports](tenant-admin-api.md#calling-minutes-and-call-log) are live on Hosted Main. The API has its own version. Core and the updater remain at 1.0.36.
+
+- The hosted rollout preserved all seven registrations, the process generations of eight services and 27 protected configuration comparisons. The final check verified 612 deployed file hashes. A PBX-scoped key read balances and call outcomes over HTTPS. Both responses matched their schemas. Anonymous requests received HTTP 401. No live limits were changed.
+- Main initially issued a public documentation session cookie. After restricting the session exemption to the public reference and its assets, the main site and both tenant aliases returned the same 182-operation contract with no new cookie. Each API Keys page still displayed login. Desktop and mobile checks passed after the browser test waited for the selected response panel to open. The public reference covers 304 operations across all roles.
+- The first isolated run reused an extension variable for a results page. The corrected fixture passed 98 minute and API checks. The FreeSWITCH loopback test verified cutoff and refusal. Separately, 61 tenant-domain controls, 18 installer tests, 443 tenant-reference checks and 401 public contract checks passed. An isolated HTTPS test exercised both Debian nginx templates with a fixture configuration.
+- Revised private standalone build from `c5a9f7fad841b0edd409731ee314c4936de835f7`, 490,883,427 bytes, SHA-256 `7e9d80cb9c12df5503c016a730a51021eb3373951eb70332798b85de4a506585`. All 12,414 payload hashes passed. The 23 changed or added files cover documentation, API, public routing and installer configuration. The original engine, native services and voice data are unchanged. This exact revision has not undergone a new clean OS installation. It remains private.
+
+## Original 21 December scope
 
 On 21 December 2026, Hosted Main received the 1.0.36 web application, native Core, updater and API 2.4.0. The Debian 13 amd64 installer is a private full build. The public Debian installer remains 1.0.35. The public signed Debian channel remains 1.0.31. Windows 1.0.35 contains its own previously qualified feature set.
 
