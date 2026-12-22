@@ -226,7 +226,7 @@ class pbx_reseller_api {
         if($this->key['account_only']&&!in_array($route,['/','/keys'],true)&&!str_starts_with($route,'/keys/')&&!str_starts_with($route,'/me')&&!str_starts_with($route,'/staff/'))throw new pbx_api_access_denied('Use your account key with personal or department endpoints.');
         if(str_starts_with($route,'/me')||str_starts_with($route,'/staff/'))return (new pbx_account_api($this->db,$this->key))->handle($method,$route,$in);
         if($this->key['domain_uuid']&&!str_starts_with($route,'/pbx/')&&!in_array($route,['/','/keys'],true)&&!str_starts_with($route,'/keys/'))throw new pbx_api_access_denied('Use this service key with its PBX endpoints.');
-        if($method==='GET'&&$route==='/')return ['version'=>'2','api_version'=>pbx_api_version::VERSION,'software_version'=>pbx_updates::version(),'pbx_resources'=>self::RESOURCES,'operations'=>self::OPERATIONS,'account_endpoints'=>pbx_account_api::ROUTES,'documentation'=>pbx_paths::url().'/api-docs','key'=>['id'=>$this->key['key_uuid'],'tenant_uuid'=>$this->key['tenant_uuid'],'domain_uuid'=>$this->key['domain_uuid'],'scopes'=>$this->key['scopes'],'expires_at'=>$this->key['expires_at']]];
+        if($method==='GET'&&$route==='/')return ['version'=>'2','api_version'=>pbx_api_version::VERSION,'software_version'=>pbx_updates::version(),'pbx_resources'=>self::RESOURCES,'extension_settings'=>self::EXTENSION_SETTINGS,'extension_reports'=>['extension-call-log'],'operations'=>self::OPERATIONS,'account_endpoints'=>pbx_account_api::ROUTES,'documentation'=>pbx_paths::url().'/api-docs','key'=>['id'=>$this->key['key_uuid'],'tenant_uuid'=>$this->key['tenant_uuid'],'domain_uuid'=>$this->key['domain_uuid'],'scopes'=>$this->key['scopes'],'expires_at'=>$this->key['expires_at']]];
         if(preg_match('~^/setup/(options|review|draft|create|import-review|import-preview|import-create)$~D',$route,$sm)) {
             $this->need($method==='GET'?'templates:read':'templates:write');$this->permission('pbx_service_create');$setup=new pbx_api_setup($this->db,$this->key);$id=self::text($in,'id');
             if($method==='GET'&&$sm[1]==='options')return self::publicData($setup->options());
@@ -287,6 +287,15 @@ class pbx_reseller_api {
         }
         if(preg_match('~^/pbx/([a-f0-9-]+)/([^/]+)(?:/([^/]+))?$~D',$route,$m)) {
             $this->bind($m[1]);$name=$m[2];$id=$m[3]??'';
+            if ($name==='extension-call-log' && $method==='GET' && $id!=='') {
+                $this->need('pbx:read');
+                if (!preg_match('/^[0-9]{2,10}$/D',$id) || array_diff(array_keys($in),['page']))
+                    throw new InvalidArgumentException('Choose an extension and an optional page.');
+                $page=self::integer($in,'page');
+                $admin=new pbx_admin($this->db);
+                if (!isset($admin->config()['users'][$id])) throw new OutOfBoundsException('This extension is unavailable.');
+                return ['number'=>$id,'page'=>$page]+self::publicData($admin->extensionCallLog($id,$page));
+            }
             if(in_array($name,self::EXTENSION_SETTINGS,true)&&in_array($method,['GET','POST'],true)&&$id!=='') {
                 $this->need($method==='GET'?'pbx:read':'pbx:write');
                 return self::publicData((new pbx_admin($this->db))->extensionSettings(substr($name,10),$id,$in,$method==='POST'));

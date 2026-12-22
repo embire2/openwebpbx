@@ -6,6 +6,22 @@ The hosted tenant API is available at
 The page also downloads an OpenAPI document using the installation's configured
 API address. Documentation does not require an API key or expose customer data.
 
+## Calling minutes and Call Log
+
+On any configured tenant domain, open `/api-docs` for the searchable reference or download `/api-docs?format=openapi`. Neither requires a key. Use the installation HTTPS address in the downloaded document for authenticated API requests. Keep bearer tokens on the server. Never put them in links, scripts delivered to browsers, request logs or source control.
+
+API 2.5.0 uses the existing `/api/v2` prefix. For a PBX key, read `data.boundary.domain_uuid` from `GET /capabilities`. For a tenant-wide key with `templates:read`, select a configured service from `GET /services`.
+
+| Method and path | Scope | Result |
+| --- | --- | --- |
+| GET `/pbx/{domain_uuid}/extension-minutes/{number}` | `pbx:read` | National and international limits, connected and remaining seconds, use in progress and next reset date. |
+| POST `/pbx/{domain_uuid}/extension-minutes/{number}` | `pbx:write` | Send one or both monthly limits. The response includes the updated balances. |
+| GET `/pbx/{domain_uuid}/extension-call-log/{number}?page=0` | `pbx:read` | Up to 100 calls, newest first. Increase the page by one while `data.more` is true. |
+
+For example, `{"national_minutes":120,"international_minutes":null}` sets 120 national minutes and unlimited international calls. Omit a field to retain its value. Zero blocks that category. Positive limits require an email address. Users receive an alert at 80%, 95% and 100% of each allowance. Limits reset on the first of the month in the PBX time zone. Both +27 and 0027 count as national. [Full counting rules](user-calling-minutes.md)
+
+Read `data.rows[].party_number` for caller or destination, `end_status` for outcome and `talk_seconds` for conversation length. An answered voicemail greeting is distinct from a connected conversation. Historical `answered` or duration values may be null when evidence is incomplete.
+
 ## Create a tenant administrator key
 
 1. Sign in and choose **API Keys** from Tenant Admin, PBX Admin or the desktop.
@@ -13,8 +29,7 @@ API address. Documentation does not require an API key or expose customer data.
 3. Leave **PBX service** as **All services in the selected tenant**, or select a
    service for a PBX-specific key. Name the key and create it. The secret appears
    once, so save it immediately.
-4. Send `Authorization: Bearer YOUR_API_KEY` to the API. Read `GET /services`
-   and use the selected service's `domain_uuid` in `/pbx/{domain_uuid}/...`.
+4. Send `Authorization: Bearer YOUR_API_KEY` to the API. Use `GET /capabilities` for a PBX key or `GET /services` for a full tenant key. Supply the selected service’s `domain_uuid` in `/pbx/{domain_uuid}/...`.
 
 That key covers the selected tenant's existing and future CloudPBXs. Choosing
 one PBX instead restricts it to that service and prevents tenant-wide service
@@ -54,7 +69,7 @@ rotation or revocation also withdraws descendants.
 
 ## Reference and scope
 
-The local reference contains **144 paths / 179 operations**, derived from the
+The API 2.5.0 tenant reference contains **146 paths / 182 operations**, derived from the
 implemented administration API's contract. It covers tenant services/templates,
 PBX configuration, users, providers, DID routing, queues, greetings, Call Me Back,
 phone health, conferences, tenant backups and scoped key management. The complete
@@ -65,8 +80,11 @@ them from the separately authorised API.
 Regenerate the bundled local contract after an administration-contract change:
 
 ```sh
+php tests/export_reseller_openapi.php
 python3 tests/export_tenant_openapi.py
+python3 packaging/generate-api-docs.py
 python3 tests/tenant_api_reference.py
+python3 tests/reseller_openapi_contracts.py
 ```
 
 The page makes no authenticated API requests and stores no credentials. Search
@@ -74,6 +92,12 @@ works locally. It supports keyboard navigation, narrow screens and an OpenAPI
 download for client generation. Use server-to-server HTTPS requests; the
 administration API continues to reject browser `Origin` headers. Its normal
 rate, payload, job-confirmation and resource limits remain in force.
+
+## Verification on 22 December 2026
+
+The hosted installation and both active aliases served the same 182 tenant operations using the configured installation address. The public catalogue contains 244 paths and 304 operations across all roles. Desktop and mobile browser checks covered filtering and direct links to responses. Opening the reference and downloading the specification created no session cookies. A scoped PBX key read both reports without changing any customer settings.
+
+The Debian lab exercised the two nginx templates with isolated HTTPS and a fixture configuration. Separate PostgreSQL tests covered partial limits, repeated pages, caller ID, voicemail, missing scope, revocation and PBX isolation. Preserve the existing login and alias checks when changing the documentation route.
 
 ## Verification on 18 November 2026
 

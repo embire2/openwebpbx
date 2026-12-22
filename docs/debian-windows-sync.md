@@ -10,6 +10,7 @@
 | D36-02 | PostgreSQL reservations and answered-leg timers apply to direct and forwarded calls. Internal and configured emergency routes remain available. | Exercise both South African prefixes, international calls, busy release, concurrent attempts, native timers, hold, failover and exhaustion on Windows Server. |
 | D36-03 | The global mail worker handles 80%, 95% and 100% threshold receipts. | Verify the Windows mail dispatcher, six messages, duplicates and retry with an isolated SMTP server. |
 | D36-04 | Full-install schema and restore support preserve accounting independently of user templates. | Qualify fresh installation, extension identity on restore, signed upgrade from 1.0.35 and rollback on Windows before publication. |
+| D36-05 | API 2.5.0 adds a scoped extension Call Log, typed calling allowances and a tenant-local OpenAPI download. | Verify both reports on IIS, tenant aliases at /api-docs with and without the trailing slash, the configured API address and scoped denials. |
 
 Windows 1.0.35 keeps its existing public payload. The new shared code is in the local Debian source at `f7849b459`.
 

@@ -37,7 +37,7 @@ class Installer(unittest.TestCase):
 
     def test_add_preserves_customer_bytes_and_is_idempotent(self):
         _, text = m.site_content()
-        self.assertEqual(text.replace('\n' + m.API, '', 1), self.original)
+        self.assertEqual(text.replace('\n' + m.DOCS + m.API, '', 1), self.original)
         self.site.write_text(text)
         self.assertEqual(m.site_content()[1], text)
 
@@ -45,8 +45,8 @@ class Installer(unittest.TestCase):
         original = self.original.replace('root /var/www/fusionpbx;', 'root /var/www/fusionpbx; index index.php;')
         self.site.write_text(original)
         _, text = m.site_content()
-        self.assertEqual(text.replace('\n' + m.API, '', 1), original)
-        self.assertIn('root /var/www/fusionpbx; index index.php;\n' + m.API, text)
+        self.assertEqual(text.replace('\n' + m.DOCS + m.API, '', 1), original)
+        self.assertIn('root /var/www/fusionpbx; index index.php;\n' + m.DOCS + m.API, text)
         self.site.write_text(text)
         self.assertEqual(m.site_content()[1], text)
 
@@ -54,7 +54,7 @@ class Installer(unittest.TestCase):
         original = self.original.replace('root /var/www/fusionpbx;', 'root /var/www/fusionpbx;\n index index.php;')
         self.site.write_text(original)
         _, text = m.site_content()
-        self.assertEqual(text.replace('\n' + m.API, '', 1), original)
+        self.assertEqual(text.replace('\n' + m.DOCS + m.API, '', 1), original)
         self.site.write_text(text)
         self.assertEqual(m.site_content()[1], text)
 
@@ -63,9 +63,22 @@ class Installer(unittest.TestCase):
         self.site.write_text(original)
         _, text = m.site_content()
         self.assertEqual(text.count(m.API), 1)
-        self.assertEqual(text.replace('\n' + m.API, '', 1), original)
+        self.assertEqual(text.replace('\n' + m.DOCS + m.API, '', 1), original)
         self.site.write_text(text)
         self.assertEqual(m.site_content()[1], text)
+
+    def test_existing_api_gains_docs_once(self):
+        template = Path(__file__).parents[1] / 'packaging/debian'
+        stock = (template / 'nginx.conf').read_text()
+        self.assertEqual(stock.count(m.DOCS), 1)
+        self.assertIn(m.DOCS, (template / 'tenant-domains-nginx.conf').read_text())
+        self.site.write_text(stock.replace(m.DOCS, ''))
+        self.assertEqual(m.site_content()[1], stock)
+        self.site.write_text(stock)
+        self.assertEqual(m.site_content()[1], stock)
+        self.site.write_text(stock.replace(m.DOCS, ' location = /api-docs { return 404; }\n'))
+        with self.assertRaises(ValueError):
+            m.site_content()
 
     def test_unrecognized_root_or_trailing_directives_refused(self):
         for root in (

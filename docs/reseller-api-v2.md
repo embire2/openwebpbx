@@ -2,7 +2,7 @@
 
 Manage the installed PBX at `https://<installation-host>/api/v2`. The hosted installation accepts both `https://openwebpbx.com/api/v2` and `https://call.openweb.co.za/api/v2`. The v1 API still handles self-install authorisation and managed domains. Public hosted plans use a v2 registration and checkout workflow with separate credentials. [API changelog](https://openwebpbx.com/api-docs#api-changelog)
 
-`GET /version` reports the API contract version and PBX server release. Responses carry `X-OpenWebPBX-API-Version`. Contract 2.3.1 uses the `/api/v2` base path.
+`GET /version` reports the API contract version and PBX server release. Responses carry `X-OpenWebPBX-API-Version`. Contract 2.5.0 uses the `/api/v2` base path.
 
 Create a key in **API Keys**, available from the PBX and Tenant Admin. Choose the tenant, optional individual PBX and permissions. The full value appears once. Store it in your integration's secret store and send `Authorization: Bearer <key>`. New dashboard keys have no time limit. Existing finite keys retain their deadline. **Revoke** withdraws a key on its next request. **Replace key** invalidates its old secret and keeps its lifetime. Either action withdraws any descendants delegated by that key.
 
@@ -89,6 +89,10 @@ Download [the complete OpenAPI document](../website/public/api-openapi-v2.json).
 | Key management | `/keys`, DELETE `/keys/{id}`, POST `/keys/{id}/rotate`. Requires `keys:manage`. Delegation inherits the parent key’s tenant, PBX boundary and lifetime by default, with permissions limited to a subset. The API can list, rotate or revoke the calling key and its descendants. |
 
 Named actions use `/pbx/{domain_uuid}/actions/{name}`. Their HTTP verb and permissions appear in the OpenAPI document and `GET /` catalogue. POST bodies use the dashboard's validated business fields, including explicit `id`, `number`, `trunk`, `action` and confirmation fields where relevant. These are forms/commands rather than unrestricted JSON merge patches: send the complete settings you intend to save. Public configuration reads are safe projections, not a private backup or an unredacted round-trip document.
+
+## Extension Call Log
+
+Use `GET /pbx/{domain_uuid}/extension-call-log/{number}?page=0` with `pbx:read` for the same caller, outcome and conversation details as **Users → Call Log**. See [paging and fields](tenant-admin-api.md#calling-minutes-and-call-log). Open `/api-docs` on the tenant domain for searchable examples or download `/api-docs?format=openapi`.
 
 ## Calling minutes
 

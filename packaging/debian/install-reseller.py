@@ -18,6 +18,9 @@ PROGRAMS = ('protection.py', 'install-reseller.py', 'openwebpbx-protection.servi
 SITES = (Path('/etc/nginx/sites-available/openwebpbx'), Path('/etc/nginx/sites-available/openweb-call.conf'))
 MAINTENANCE = Path('/var/lib/openwebpbx/updates/maintenance')
 INBOX = Path('/var/lib/openwebpbx/protection-inbox')
+DOCS = ''' location = /api-docs/ { return 301 /api-docs$is_args$args; }
+ location = /api-docs { rewrite ^ /app/pbx_api_docs/index.php last; }
+'''
 API = ''' location ^~ /api/v2/ {
   location ~ "^/api/v2/(?:instance|tenants/[a-f0-9-]{36})/backups/import$" {
    include fastcgi_params;
@@ -105,11 +108,18 @@ def site_content():
             return site, None
         raise ValueError('Review the installation HTTPS site before adding the API.')
     text = site.read_text()
-    if '/api/v2/' in text:
+    active = re.sub(r'(?m)^\s*#.*$', '', text)
+    # The public front controller already resolves /api-docs. Direct document
+    # roots need exact locations even when an earlier update added API v2.
+    existing = '/api/v2/' in text
+    if existing:
         if text.count(API) != 1:
             raise ValueError('Preserve and review the existing custom API configuration.')
-        return site, text
-    active = re.sub(r'(?m)^\s*#.*$', '', text)
+        if re.search(r'(?m)^\s*root\s+/var/www/fusionpbx/public;', active):
+            return site, text
+    if '/api-docs' in active.replace(DOCS, '', 1):
+        raise ValueError('Review the existing API documentation locations.')
+    docs = '' if DOCS in active else DOCS
     # Stock 1.0.22 puts its index on the same line as the document root.
     # Accept only that known suffix; arbitrary same-line directives still
     # require review, and insert after the complete original line.
@@ -127,8 +137,10 @@ def site_content():
         return site, text[:line] + API + text[line:].replace(legacy, 'if ($uri ~* "^(?!/api/v[12]/).*/api/.*$")', 1)
     if len(roots) != 1 or len(re.findall(r'(?m)^[ \t]*root[ \t]+', active)) != 1:
         raise ValueError('Review the installation HTTPS site before adding the API.')
+    if existing:
+        return site, text.replace(API, docs + API, 1)
     at = roots[0].end()
-    return site, text[:at] + '\n' + API + text[at:]
+    return site, text[:at] + '\n' + docs + API + text[at:]
 
 
 def targets():

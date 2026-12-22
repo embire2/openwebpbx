@@ -14,7 +14,8 @@ def reference(source):
     spec['info'] = {
         'title': 'OpenWeb PBX Tenant Administration API', 'version': source['info']['version'],
         'description': 'Manage one tenant and all its CloudPBX services. A tenant-wide key has a tenant_uuid and no domain_uuid. The API checks current account permissions and tenant/PBX availability for each administration request. This reference covers tenant operations and version discovery. Public hosted registration is documented at https://openwebpbx.com/api-docs. Full tenant administration never grants another tenant or server-wide settings.'}
-    spec['servers'] = [{'url': 'https://call.openweb.co.za/api/v2', 'description': 'This PBX installation. Use its API Keys page to create a tenant-scoped key.'}]
+    # The PHP download supplies the configured API origin, including on tenant aliases.
+    spec['servers'] = [{'url': '/api/v2', 'description': 'Download /api-docs?format=openapi for this installation’s API address.'}]
     spec['paths'] = {}
     for path, methods in source['paths'].items():
         selected = {method: deepcopy(operation) for method, operation in methods.items()

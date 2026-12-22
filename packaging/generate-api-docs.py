@@ -38,6 +38,11 @@ intro='''<section id="administration-v2" class="api-section"><h2>PBX Administrat
 <h3>Coverage</h3><p>The endpoint reference covers tenant onboarding and email verification (v1), templates and service creation, reseller packages and resource approvals, API keys, extensions, SIP providers and DIDs, ring groups, queues and callbacks, digital receptionists, departments and schedules, routing previews, recordings and voicemail, Keoma greetings, hotel services, audio/video conferences, phone recovery and migration, global mail, updates and encrypted backup/restore. Native phones continue to use the existing device-authenticated mobile API and SIP media services; a REST key is not a replacement for a SIP login.</p>
 <h3>Register and pay for a hosted PBX</h3><ol><li>Read <code>GET /commerce/plans</code> and choose a plan marked <code>available</code> in <code>data.plans</code>.</li><li>Call <code>POST /registrations</code> with the plan, company, domain label, email, password and acceptance of the terms.</li><li>Submit the email token and password to <code>POST /registrations/confirm</code>. Save <code>data.access_token</code> in private storage. To sign in again, send your verified email and password to <code>POST /registrations/session</code>.</li><li>Use the bearer with <code>GET /registrations/{tenant_uuid}</code>. For a paid registration or top-up, choose an available provider from <code>data.billing.methods</code> and display its exact USD checkout price.</li><li>Send the provider, mode and a stable request UUID to <code>POST /registrations/{tenant_uuid}/checkout</code>. Open the checkout URL when using a hosted payment page. After approving PayPal or submitting PayPal Card Fields, send the saved <code>checkout_uuid</code> to <code>POST /registrations/{tenant_uuid}/checkout/complete</code>. For Paymento, wait for the signed notification and server verification, then poll registration status.</li></ol>
 <p>Each verified payment buys one prepaid billing period. Read <code>data.billing.paid_until</code> and <code>data.payment_status</code> for billing and provisioning progress. Once the PBX is ready, sign in and create a scoped administration key from <strong>API Keys</strong>. The registration bearer authorises the verified registration and its billing workflow.</p>
+<h3 id="calling-minutes">Calling minutes and extension reports</h3>
+<p>Every configured tenant can open <code>/api-docs</code> on its own domain. Download <code>/api-docs?format=openapi</code> there to get the installation’s API address. A PBX key returns its <code>data.boundary.domain_uuid</code> from <code>GET /capabilities</code>.</p>
+<p>Use <code>pbx:read</code> to get <code>/pbx/{domain_uuid}/extension-minutes/{number}</code>. The response includes each category’s connected seconds, remaining seconds, reservation status and reset date. Monthly limits reset on the first in the PBX time zone. +27 and 0027 are national. Other + and 00 prefixes are international.</p>
+<p>With <code>pbx:write</code>, POST <code>{"national_minutes":120,"international_minutes":null}</code> to the same path. Omit a field to keep its value, send zero to block or null for unlimited. Positive limits require an email address for alerts at 80%, 95% and 100%.</p>
+<p>With <code>pbx:read</code>, GET <code>/pbx/{domain_uuid}/extension-call-log/{number}?page=0</code> for caller ID, outcome, answer status and conversation length. Continue while <code>data.more</code> is true.</p>
 <h3>Team phone administration</h3>
 <p>Open <strong>Packages &amp; Resources → Team Admin</strong> to check your PBX. Hosted teams with at least two allocated Standard or Premium seats can request Team Admin for <strong>$10 USD per month, plus seats</strong>. The provider confirms billing before approving enrollment.</p>
 <ul><li>Use <code>/users</code>, <code>/receptionists</code>, <code>/queues</code>, <code>/ring-groups</code> and <code>/office-hours</code> under <code>/pbx/{domain_uuid}</code>.</li>
@@ -49,15 +54,15 @@ intro='''<section id="administration-v2" class="api-section"><h2>PBX Administrat
 <p>Viewing, scanning or emailing a QR code does not rotate it. A QR reset requires its separate explicit endpoint, write scope and <code>confirmed: true</code>. Changing an app password preserves desk-phone SIP passwords and follows the existing app-device revocation rules.</p>
 <h3>Requests, jobs and recovery</h3><p>Send administration requests from your server over HTTPS using an Authorization header. Each administration key allows 120 requests per minute. Excess requests return <code>429</code> and <code>Retry-After: 60</code>. Administration JSON requests are limited to 128 KiB and hosted signup requests to 16 KiB. Replies contain <code>data</code> and <code>request_id</code>. Error replies contain a safe code, a message and the request ID. List pagination starts at <code>page=0</code>.</p>
 <p>POST commands use validated form fields, not arbitrary JSON merge patches. Send the complete settings you intend to save. Read projections deliberately omit secrets and are not private configuration exports. Destructive operations require the documented confirmation. Backup/restore, mail, greeting generation and update requests may queue jobs: an accepted request is not proof of completed restoration, email delivery or installation. Verify backup state before confirmed restoration. Full recovery revokes machine API keys. API keys cannot execute arbitrary SQL or FreeSWITCH commands.</p>
-<h3>Quick examples</h3><div class="api-code"><pre><code>curl --fail-with-body -H "Authorization: Bearer $OPENWEBPBX_API_KEY" \\
+<h3>Quick examples</h3><div class="api-code"><pre><code>printf 'Authorization: Bearer %s\\n' "$OPENWEBPBX_API_KEY" | curl --fail-with-body -H @- \\
   https://openwebpbx.com/api/v2/capabilities
 
 # A personal key: the account is derived from the key
-curl --fail-with-body -H "Authorization: Bearer $OPENWEBPBX_API_KEY" \\
+printf 'Authorization: Bearer %s\\n' "$OPENWEBPBX_API_KEY" | curl --fail-with-body -H @- \\
   https://openwebpbx.com/api/v2/me
 
 # PBX administrator: supply the domain_uuid from your key or service list
-curl --fail-with-body -H "Authorization: Bearer $OPENWEBPBX_API_KEY" \\
+printf 'Authorization: Bearer %s\\n' "$OPENWEBPBX_API_KEY" | curl --fail-with-body -H @- \\
   "https://openwebpbx.com/api/v2/pbx/$DOMAIN_UUID/users"</code></pre></div></section>'''.replace('__API_VERSION__',esc(spec['info']['version']))
 changelog=['<section id="api-changelog" class="api-section"><h2>API changelog</h2><p><code>GET /api/v2/version</code> returns the API contract version and the separately numbered PBX server release. Responses include <code>X-OpenWebPBX-API-Version</code>. Current v2 URLs retain their existing base path.</p>']
 for release in spec['x-changelog']:
@@ -75,6 +80,9 @@ for path,verbs in spec['paths'].items():
         for mime,body in op.get('requestBody',{}).get('content',{}).items():
             parts.append('<p>Content-Type: <code>'+esc(mime)+'</code></p>'+fields(body['schema']))
             if 'example' in body:parts.append('<div class="api-code"><pre><code>'+esc(json.dumps(body['example'],indent=2))+'</code></pre></div>')
+        response=op['responses']['200'].get('content',{}).get('application/json',{})
+        if 'example' in response:
+            parts.append('<h4>Example response</h4><div class="api-code"><pre><code>'+esc(json.dumps(response['example'],indent=2))+'</code></pre></div>')
         parts.append('<p>Responses: '+', '.join('<code>'+esc(x)+'</code>' for x in op['responses'])+'.</p></div></details>')
 parts.append('</section>')
 p=root/'website/public/api-docs.html';source=p.read_text();source=re.sub(r'<section id="administration-v2".*?</section>',lambda _:intro,source,flags=re.S,count=1)

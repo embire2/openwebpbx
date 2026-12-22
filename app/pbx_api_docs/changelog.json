@@ -1,5 +1,13 @@
 [
   {
+    "version": "2.5.0",
+    "changes": [
+      "Read an extension’s Call Log, including caller ID, outcome, answer status and talk time, with GET /pbx/{domain_uuid}/extension-call-log/{number}.",
+      "The user forms and OpenAPI response examples now describe both monthly calling allowances, current usage and reset dates. The minutes endpoint continues to support partial changes.",
+      "Find the tenant reference at /api-docs and its OpenAPI download at /api-docs?format=openapi on the installation and its managed tenant domains."
+    ]
+  },
+  {
     "version": "2.4.0",
     "changes": [
       "PBX administrators can read and set monthly national and international calling allowances with GET and POST /pbx/{domain_uuid}/extension-minutes/{number}.",

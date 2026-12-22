@@ -2,7 +2,7 @@
     "openapi": "3.1.0",
     "info": {
         "title": "OpenWeb PBX Administration and Reseller API",
-        "version": "2.4.0",
+        "version": "2.5.0",
         "description": "Personal, department, PBX, tenant and instance credentials. Manage hosted subscriptions, tenant services, calling, templates, resources and recovery. Self-hosted installation and managed-domain authorisation remain available through API v1. PBX routes require the configured service domain UUID, not the platform login or tenant workspace domain. A valid key for an empty workspace receives HTTP 409 pbx_not_configured; this is not a provider outage."
     },
     "servers": [
@@ -17453,7 +17453,7 @@
         },
         "/pbx/{domain_uuid}/extension-minutes/{number}": {
             "get": {
-                "summary": "Read extension minutes",
+                "summary": "Read calling minutes and usage",
                 "operationId": "get_pbx_domain_uuid_extension_minutes_number",
                 "description": "Required key scope: pbx:read. Current account ownership, role and tenant availability are checked on every request. Read national_minutes and international_minutes, timezone, period_start, resets_on, and usage in each category with used_seconds, remaining_seconds and in_use. Null means unlimited. Both +27 and 0027 are national. Other + and 00 prefixes are international. Remaining outside calls are national. The answer month is measured in the PBX time zone.",
                 "x-required-scope": "pbx:read",
@@ -17463,7 +17463,42 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Result"
+                                    "type": "object",
+                                    "required": [
+                                        "data",
+                                        "request_id"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ExtensionMinutes"
+                                        },
+                                        "request_id": {
+                                            "type": "string"
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "data": {
+                                        "number": "1000",
+                                        "timezone": "Africa/Johannesburg",
+                                        "period_start": "2026-12-01",
+                                        "resets_on": "2027-01-01",
+                                        "national_minutes": 120,
+                                        "international_minutes": null,
+                                        "usage": {
+                                            "national": {
+                                                "used_seconds": 300,
+                                                "remaining_seconds": 6900,
+                                                "in_use": false
+                                            },
+                                            "international": {
+                                                "used_seconds": 0,
+                                                "remaining_seconds": null,
+                                                "in_use": false
+                                            }
+                                        }
+                                    },
+                                    "request_id": "example-request"
                                 }
                             }
                         }
@@ -17564,7 +17599,7 @@
                 ]
             },
             "post": {
-                "summary": "Change selected extension minutes settings",
+                "summary": "Change monthly calling minutes",
                 "operationId": "post_pbx_domain_uuid_extension_minutes_number",
                 "description": "Required key scope: pbx:write. Current account ownership, role and tenant availability are checked on every request. Omitted settings retain their current values. A positive limit requires the user\u2019s email. Changes apply to new calls and preserve usage. A user gets one email each at 80%, 95% and 100% per category per month.",
                 "x-required-scope": "pbx:write",
@@ -17574,7 +17609,42 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Result"
+                                    "type": "object",
+                                    "required": [
+                                        "data",
+                                        "request_id"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ExtensionMinutes"
+                                        },
+                                        "request_id": {
+                                            "type": "string"
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "data": {
+                                        "number": "1000",
+                                        "timezone": "Africa/Johannesburg",
+                                        "period_start": "2026-12-01",
+                                        "resets_on": "2027-01-01",
+                                        "national_minutes": 120,
+                                        "international_minutes": null,
+                                        "usage": {
+                                            "national": {
+                                                "used_seconds": 300,
+                                                "remaining_seconds": 6900,
+                                                "in_use": false
+                                            },
+                                            "international": {
+                                                "used_seconds": 0,
+                                                "remaining_seconds": null,
+                                                "in_use": false
+                                            }
+                                        }
+                                    },
+                                    "request_id": "example-request"
                                 }
                             }
                         }
@@ -36412,6 +36482,163 @@
                     }
                 ]
             }
+        },
+        "/pbx/{domain_uuid}/extension-call-log/{number}": {
+            "get": {
+                "summary": "Read an extension\u2019s Call Log",
+                "operationId": "get_pbx_domain_uuid_extension_call_log_number",
+                "description": "Required key scope: pbx:read. Current account ownership, role and tenant availability are checked on every request. Newest first, up to 100 entries. Includes caller ID, outcome, answer status and talk time. Unknown historical values can be null. A voicemail greeting does not count as a conversation.",
+                "x-required-scope": "pbx:read",
+                "responses": {
+                    "200": {
+                        "description": "Completed read or accepted command; poll queued jobs for completion.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data",
+                                        "request_id"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ExtensionCallLog"
+                                        },
+                                        "request_id": {
+                                            "type": "string"
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "data": {
+                                        "number": "1000",
+                                        "page": 0,
+                                        "more": false,
+                                        "rows": [
+                                            {
+                                                "history_uuid": "381eab30-ad00-41cd-83e5-630cbaa2b002",
+                                                "owner_number": "1000",
+                                                "party_number": "1001",
+                                                "party_name": "Reception",
+                                                "call_type": "inbound",
+                                                "start_time": "2026-12-02 09:00:00+02",
+                                                "answer_time": "2026-12-02T09:00:05+02:00",
+                                                "end_time": "2026-12-02 09:01:05+02",
+                                                "end_status": "Answered",
+                                                "answered": true,
+                                                "talk_seconds": 60
+                                            }
+                                        ]
+                                    },
+                                    "request_id": "example-request"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing key",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Scope or account refused",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unavailable item",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict, capacity reached, or pbx_not_configured: select a configured PBX service rather than an empty workspace.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "120 requests per minute exceeded",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Service temporarily unavailable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "domain_uuid",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "number",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9]{2,10}$"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 10000,
+                            "default": 0
+                        },
+                        "description": "Start at 0. Request the next page while more is true."
+                    }
+                ]
+            }
         }
     },
     "components": {
@@ -37910,6 +38137,24 @@
                             "boolean",
                             "string"
                         ]
+                    },
+                    "national_minutes": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ],
+                        "minimum": 0,
+                        "maximum": 999999,
+                        "description": "Whole monthly minutes. Use null for Default - Unlimited or 0 to block calls in this category."
+                    },
+                    "international_minutes": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ],
+                        "minimum": 0,
+                        "maximum": 999999,
+                        "description": "Whole monthly minutes. Use null for Default - Unlimited or 0 to block calls in this category."
                     }
                 },
                 "required": [
@@ -38708,6 +38953,203 @@
                     "number",
                     "trunk_id"
                 ]
+            },
+            "CallingMinuteBalance": {
+                "type": "object",
+                "required": [
+                    "used_seconds",
+                    "remaining_seconds",
+                    "in_use"
+                ],
+                "properties": {
+                    "used_seconds": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "remaining_seconds": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ],
+                        "minimum": 0,
+                        "description": "Null for Default - Unlimited."
+                    },
+                    "in_use": {
+                        "type": "boolean",
+                        "description": "Whether the PBX currently has a reservation against this allowance."
+                    }
+                }
+            },
+            "ExtensionMinutes": {
+                "type": "object",
+                "required": [
+                    "number",
+                    "timezone",
+                    "period_start",
+                    "resets_on",
+                    "national_minutes",
+                    "international_minutes",
+                    "usage"
+                ],
+                "properties": {
+                    "number": {
+                        "type": "string",
+                        "pattern": "^[0-9]{2,10}$"
+                    },
+                    "timezone": {
+                        "type": "string"
+                    },
+                    "period_start": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "resets_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "national_minutes": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ],
+                        "minimum": 0,
+                        "maximum": 999999,
+                        "description": "Whole monthly minutes. Use null for Default - Unlimited or 0 to block calls in this category."
+                    },
+                    "international_minutes": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ],
+                        "minimum": 0,
+                        "maximum": 999999,
+                        "description": "Whole monthly minutes. Use null for Default - Unlimited or 0 to block calls in this category."
+                    },
+                    "usage": {
+                        "type": "object",
+                        "required": [
+                            "national",
+                            "international"
+                        ],
+                        "properties": {
+                            "national": {
+                                "$ref": "#/components/schemas/CallingMinuteBalance"
+                            },
+                            "international": {
+                                "$ref": "#/components/schemas/CallingMinuteBalance"
+                            }
+                        }
+                    }
+                }
+            },
+            "ExtensionCall": {
+                "type": "object",
+                "required": [
+                    "history_uuid",
+                    "owner_number",
+                    "party_number",
+                    "party_name",
+                    "call_type",
+                    "start_time",
+                    "answer_time",
+                    "end_time",
+                    "end_status",
+                    "answered",
+                    "talk_seconds"
+                ],
+                "properties": {
+                    "history_uuid": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "owner_number": {
+                        "type": "string"
+                    },
+                    "party_number": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "party_name": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "call_type": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "start_time": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "answer_time": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "end_time": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "end_status": {
+                        "type": "string"
+                    },
+                    "answered": {
+                        "type": [
+                            "boolean",
+                            "null"
+                        ]
+                    },
+                    "talk_seconds": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ],
+                        "minimum": 0,
+                        "description": "Conversation time in seconds, or null if unknown."
+                    }
+                }
+            },
+            "ExtensionCallLog": {
+                "type": "object",
+                "required": [
+                    "number",
+                    "page",
+                    "more",
+                    "rows"
+                ],
+                "properties": {
+                    "number": {
+                        "type": "string",
+                        "pattern": "^[0-9]{2,10}$"
+                    },
+                    "page": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000,
+                        "default": 0
+                    },
+                    "more": {
+                        "type": "boolean"
+                    },
+                    "rows": {
+                        "type": "array",
+                        "maxItems": 100,
+                        "items": {
+                            "$ref": "#/components/schemas/ExtensionCall"
+                        }
+                    }
+                }
             }
         },
         "headers": {
@@ -38715,7 +39157,7 @@
                 "description": "Version of the API contract used by this response, independent of the server release.",
                 "schema": {
                     "type": "string",
-                    "example": "2.4.0"
+                    "example": "2.5.0"
                 }
             }
         }
@@ -38738,6 +39180,14 @@
         }
     ],
     "x-changelog": [
+        {
+            "version": "2.5.0",
+            "changes": [
+                "Read an extension\u2019s Call Log, including caller ID, outcome, answer status and talk time, with GET /pbx/{domain_uuid}/extension-call-log/{number}.",
+                "The user forms and OpenAPI response examples now describe both monthly calling allowances, current usage and reset dates. The minutes endpoint continues to support partial changes.",
+                "Find the tenant reference at /api-docs and its OpenAPI download at /api-docs?format=openapi on the installation and its managed tenant domains."
+            ]
+        },
         {
             "version": "2.4.0",
             "changes": [

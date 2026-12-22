@@ -32,6 +32,10 @@ The standalone setup is for clean servers. Existing installations use
 **Admin → System → Updates** for compatible signed releases.
 The signed Debian channel currently offers 1.0.31. Keep the existing PBX and its recovery copy until a qualified upgrade is available. [Software Updates and recovery](https://github.com/embire2/openwebpbx/blob/customization/docs/updates.md)
 
+## Connect an application
+
+In the API 2.5.0 build, open `/api-docs` on your PBX or a configured tenant domain. The page includes the API address, a changelog, monthly calling limits, Call Log and a downloadable OpenAPI document. [API guide](tenant-admin-api.md#calling-minutes-and-call-log)
+
 ## Choose a user's calling minutes
 
 In **Admin → Users**, choose a user and open **Calling Minutes**. Leave either category on **Default - Unlimited** or choose **Set minutes**. Enter a whole number and save. Enter an email address on **General** for users with a positive allowance. Zero blocks outside calls in that category.

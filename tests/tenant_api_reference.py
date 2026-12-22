@@ -21,6 +21,12 @@ for path,operations in actual['paths'].items():
         else:
             assert operation['x-required-scope'] in [*export.TENANT_SCOPES,'any']
         checks+=2
+        for response in operation['responses'].values():
+            for content in response.get('content',{}).values():
+                if 'example' in content:
+                    schema={**content['schema'],'components':actual['components']}
+                    Draft202012Validator(schema,format_checker=FormatChecker()).validate(content['example'])
+                    checks+=1
         for content in operation.get('requestBody',{}).get('content',{}).values():
             if 'example' in content:
                 schema={**content['schema'],'components':actual['components']}
@@ -28,6 +34,28 @@ for path,operations in actual['paths'].items():
                 checks+=1
 for required in ['/services','/templates','/pbx/{domain_uuid}/users','/pbx/{domain_uuid}/trunks','/pbx/{domain_uuid}/dids','/pbx/{domain_uuid}/actions/call-me-back','/keys','/tenants/{tenant_uuid}/backups']:
     assert required in actual['paths'];checks+=1
+assert actual['servers'][0]['url']=='/api/v2'
+assert actual['info']['version']==actual['x-changelog'][0]['version']
+prefix='/pbx/{domain_uuid}/extension-'
+minutes=actual['paths'][prefix+'minutes/{number}']
+log=actual['paths'][prefix+'call-log/{number}']
+assert set(log)=={'get'} and log['get']['x-required-scope']=='pbx:read'
+assert minutes['get']['x-required-scope']=='pbx:read' and minutes['post']['x-required-scope']=='pbx:write'
+checks+=4
+for op in [log['get'],minutes['get'],minutes['post']]:
+    assert 'example' in op['responses']['200']['content']['application/json']
+    checks+=1
+limits=minutes['post']['requestBody']['content']['application/json']['schema']
+for field in ('national_minutes','international_minutes'):
+    assert limits['properties'][field]==actual['components']['schemas']['UserSave']['properties'][field]
+    for value in (None,0,999999):
+        Draft202012Validator(limits).validate({field:value})
+    for value in (-1,1000000,1.5,True,'12'):
+        assert not Draft202012Validator(limits).is_valid({field:value})
+    checks+=9
+assert not Draft202012Validator(limits).is_valid({})
+assert not Draft202012Validator(limits).is_valid({'unknown':1})
+checks+=2
 assert 'post' not in actual['paths']['/tenants']
 assert set(actual['components']['schemas']['KeyCreate']['properties']['scopes']['items']['enum'])==set(export.TENANT_SCOPES)
 checks+=2

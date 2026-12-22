@@ -1,10 +1,10 @@
 # OpenWeb PBX working guide
 
-Updated **21 December 2026**. Start with this guide, then read the part of the [roadmap](3CX.md) that covers your task. The roadmap tracks delivered workflows and open acceptance criteria. [Feature coverage](docs/feature-coverage.md)
+Updated **22 December 2026**. Start with this guide, then read the part of the [roadmap](3CX.md) that covers your task. The roadmap tracks delivered workflows and open acceptance criteria. [Feature coverage](docs/feature-coverage.md)
 
 ## Current Debian release
 
-**Debian 1.0.35** is the public standalone installer for clean Debian 13 amd64. Hosted Main runs **1.0.36** with API **2.4.0**. The signed Debian channel offers 1.0.31 from 1.0.27. [Installation](docs/installing-1.0.35.md) · [Verification](docs/release-1.0.35-qualification.md)
+**Debian 1.0.35** is the public standalone installer for clean Debian 13 amd64. Hosted Main runs **1.0.36** with API **2.5.0**. The signed Debian channel offers 1.0.31 from 1.0.27. [Installation](docs/installing-1.0.35.md) · [Verification](docs/release-1.0.35-qualification.md)
 
 - The exact standalone archive passed an isolated Debian 13.7 installation with local TLS, a new database and administrator sign-in. Keep external activation, carrier calls and signed upgrade tests separate.
 - Use customer archives only for authorized local inspection and isolated restore qualification. Keep unknown builds gated, imported trunks disabled and unsupported objects visible in Restore Report. Compare credentials and media privately.
@@ -22,6 +22,8 @@ The first operator rollback check refused an unverifiable process chain before m
 The dedicated 1.0.29 test server detected 1.0.35 on the public five-minute check. The downloaded ZIP and both signed manifests matched. The Windows manager opened the prompt on RDP sign-in. **Later** kept the red banner and all four services running. The machine has under 5 GB free after download. Keep the recovery copies and expand storage before installing there. Two disposable Windows Server 2025 systems passed the complete upgrade and operator rollback.
 
 ## Hosted and private Debian 1.0.36
+
+[API 2.5.0](docs/tenant-admin-api.md#calling-minutes-and-call-log) adds extension call reports and typed calling limits. Keep /api-docs on every tenant origin. Verify the configured API host, scoped keys and session-free documentation. The first 1.0.36 archive and its clean-install evidence cover API 2.4.0. Qualify the revised archive separately.
 
 [Calling Minutes](docs/user-calling-minutes.md) is live on Hosted Main and part of the private Debian installer. Existing users keep unlimited minutes. The two policies reset monthly in the PBX time zone. +27 and 0027 are national. Test saves on isolated systems. The encrypted recovery check preserved usage and alert IDs. The installed mail worker delivered six alerts to a loopback inbox. Physical calls, external inboxes and a Windows rollout remain separate. [Debian qualification](docs/release-1.0.36-local-qualification.md)
 

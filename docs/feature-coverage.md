@@ -1,6 +1,8 @@
 # OpenWeb PBX feature coverage
 
-## Hosted and private Debian 1.0.36 · 21 December 2026
+## Hosted and private Debian 1.0.36 · 22 December 2026
+
+[API 2.5.0](tenant-admin-api.md#calling-minutes-and-call-log) adds per-extension Call Log reports, the two allowance fields in user schemas and a tenant reference at `/api-docs`. Hosted verification covered read-only access on the configured API and public documentation on both active aliases.
 
 [Monthly calling minutes](user-calling-minutes.md) adds separate national and international allowances in Users and API 2.4.0. Connected time, forwarded calls, threshold messages and a first-of-month reset use the PBX's own clock and extension identity. Existing users remain unlimited. The [verification record](release-1.0.36-local-qualification.md) covers the clean installation, software calls, recovery and the six SMTP messages captured locally.
 

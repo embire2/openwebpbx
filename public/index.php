@@ -29,6 +29,13 @@ define('ALLOWED_METHODS', ['GET', 'HEAD', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPT
  * Initialize FusionPBX core
  * Loads: autoloader, database, session, settings, security headers
  */
+// Public documentation needs the tenant hostname check, but no login session.
+if (in_array(parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH), [
+	'/api-docs', '/api-docs/', '/api-docs/index.php', '/app/pbx_api_docs/index.php',
+	'/app/pbx_api_docs/docs.css', '/app/pbx_api_docs/docs.js',
+], true)) {
+	$no_session = true;
+}
 require_once dirname(__DIR__, 1) . '/resources/require.php';
 
 /**

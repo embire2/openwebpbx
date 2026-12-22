@@ -45,6 +45,12 @@ try {
             last_used_at timestamptz,last_used_ip inet,request_window timestamptz default now(),request_count integer default 0);
         create table v_pbx_reseller_audit(event_uuid uuid,actor_uuid uuid,tenant_uuid uuid,domain_uuid uuid,event_type text,details jsonb);
         create table v_pbx_restore(domain_uuid uuid primary key,config jsonb);
+        create table v_pbx_call_history(domain_uuid uuid,source_id text,history_uuid uuid default gen_random_uuid(),
+            owner_number text,party_number text,party_name text,call_type text,start_time timestamptz,
+            answer_time timestamptz,end_time timestamptz,end_status text);
+        create table v_xml_cdr(domain_uuid uuid,xml_cdr_uuid uuid,status text,missed_call boolean,voicemail_message boolean,
+            bridge_uuid uuid,hangup_cause text,last_app text,last_arg text,start_epoch bigint,answer_epoch bigint,
+            end_epoch bigint,billsec int,hold_accum_seconds int,cc_queue_answered_epoch bigint,json jsonb);
         create table v_pbx_tenants(tenant_uuid uuid,enabled boolean,owner_user_uuid uuid);
         create table v_pbx_services(tenant_uuid uuid,domain_uuid uuid);
         create table v_extensions(extension_uuid uuid,domain_uuid uuid,extension text,number_alias text,password text,
@@ -122,8 +128,28 @@ try {
     $reject(fn()=>$request('POST',$writer,['national_minutes'=>1],'/pbx/'.$foreign.'/extension-minutes/1000'),'No writes across tenants',pbx_api_access_denied::class);
     $status=$request('POST',$writer,['international_minutes'=>2]);
     $check($request('GET',$reader,[],'/pbx/'.$own.'/users/1000')['international_minutes']===2,'GET users includes selected minutes');
+    $log='/pbx/'.$own.'/extension-call-log/1000';
+    $q("insert into v_pbx_call_history(domain_uuid,owner_number,party_number,start_time,answer_time,end_time,end_status)
+        select ?, '1000','1001',now()-n*interval '2 minutes',now()-n*interval '2 minutes'+interval '5 seconds',
+        now()-n*interval '2 minutes'+interval '65 seconds',case when n=2 then 'Voicemail' else 'Answered' end
+        from generate_series(1,101) n",[$own]);
+    $q("insert into v_pbx_call_history(domain_uuid,owner_number,party_number,start_time)
+        values (?,'1000','foreign',now()),(?,'1002','other',now())",[$foreign,$own]);
+    $firstPage=$request('GET',$reader,[],$log);
+    $secondPage=$request('GET',$reader,['page'=>'1'],$log);
+    $check($firstPage['page']===0 && $firstPage['more'] && count($firstPage['rows'])===100,'Page one of extension history');
+    $check($secondPage['page']===1 && !$secondPage['more'] && count($secondPage['rows'])===1,'Page two excludes unrelated calls');
+    $check($firstPage['rows'][0]['party_number']==='1001' && $firstPage['rows'][0]['answered'] && $firstPage['rows'][0]['talk_seconds']===60,'Caller and connected seconds');
+    $check(!$firstPage['rows'][1]['answered'] && $firstPage['rows'][1]['end_status']==='Voicemail','Greeting excluded from conversation');
+    $reject(fn()=>$request('GET',$reader,['page'=>-1],$log),'Negative page refused');
+    $reject(fn()=>$request('GET',$reader,['owner_number'=>'1002'],$log),'Only the selected extension');
+    $reject(fn()=>$request('GET',$reader,[],substr($log,0,-4).'1002'),'Unknown user unavailable',OutOfBoundsException::class);
+    $reject(fn()=>$request('GET',$reader,[],str_replace($own,$foreign,$log)),'No reads across tenants',pbx_api_access_denied::class);
+    $writeOnly=$createKey(['pbx:write']);
+    $reject(fn()=>$request('GET',$writeOnly,[],$log),'Call log requires read scope',pbx_api_access_denied::class);
     $q('update v_pbx_access_keys set revoked_at=now()');
     $reject(fn()=>$request('GET',$reader),'Revoked key refused',pbx_api_access_denied::class);
+    $reject(fn()=>$request('GET',$reader,[],$log),'Revoked key cannot read calls',pbx_api_access_denied::class);
     $check($status['national_minutes']===1 && $status['international_minutes']===2,'Partial API change preserves the other pool');
     $admin->save('user','1000',$input);
     $check($read()===$status,'An older user form preserves both pools');
