@@ -1,0 +1,1 @@
+* * * * * root /usr/bin/flock -n /run/lock/openwebpbx-porta-primary.lock /usr/bin/php /opt/openwebpbx/porta-primary/porta-primary-worker.php

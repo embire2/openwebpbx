@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "OpenWeb PBX Tenant Administration API",
-    "version": "2.5.0",
+    "version": "2.6.0",
     "description": "Manage one tenant and all its CloudPBX services. A tenant-wide key has a tenant_uuid and no domain_uuid. The API checks current account permissions and tenant/PBX availability for each administration request. This reference covers tenant operations and version discovery. Public hosted registration is documented at https://openwebpbx.com/api-docs. Full tenant administration never grants another tenant or server-wide settings."
   },
   "servers": [
@@ -21938,6 +21938,363 @@
           }
         ]
       }
+    },
+    "/pbx/{domain_uuid}/porta-primary": {
+      "get": {
+        "summary": "Check the Porta Primary reserve and available 087 numbers",
+        "operationId": "get_pbx_domain_uuid_porta_primary",
+        "description": "Required key scope: pbx:read. Current account ownership, role and tenant availability are checked on every request. Only on the PBX that owns Porta Primary. Carrier setup and ordering are private operator actions.",
+        "x-required-scope": "pbx:read",
+        "responses": {
+          "200": {
+            "description": "Completed read or accepted command; poll queued jobs for completion.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "request_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "provider",
+                        "sip_host",
+                        "enabled",
+                        "reserve_target",
+                        "available",
+                        "assigned",
+                        "pending",
+                        "review",
+                        "checked_at",
+                        "last_error",
+                        "allocated_numbers",
+                        "numbers"
+                      ],
+                      "properties": {
+                        "provider": {
+                          "const": "Porta Primary"
+                        },
+                        "sip_host": {
+                          "const": "portasip.bizvoip.co.za"
+                        },
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "reserve_target": {
+                          "const": 10
+                        },
+                        "available": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "assigned": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "pending": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "review": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "checked_at": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "last_error": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "allocated_numbers": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^\\+2787[0-9]{7}$",
+                            "description": "An available South African 087 number in +27 format."
+                          }
+                        },
+                        "numbers": {
+                          "type": "array",
+                          "maxItems": 10,
+                          "uniqueItems": true,
+                          "items": {
+                            "type": "string",
+                            "pattern": "^\\+2787[0-9]{7}$",
+                            "description": "An available South African 087 number in +27 format."
+                          }
+                        }
+                      }
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or account refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict, capacity reached, or pbx_not_configured: select a configured PBX service rather than an empty workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "120 requests per minute exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "domain_uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      },
+      "post": {
+        "summary": "Assign a reserved 087 number to an active extension",
+        "operationId": "post_pbx_domain_uuid_porta_primary",
+        "description": "Required key scope: pbx:write. Current account ownership, role and tenant availability are checked on every request. Only on the PBX that owns Porta Primary. Carrier setup and ordering are private operator actions. Omit preferred_did for automatic selection. The request assigns one number and creates one exact route. Retry using the same request_uuid and extension.",
+        "x-required-scope": "pbx:write",
+        "responses": {
+          "200": {
+            "description": "Completed read or accepted command; poll queued jobs for completion.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "request_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "did",
+                        "extension",
+                        "rule_uuid",
+                        "replayed"
+                      ],
+                      "properties": {
+                        "did": {
+                          "type": "string",
+                          "pattern": "^\\+2787[0-9]{7}$",
+                          "description": "An available South African 087 number in +27 format."
+                        },
+                        "extension": {
+                          "type": "string",
+                          "pattern": "^[0-9]{2,10}$"
+                        },
+                        "rule_uuid": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "replayed": {
+                          "type": "boolean"
+                        }
+                      }
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or account refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict, capacity reached, or pbx_not_configured: select a configured PBX service rather than an empty workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "120 requests per minute exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "domain_uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "preferred_did": {
+                    "type": "string",
+                    "pattern": "^\\+2787[0-9]{7}$",
+                    "description": "An available South African 087 number in +27 format."
+                  },
+                  "extension": {
+                    "type": "string",
+                    "pattern": "^[0-9]{2,10}$"
+                  },
+                  "request_uuid": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Keep this UUID for retries of the same assignment."
+                  }
+                },
+                "required": [
+                  "extension",
+                  "request_uuid"
+                ]
+              },
+              "example": {
+                "request_uuid": "10000000-0000-4000-8000-000000000087",
+                "extension": "200"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -22826,6 +23183,20 @@
             "minimum": 0,
             "maximum": 999999,
             "description": "Whole monthly minutes. Use null for Default - Unlimited or 0 to block calls in this category."
+          },
+          "assign_087": {
+            "const": true,
+            "description": "Only when creating a new extension on the primary PBX. Requires request_uuid."
+          },
+          "preferred_did": {
+            "type": "string",
+            "pattern": "^\\+2787[0-9]{7}$",
+            "description": "An available South African 087 number in +27 format."
+          },
+          "request_uuid": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Keep this UUID for retries of the same assignment."
           }
         },
         "required": [
@@ -23629,7 +24000,7 @@
         "description": "Version of the API contract used by this response, independent of the server release.",
         "schema": {
           "type": "string",
-          "example": "2.5.0"
+          "example": "2.6.0"
         }
       }
     }
@@ -23652,6 +24023,13 @@
     }
   ],
   "x-changelog": [
+    {
+      "version": "2.6.0",
+      "changes": [
+        "Select a preferred 087 number at hosted signup or let the PBX allocate one automatically.",
+        "Check the Porta Primary reserve and assign a verified number to an extension on the owning PBX."
+      ]
+    },
     {
       "version": "2.5.0",
       "changes": [

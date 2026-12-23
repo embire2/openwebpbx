@@ -44,6 +44,11 @@
       <form data-signup-form="register" method="post" action="/signup" hidden>
         <fieldset class="signup-plan-set"><legend>Hosted PBX plans</legend><div class="signup-plan-grid" data-signup-plans></div></fieldset>
         <div class="signup-form-fields" hidden>
+          <div data-087-picker hidden>
+            <label for="signup-did">Choose your 087 number</label>
+            <select id="signup-did" name="preferred_did" aria-describedby="did-help"><option value="">Choose one for me</option></select>
+            <small id="did-help">Availability is checked again when your plan is reserved. Calls ring your first extension until you choose another destination.</small>
+          </div>
           <label for="signup-name">Company name</label>
           <input id="signup-name" name="tenant_name" autocomplete="organization" maxlength="120" required>
           <label for="signup-slug">Choose your PBX address</label>
@@ -85,6 +90,11 @@
     <section data-signup-panel="account" aria-labelledby="account-status-title" hidden>
       <h2 id="account-status-title" tabindex="-1">Your hosted PBX</h2>
       <p class="signup-status" role="status" data-signup-state></p>
+      <div data-new-087 hidden>
+        <p>Your first choice is no longer available. Choose another number to continue.</p>
+        <select aria-label="Replacement 087 number"></select>
+        <button type="button">Update number</button>
+      </div>
       <div class="wizard-server-card signup-dids" data-signup-dids hidden></div>
       <section class="signup-billing" data-signup-billing aria-labelledby="signup-billing-title" hidden>
         <h3 id="signup-billing-title">Billing</h3>

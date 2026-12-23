@@ -41,6 +41,12 @@ printf 'Authorization: Bearer %s\n' "$OPENWEBPBX_API_KEY" |
 <p>JSON results contain <code>data</code> and a <code>request_id</code>. Set <code>DOMAIN_UUID</code> to the chosen PBX ID before running the next example.</p>
 <aside>Use <strong>Full tenant administration</strong> for service creation and template management across the tenant’s current and future PBXs. Use the dedicated <strong>Minibar connector</strong> for one hotel PBX.</aside>
 <p>New dashboard keys have no time limit. Revoke an unused key in <strong>API Keys</strong>. Existing keys with deadlines keep them. A delegated key inherits its parent’s lifetime by default. Replacing or revoking the parent also withdraws delegated keys.</p></section>
+<section><h3 id="porta-primary">Porta Primary and 087 numbers</h3>
+<p>For hosted signup, read <code>data.available_087</code> from <code>GET /commerce/plans</code>. Send one of these numbers as <code>preferred_did</code> with <code>POST /registrations</code> or omit it for automatic selection. A selection is held when the verified account reserves its plan. Stock can change before then. Once active, the numbers in <code>data.dids</code> ring extension 200. Edit the destination in <strong>Voice &amp; Chat → DID Numbers</strong>.</p>
+<p>On the PBX that owns the shared registration, <code>GET /pbx/{domain_uuid}/porta-primary</code> requires <code>pbx:read</code>. It shows confirmed available numbers, pending checks, assignments, numbers needing review and the target of ten. To route a number to a local extension with <code>pbx:write</code>, POST to the same path.</p>
+<pre>{"extension":"200","request_uuid":"10000000-0000-4000-8000-000000000087"}</pre>
+<p>Use a fresh UUID for each assignment. Repeat the same request to check a lost response. Add <code>preferred_did</code> to select a particular 087 number. To allocate during extension creation, include <code>assign_087: true</code> and a unique <code>request_uuid</code> in <code>POST /pbx/{domain_uuid}/users</code>. Review the saved extension before retrying creation. The provider login stays with the operator.</p>
+</section>
 <section id="calling-minutes"><h2>Calling minutes</h2>
 <p>Read both monthly allowances and current usage for extension 1000. Substitute the extension you manage.</p>
 <pre><code>LIMITS="$API/pbx/$DOMAIN_UUID/extension-minutes/1000"

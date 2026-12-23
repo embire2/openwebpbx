@@ -1,5 +1,12 @@
 [
   {
+    "version": "2.6.0",
+    "changes": [
+      "Select a preferred 087 number at hosted signup or let the PBX allocate one automatically.",
+      "Check the Porta Primary reserve and assign a verified number to an extension on the owning PBX."
+    ]
+  },
+  {
     "version": "2.5.0",
     "changes": [
       "Read an extension’s Call Log, including caller ID, outcome, answer status and talk time, with GET /pbx/{domain_uuid}/extension-call-log/{number}.",

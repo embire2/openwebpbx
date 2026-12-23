@@ -99,7 +99,7 @@ class pbx_admin {
                 $id=$this->saveIncoming('new',[
                     'trunk_id'=>$trunks[0],'number'=>$did,'office'=>'Extension:'.$template['extension_start'],
                     'enabled'=>true,'use_outside'=>false,
-                ],$c,$forms);
+                ],$c,$forms,true);
                 [$index]=$this->row($c['inbound_rules'],$id,'rule_id');
                 $c['inbound_rules'][$index]['hours']=['type'=>'AllHours','periods'=>[]];
             }
@@ -309,8 +309,77 @@ class pbx_admin {
             'in_office'=>pbx_schedule::route($routing['office']??null),'out_of_office'=>pbx_schedule::route($routing['outside']??null)];
     }
     private function selectedUsers(array $in,string $key,array $config): array {$rows=$in[$key]??[];if(!is_array($rows)||count($rows)>1000)throw new InvalidArgumentException('Choose users from this PBX.');$out=[];foreach($rows as $n){if(!is_string($n)||!isset($config['users'][$n]))throw new InvalidArgumentException('Choose users from this PBX.');$out[$n]=['number'=>$n,'status'=>'LoggedIn','skill'=>'0'];}return array_values($out);}
+    public function primarySummary(?string $trunk=null): ?array {
+        if($this->scope||$this->domain!==($_SESSION['domain_uuid']??null))return null;
+        $pool=new pbx_porta_primary($this->db);
+        $primary=$pool->primary();
+        if(!$primary){
+            if($trunk!==null||$pool->managed()||!$this->query("select 1 from v_gateways where domain_uuid=:d and enabled and register
+                and split_part(lower(proxy),':',1)=:host",['d'=>$this->domain,'host'=>pbx_porta_primary::HOST])->fetchColumn())return null;
+            return $pool->status()+['numbers'=>[],'allocated_numbers'=>[]];
+        }
+        if($this->domain!==$primary['domain_uuid']||($trunk!==null&&$trunk!==$primary['trunk_id']))return null;
+        return $pool->status($this->domain)+['numbers'=>$pool->choices(),
+            'allocated_numbers'=>$this->query("select did from v_pbx_porta_numbers where state='assigned' and gateway_uuid=:g order by did",
+                ['g'=>$primary['gateway_uuid']])->fetchAll(PDO::FETCH_COLUMN)];
+    }
+
+    public function assignPrimary(array $in): array {
+        if($this->scope||$this->domain!==($_SESSION['domain_uuid']??null))throw new DomainException('PBX administrator access required.');
+        if(array_diff(array_keys($in),['extension','preferred_did','request_uuid'])||
+            !is_uuid($this->text($in,'request_uuid',36)))throw new InvalidArgumentException('Use a unique request UUID and a destination extension.');
+        $this->db->beginTransaction();
+        try{
+            $config=$this->config(true);
+            $result=$this->routePrimary($config,$this->text($in,'extension',10),$in);
+            if(!$result['replayed'])$this->saveConfig($config);
+            $this->db->commit();
+        }catch(Throwable $e){$this->db->rollBack();throw $e;}
+        if(!$result['replayed'])$this->changed();
+        return $result;
+    }
+
+    private function routePrimary(array &$config,string $extension,array $in): array {
+        $stock=new pbx_porta_primary($this->db);
+        $p=$stock->primary();
+        if($this->scope||!$p||$this->domain!==$p['domain_uuid']||$this->domain!==($_SESSION['domain_uuid']??null))
+            throw new DomainException('Use the PBX that owns Porta Primary.');
+        if(!preg_match('/^[0-9]{2,10}$/D',$extension)||empty($config['users'][$extension]['enabled']))
+            throw new InvalidArgumentException('Select an active extension on this PBX.');
+        $preferred=isset($in['preferred_did'])?pbx_porta_primary::normalize($this->text($in,'preferred_did',20)):null;
+        $request=$this->text($in,'request_uuid',36);
+        if(!is_uuid($request))throw new InvalidArgumentException('Use a unique request UUID.');
+        $this->query("select pg_advisory_xact_lock(hashtext('openweb-incoming-number'))");
+        $existing=$this->query('select did,rule_uuid,target_domain from v_pbx_porta_numbers where request_uuid=:r',['r'=>$request])->fetch(PDO::FETCH_ASSOC);
+        if($existing){
+            foreach($config['inbound_rules'] as $r)
+                if($this->domain===$existing['target_domain']&&$r['rule_id']===$existing['rule_uuid']&&$r['enabled']&&
+                   (!$preferred||$preferred===$existing['did'])&&$r['office']['type']==='Extension'&&(string)$r['office']['number']===$extension)
+                    return ['did'=>$existing['did'],'rule_uuid'=>$r['rule_id'],'extension'=>$extension,'replayed'=>true];
+            throw new DomainException('This request has already been used. Review the current destination.');
+        }
+        if(count($config['inbound_rules'])>=500)throw new DomainException('This PBX has reached its incoming-number limit.');
+        [$did]=$stock->select(1,$preferred);
+        $rule=uuid();
+        $this->query("update v_pbx_porta_numbers set request_uuid=:r,state='assigned',target_domain=:d,rule_uuid=:i where did=:n",
+            ['r'=>$request,'d'=>$this->domain,'i'=>$rule,'n'=>$did]);
+        $key=$p['trunk_id'];
+        $this->saveIncoming('new',['trunk_id'=>$key,'number'=>$did,'office'=>'Extension:'.$extension,'enabled'=>true],
+            $config,['0'.substr($did,3),'00'.substr($did,1)],false,$rule);
+        $t=&$config['trunks'][$key];
+        $t['dids']=trim(($t['dids']??'').','.$did,',');
+        return ['did'=>$did,'rule_uuid'=>$rule,'extension'=>$extension,'replayed'=>false];
+    }
+
     public function save(string $type,string $key,array $in): string {
-        $this->appRevocations=[];$this->saveNotice='Saved.';$this->db->beginTransaction();try{$c=$this->config(true);$this->scope?->validateEdit($type,$key,$in,$c);$result=match($type){'user'=>$this->saveUser($key,$in,$c),'trunk'=>$this->saveTrunk($key,$in,$c),'department'=>$this->saveDepartment($key,$in,$c),'hours'=>$this->saveHours($key,$in,$c),'queue','ring_group','receptionist'=>$this->saveHandling($type,$key,$in,$c),'outbound'=>$this->saveOutbound($key,$in,$c),'incoming'=>$this->saveIncoming($key,$in,$c),'script'=>$this->saveScript($key,$in,$c),default=>throw new InvalidArgumentException('Choose an admin page.')};if($this->scope&&$type==='trunk'&&$key==='new')pbx_departments::assign($c,$result,(string)$in['department']);$this->scope?->audit('save_'.$type,$result);$this->saveConfig($c);$this->db->commit();}catch(Throwable $e){if($this->db->inTransaction())$this->db->rollBack();throw $e;}$this->changed($type==='trunk'?$this->config()['trunks'][$result]['gateway_uuid']:null,$type==='queue'?$result:null);if($type==='user')try{$this->engine('lua app/pbx_setup/mobile_state.lua '.$this->domain.' '.$result);}catch(Throwable){error_log('OpenWeb PBX: user saved; queue status refresh will retry.');}if($this->appRevocations&&!(new pbx_mobile($this->db))->revokeFutureConnections($this->appRevocations))$this->saveNotice.=' App password saved; connection cleanup is pending.';
+        $this->appRevocations=[];$this->saveNotice='Saved.';$this->db->beginTransaction();try{$c=$this->config(true);$this->scope?->validateEdit($type,$key,$in,$c);$result=match($type){'user'=>$this->saveUser($key,$in,$c),'trunk'=>$this->saveTrunk($key,$in,$c),'department'=>$this->saveDepartment($key,$in,$c),'hours'=>$this->saveHours($key,$in,$c),'queue','ring_group','receptionist'=>$this->saveHandling($type,$key,$in,$c),'outbound'=>$this->saveOutbound($key,$in,$c),'incoming'=>$this->saveIncoming($key,$in,$c),'script'=>$this->saveScript($key,$in,$c),default=>throw new InvalidArgumentException('Choose an admin page.')};if($type==='user'&&(array_key_exists('assign_087',$in)||array_key_exists('preferred_did',$in))){
+            if($key!=='new'||($in['assign_087']??null)!==true||empty($_SESSION['authorized']))
+                throw new InvalidArgumentException('Request an 087 number when creating an extension.');
+            $assignment=$this->routePrimary($c,$result,$in);
+            if($assignment['replayed'])throw new DomainException('An extension already used that assignment request.');
+            $this->saveNotice=$assignment['did'].' now rings extension '.$result.'.';
+        }
+        if($this->scope&&$type==='trunk'&&$key==='new')pbx_departments::assign($c,$result,(string)$in['department']);$this->scope?->audit('save_'.$type,$result);$this->saveConfig($c);$this->db->commit();}catch(Throwable $e){if($this->db->inTransaction())$this->db->rollBack();throw $e;}$this->changed($type==='trunk'?$this->config()['trunks'][$result]['gateway_uuid']:null,$type==='queue'?$result:null);if($type==='user')try{$this->engine('lua app/pbx_setup/mobile_state.lua '.$this->domain.' '.$result);}catch(Throwable){error_log('OpenWeb PBX: user saved; queue status refresh will retry.');}if($this->appRevocations&&!(new pbx_mobile($this->db))->revokeFutureConnections($this->appRevocations))$this->saveNotice.=' App password saved; connection cleanup is pending.';
         if($type==='user'&&$key==='new'&&!empty($in['send_welcome'])&&($c['users'][$result]['email']??'')!==''){try{(new pbx_mobile_welcome($this->db))->queue($result);$this->saveNotice.=' Welcome message queued; inbox delivery is not yet confirmed.';}catch(Throwable){$this->saveNotice.=' The user was saved, but the welcome message could not be queued. Open Phone Provisioning to retry.';}}return $result;
     }
     /** Canonical DID wizard: one transaction for its route, generated native rows and callback choice. */
@@ -334,7 +403,7 @@ class pbx_admin {
             if(isset($in['enabled'])&&!filter_var($gateway['enabled'],FILTER_VALIDATE_BOOLEAN))throw new InvalidArgumentException('Connect this provider before accepting calls, or save the number switched off.');
             $fallback=$old&&($old['condition']??'')==='ForwardAll';
             $number=$fallback?(string)$old['number']:pbx_did_routes::number($this->text($in,'number',60));
-            if(pbx_commerce::managedDomain($this->db,$this->domain)
+            if((!empty($old['porta_primary'])||pbx_commerce::managedDomain($this->db,$this->domain))
                 &&(!$old||$fallback||$number!==$old['number']||$trunk!==$old['trunk_id']||$country==='exact'))
                 throw new DomainException('Edit the destination of an assigned number. Your hosted plan manages its number and provider.');
             // A disabled number keeps its ownership; it must not silently fall through to a main-number route.
@@ -553,6 +622,7 @@ class pbx_admin {
         }
         if(!isset($c['trunks'][$key]))throw new InvalidArgumentException('This trunk is not in your PBX.');
         $t=&$c['trunks'][$key];
+        $priorIps=$t['allowed_ips']??[];
         $native=$this->query('select * from v_gateways where domain_uuid=:d and gateway_uuid=:id for update',['d'=>$this->domain,'id'=>$t['gateway_uuid']])->fetch(PDO::FETCH_ASSOC);
         if(!$native)throw new InvalidArgumentException('This trunk is not in your PBX.');
         // Older restored policies did not include advanced native options. Preserve them
@@ -610,6 +680,10 @@ class pbx_admin {
         $t['allowed_ips']=$ips?array_values(array_unique($ips)):$this->providerDns()->addresses($t);
         if($enabled&&!$t['allowed_ips'])throw new InvalidArgumentException('The provider server could not be resolved to an incoming address. Check its name, or enter the incoming IP addresses supplied by your provider in Advanced settings.');
         $t['sip_cid_type']=$fields['sip_cid_type'];
+        if(!$new&&class_exists('pbx_porta_primary')&&($p=(new pbx_porta_primary($this->db))->primary())&&$p['gateway_uuid']===$t['gateway_uuid']&&
+            ($name!==pbx_porta_primary::NAME||$host!==pbx_porta_primary::HOST||$user!==$p['username']||!$enabled||!$t['register']||
+            $t['allowed_ips']!==$priorIps||$t['source_field']!=='ToUserPart'))
+            throw new DomainException('The shared registration is managed by Porta Primary.');
         $fields['gateway']=$name;$fields['context']='ingress@'.$c['realm'];$fields['profile']='external';$fields['enabled']=$enabled;
         $params=['d'=>$this->domain,'id'=>$t['gateway_uuid']];$assignments=[];
         foreach($fields as $field=>$value){$assignments[]=$field.'=:'.$field;$params[$field]=$value;}
@@ -708,11 +782,21 @@ class pbx_admin {
         }
         return $key;
     }
-    private function saveIncoming(string $key,array $in,array &$c,?array $numberAliases=null): string {
+    private function saveIncoming(string $key,array $in,array &$c,?array $numberAliases=null,bool $hosted=false,?string $primaryRule=null): string {
         if($key==='new'&&pbx_commerce::managedDomain($this->db,$this->domain))
             throw new DomainException('Your hosted plan supplies incoming numbers. Edit one of the assigned numbers.');
-        if($key==='new'){$key=uuid();$trunk=$this->text($in,'trunk_id',40);if(!isset($c['trunks'][$trunk]))throw new InvalidArgumentException('Choose a SIP trunk.');$number=$this->number($in,'number');$i=count($c['inbound_rules']);$empty=['type'=>'None','number'=>'','external'=>''];$dp=$this->newDialplan($number,'incoming',$c,$key);$c['inbound_rules'][]=['rule_id'=>$key,'trunk_id'=>$trunk,'number'=>$number,'name'=>$number,'order'=>$i,'condition'=>'BasedOnDID','hours'=>['type'=>'OfficeHours','periods'=>[]],'office'=>$empty,'outside'=>$empty,'holiday'=>$empty,'use_outside'=>false,'use_holiday'=>false,'enabled'=>false,'dialplan_uuid'=>$dp];$this->insert('v_destinations',['destination_uuid'=>$key,'domain_uuid'=>$this->domain,'dialplan_uuid'=>$dp,'destination_type'=>'inbound','destination_number'=>$number,'destination_context'=>'ingress@'.$c['realm'],'destination_app'=>'lua','destination_data'=>'app.lua pbx_setup incoming '.$key,'destination_enabled'=>false,'destination_type_voice'=>1,'destination_description'=>$number]);}
-        [$i]=$this->row($c['inbound_rules'],$key,'rule_id');$r=&$c['inbound_rules'][$i];if($numberAliases!==null){$r['number_aliases']=$numberAliases;pbx_v20_restore::incomingRuleNumbers($r);}if(array_key_exists('office_department',$in)){$department=$this->text($in,'office_department',40);if($department!==''){pbx_departments::find($c,$department);$r['office_department']=$department;$r['hours']=['type'=>'OfficeHours','periods'=>[]];}else unset($r['office_department']);}$r['office']=$this->destination($in,'office',$c,$r['office']);$r['outside']=$this->destination($in,'outside',$c,$r['outside']);$r['use_outside']=!empty($in['use_outside']);if(array_key_exists('use_holiday',$in)||array_key_exists('holiday',$in)){$r['use_holiday']=!empty($in['use_holiday']);$r['holiday']=$this->destination($in,'holiday',$c,$r['holiday']??['type'=>'None','number'=>'','external'=>'']);}$enabled=!empty($in['enabled']);$t=$c['trunks'][$r['trunk_id']];if($enabled&&(!$t['enabled']||!$t['allowed_ips']))throw new InvalidArgumentException('Connect the SIP trunk first.');if($enabled)$this->checkIncomingBinding($r,$t,$c);$r['enabled']=$enabled;$order=pbx_v20_restore::incomingOrder($r,$i);
+        if($key==='new'){$key=$primaryRule??uuid();$trunk=$this->text($in,'trunk_id',40);if(!isset($c['trunks'][$trunk]))throw new InvalidArgumentException('Choose a SIP trunk.');$number=$this->number($in,'number');$i=count($c['inbound_rules']);$empty=['type'=>'None','number'=>'','external'=>''];$dp=$this->newDialplan($number,'incoming',$c,$key);$c['inbound_rules'][]=['rule_id'=>$key,'trunk_id'=>$trunk,'number'=>$number,'name'=>$number,'order'=>$i,'condition'=>'BasedOnDID','hours'=>['type'=>'OfficeHours','periods'=>[]],'office'=>$empty,'outside'=>$empty,'holiday'=>$empty,'use_outside'=>false,'use_holiday'=>false,'enabled'=>false,'dialplan_uuid'=>$dp];$this->insert('v_destinations',['destination_uuid'=>$key,'domain_uuid'=>$this->domain,'dialplan_uuid'=>$dp,'destination_type'=>'inbound','destination_number'=>$number,'destination_context'=>'ingress@'.$c['realm'],'destination_app'=>'lua','destination_data'=>'app.lua pbx_setup incoming '.$key,'destination_enabled'=>false,'destination_type_voice'=>1,'destination_description'=>$number]);}
+        [$i]=$this->row($c['inbound_rules'],$key,'rule_id');$r=&$c['inbound_rules'][$i];if($primaryRule||($hosted&&(new pbx_porta_primary($this->db))->bindHosted($r['number'],$this->domain,$key))){
+            if($hosted)$numberAliases[]='00'.substr($r['number'],1);
+            $r['porta_primary']=true;
+            $r['hours']=['type'=>'AllHours','periods'=>[]];
+        }
+        if($numberAliases!==null){$r['number_aliases']=$numberAliases;pbx_v20_restore::incomingRuleNumbers($r);}if(array_key_exists('office_department',$in)){$department=$this->text($in,'office_department',40);if($department!==''){pbx_departments::find($c,$department);$r['office_department']=$department;$r['hours']=['type'=>'OfficeHours','periods'=>[]];}else unset($r['office_department']);}$r['office']=$this->destination($in,'office',$c,$r['office']);$r['outside']=$this->destination($in,'outside',$c,$r['outside']);$r['use_outside']=!empty($in['use_outside']);if(array_key_exists('use_holiday',$in)||array_key_exists('holiday',$in)){$r['use_holiday']=!empty($in['use_holiday']);$r['holiday']=$this->destination($in,'holiday',$c,$r['holiday']??['type'=>'None','number'=>'','external'=>'']);}$enabled=!empty($in['enabled']);$t=!empty($r['porta_primary'])?(new pbx_porta_primary($this->db))->source():$c['trunks'][$r['trunk_id']];if($enabled&&(!$t['enabled']||!$t['allowed_ips']))throw new InvalidArgumentException('Connect the SIP trunk first.');if($enabled)$this->checkIncomingBinding($r,$t,$c);
+        elseif(class_exists('pbx_porta_primary')){
+            $this->query("select pg_advisory_xact_lock(hashtext('openweb-incoming-number'))");
+            (new pbx_porta_primary($this->db))->guard($r,$t,$this->domain);
+        }
+        $r['enabled']=$enabled;$order=pbx_v20_restore::incomingOrder($r,$i);
         // Both public and gateway ingress must check the source IP before any routing.
         $s=$this->query('select dialplan_xml from v_dialplans where domain_uuid=:d and dialplan_uuid=:id',['d'=>$this->domain,'id'=>$r['dialplan_uuid']])->fetchColumn();$doc=new DOMDocument();
         if(!is_string($s)||preg_match('/<!\s*(?:DOCTYPE|ENTITY)/i',$s)||!$doc->loadXML($s,LIBXML_NONET))throw new InvalidArgumentException('The saved incoming rule needs review.');
@@ -733,6 +817,7 @@ class pbx_admin {
     private function checkIncomingBinding(array $rule,array $trunk,array $own): void {
         // Serialize changes to public number ownership across independent PBXs.
         $this->query("select pg_advisory_xact_lock(hashtext('openweb-incoming-number'))");
+        if(class_exists('pbx_porta_primary'))(new pbx_porta_primary($this->db))->guard($rule,$trunk,$this->domain);
         $configs=[$own];foreach($this->query('select config from v_pbx_restore where domain_uuid<>:d',['d'=>$this->domain]) as $row)$configs[]=json_decode($row['config'],true,512,JSON_THROW_ON_ERROR);
         foreach($configs as $index=>$config)foreach($config['inbound_rules'] as $other){
             if(empty($other['enabled'])||($index===0&&$other['rule_id']===$rule['rule_id']))continue;

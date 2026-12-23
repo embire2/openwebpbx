@@ -184,6 +184,14 @@
       const data = await api('/commerce/plans');
       if (!Array.isArray(data.plans) || !data.plans.length) throw new Error();
       plans = new Map(data.plans.map(plan => [plan.code, plan]));
+      const picker = query('[data-087-picker]');
+      if (picker) {
+        const numbers = Array.isArray(data.available_087) ? data.available_087.filter(n => /^\+2787[0-9]{7}$/.test(n)) : [];
+        const field = picker.querySelector('select');
+        field.replaceChildren(new Option('Choose one for me', ''), ...numbers.map(n => new Option('0' + n.slice(3), n)));
+        picker.hidden = !numbers.length;
+        field.disabled = picker.hidden;
+      }
       planGrid.replaceChildren(...data.plans.map(choice));
       forms.register.hidden = false;
       const chosen = [...planGrid.querySelectorAll('input')].find(input => input.value === requestedPlan && !input.disabled);
@@ -315,6 +323,17 @@
     else adminLink.removeAttribute('href');
     const numbers = ready && Array.isArray(status.dids) ? status.dids.filter(number => /^\+?[0-9]{3,20}$/.test(number)) : [];
     message(dids, numbers.length ? `Incoming ${numbers.length === 1 ? 'number' : 'numbers'}: ${numbers.join(', ')}` : '');
+    const retry = query('[data-new-087]');
+    if (retry) {
+      retry.hidden = !Array.isArray(status.choose_another_087);
+      if (!retry.hidden) {
+        const select = retry.querySelector('select');
+        const picked = select.value;
+        const offers = status.choose_another_087.filter(n => /^\+2787[0-9]{7}$/.test(n));
+        select.replaceChildren(new Option('Choose one for me', ''), ...offers.map(n => new Option('0' + n.slice(3), n)));
+        if (offers.includes(picked)) select.value = picked;
+      }
+    }
     showBilling(status.billing);
     window.clearTimeout(timer);
     if (pending || (!ready && ['awaiting_inventory', 'awaiting_payment', 'ready', 'active'].includes(state))) timer = window.setTimeout(pollStatus, 15000);
@@ -527,6 +546,7 @@
     event.preventDefault();
     if (busy) return;
     const input = Object.fromEntries(new FormData(forms.register));
+    if (!input.preferred_did) delete input.preferred_did;
     input.accept_terms = inputs('register').accept_terms.checked;
     if (plans.get(input.plan)?.available !== true) return message(error, 'Choose an available plan.');
     run(async () => {
@@ -597,6 +617,11 @@
     const result = await startPayment('paypal', 'saved', false);
     await paymentResult(result, { provider: 'paypal' });
   }, true));
+  query('[data-new-087] button')?.addEventListener('click', () => run(async () => {
+    const chosen = query('[data-new-087] select').value;
+    await payment('number', { preferred_did: chosen || null });
+    await readStatus();
+  }));
   removeMethod.addEventListener('click', () => run(async () => {
     await payment('payment-method/remove', {});
     await readStatus();

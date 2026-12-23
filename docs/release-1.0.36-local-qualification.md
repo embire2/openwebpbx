@@ -2,6 +2,12 @@
 
 [User guide](user-calling-minutes.md) · [Debian setup](installing-1.0.36.md) · [Administration API](reseller-api-v2.md#calling-minutes)
 
+## Hosted API 2.6.0 on 23 December
+
+The [087 integration](porta-primary.md) is deployed on Hosted Main and in the local Debian source. The existing 2.5.0 installer is unchanged. Both hosted passes preserved eight running services, eight registrations and 27 configuration comparisons. HTTPS reads confirmed the scoped reserve endpoint, calling minutes and the references on three origins. The operator separately verified ten individual zero-fee offers without placing orders. Carrier allocation and a live incoming call remain open.
+
+The isolated commerce checks passed with legacy inventory (70), an adopted registration (140) and a newly created registration (142). The native XML suite passed 34 checks, Porta tests passed 60, the local tenant reference passed 448 and the public contract passed 406. Chromium confirmed preferred-number submission against synthetic services. Repeat clean installation qualification on a newly built archive before publication.
+
 ## API 2.5.0 revision on 22 December
 
 [Calling minutes and extension reports](tenant-admin-api.md#calling-minutes-and-call-log) are live on Hosted Main. The API has its own version. Core and the updater remain at 1.0.36.

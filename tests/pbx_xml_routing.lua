@@ -13,7 +13,7 @@ local function run(kind,options)
     options=options or {}
     local records={queries={},connections={},cache={},writes={}}
     local context=options.context or 'public'
-    local base_key='dialplan:'..context..':contact-alias'
+    local base_key='dialplan:'..context..(context=='public' and ':contact-alias' or '')
     records.cache['dialplan:destination']='destination_number';records.cache['dialplan:mode']='single'
     if not options.cold then records.cache[base_key]=legacy end
     if options.fragment_cached then records.cache['dialplan:openweb-incoming:fixture-host']=options.fragment_cached end
@@ -30,10 +30,14 @@ local function run(kind,options)
             records.queries[#records.queries+1]={sql=sql,params=params}
             local rows={}
             if sql:find("to_regclass('v_pbx_onboarding_policy')",1,true) then rows={{installed='false'}}
+            elseif sql:find("to_regclass('v_pbx_porta_primary')",1,true) then rows={{ready=options.primary and 'true' or 'false'}}
             elseif sql:find('to_regclass',1,true) then rows={{installed=options.uninstalled and 'false' or 'true'}}
             elseif sql:find('select plan.domain_uuid,plan.dialplan_xml',1,true) then
                 assert(params.hostname=='fixture-host','Fragment reused a missing or stale hostname')
-                rows=options.empty and {} or selected.incoming_rows
+                if params.context then
+                    assert(sql:find('n.target_domain<>p.domain_uuid',1,true) and params.context==context)
+                    rows=params.context=='ingress@master.invalid' and selected.incoming_rows or {}
+                else rows=options.empty and {} or selected.incoming_rows end
             elseif sql:find('provider_ip',1,true) then rows=selected.provider_rows
             elseif sql:find('from v_access_controls',1,true) then rows={{access_control_uuid='fixture-providers',access_control_name='providers',access_control_default='deny'},{access_control_uuid='fixture-domains',access_control_name='domains',access_control_default='deny'}}
             elseif sql:find('from v_access_control_nodes',1,true) then rows={{node_type='deny',node_cidr='203.0.113.20/32',node_description='Existing policy'}}
@@ -66,6 +70,12 @@ check(r.xml:find(incoming,1,true)<r.xml:find('<extension name="legacy"/>',1,true
 check(r.cache['dialplan:public:contact-alias']==legacy,'Fragments do not contaminate the request-number base cache')
 check(r.writes['dialplan:openweb-incoming:fixture-host'] and r.connections[2].released,'Hostname fragment cache is filled and its connection released')
 check(count(r.xml,incoming)==1,'One request includes each fragment once')
+r=run('dialplan',{context='ingress@master.invalid',primary=true})
+check(count(r.xml,incoming)==1 and r.writes['dialplan:openweb-incoming:fixture-host:ingress@master.invalid'],'Exact hosted fragment in the master realm')
+r=run('dialplan',{context='ingress@other.invalid',primary=true})
+check(r.xml==legacy,'Other provider contexts cannot receive the primary alias')
+r=run('dialplan',{context='ingress@master.invalid'})
+check(r.xml==legacy,'Pre-upgrade gateways still route normally')
 r=run('dialplan',{stale_hostname='other-host'})
 check(r.xml:find(incoming,1,true),'Cached execution fetches the current native hostname')
 r=run('dialplan',{fragment_cached=incoming})

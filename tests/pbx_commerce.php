@@ -114,6 +114,7 @@ $carrier=['proxy'=>'192.0.2.5','username'=>'porta-free-qa','password'=>'OnlyA-Sy
 $free=['label'=>'Free QA','dids'=>['+27210000001'],'porta'=>$carrier];
 $paid=['label'=>'Starter QA','dids'=>['+27210000002','+27210000003'],
     'porta'=>array_replace($carrier,['username'=>'porta-paid-qa'])];
+if(in_array('--primary',$argv,true))require __DIR__.'/pbx_porta_primary_fixture.php';
 $commerce->addInventory($free);
 $commerce->addInventory($paid);
 refused(fn()=>$commerce->addInventory(array_replace($free,['label'=>'Repeat carrier','dids'=>['+27210000004']])),'DomainException');
@@ -123,6 +124,7 @@ function signup(pbx_commerce_signup $signup,string $plan,string $slug): array {
     $password='Strong synthetic input 402!';
     $email=$slug.'@example.invalid';
     $input=['tenant_name'=>$slug,'slug'=>$slug,'email'=>$email,'password'=>$password,'accept_terms'=>true,'plan'=>$plan];
+    if(isset($GLOBALS["fake"])&&$plan==="free")$input["preferred_did"]="0870000006";
     $sent=$signup->start($input,'192.0.2.70');
     check(($sent['status']??null)==='verification_required','standard verification workflow');
     $emailBody=sql('select email_body from v_email_queue where email_to=? order by email_date desc limit 1',[$email])->fetchColumn();
@@ -186,6 +188,35 @@ foreach ([[$freeStatus,1,600,1],[$paidStatus,2,6000,2]] as [$status,$extensions,
     check((int)sql('select count(*) from v_destinations where domain_uuid=?',[$id])->fetchColumn()===$numbers,'inbound DIDs match plan');
     check((int)sql('select seconds_limit from v_pbx_hosted_call_plans where domain_uuid=?',[$id])->fetchColumn()===$seconds,'native seconds match plan');
     check(sql('select requested_label from v_pbx_tenant_domains where domain_uuid=?',[$id])->fetchColumn()!==false,'managed subdomain queued');
+}
+if(isset($fake)){
+    $engine=file_get_contents(dirname(__DIR__).'/app/pbx_setup/resources/switch/scripts/app/pbx_setup/index.lua');
+    $dialplan=file_get_contents(dirname(__DIR__).'/app/switch/resources/scripts/app/xml_handler/resources/scripts/dialplan/dialplan.lua');
+    check(preg_match('/\[\[(select p.domain_uuid, r.config.+?)\]\]/s',$engine,$sourceQuery)===1,'native source query');
+    check(preg_match('/\[\[\s*(select plan.domain_uuid,plan.dialplan_xml\s+from v_pbx_porta_primary.+?)\]\]/s',$dialplan,$fragmentQuery)===1,'native ingress query');
+    check(count(sql($fragmentQuery[1],['hostname'=>'lab','context'=>'ingress@lab.invalid'])->fetchAll())===3,'gateway context has three customer aliases');
+    check(!sql($fragmentQuery[1],['hostname'=>'lab','context'=>'ingress@unrelated.invalid'])->fetchColumn(),'aliases excluded from other PBXs');
+    $assigned=sql("select n.did,n.rule_uuid,n.target_domain,d.dialplan_xml from v_pbx_porta_numbers n join v_destinations t on t.destination_uuid=n.rule_uuid and t.domain_uuid=n.target_domain join v_dialplans d using(dialplan_uuid) where bundle_uuid is not null")->fetchAll(PDO::FETCH_ASSOC);
+    check(count($assigned)===3&&$stock->status()['available']===7,'free and paid DIDs charged once');
+    foreach($assigned as $row){
+        $params=['domain'=>$row['target_domain'],'rule'=>$row['rule_uuid'],'did'=>$row['did']];
+        check(!sql($sourceQuery[1],$params)->fetchColumn(),'pending activation refuses the call');
+        sql('update v_pbx_commerce_subscriptions set runtime_ready=true where domain_uuid=?',[$row['target_domain']]);
+        check(sql($sourceQuery[1],$params)->fetchColumn()===$platform,'active route uses the real master');
+        check(!sql($sourceQuery[1],array_replace($params,['domain'=>$platform]))->fetchColumn(),'wrong domain cannot select an alias');
+        sql('update v_pbx_commerce_subscriptions set runtime_ready=false where domain_uuid=?',[$row['target_domain']]);
+        check(str_contains($row['dialplan_xml'],preg_quote($gw,'~'))&&str_contains($row['dialplan_xml'],'domain_uuid='.$row['target_domain']),'master ingress routes to client PBX');
+        $r=json_decode(sql('select config from v_pbx_restore where domain_uuid=?',[$row['target_domain']])->fetchColumn(),true);
+        $rule=current(array_filter($r['inbound_rules'],fn($v)=>$v['number']===$row['did']));
+        check(!empty($rule['porta_primary'])&&$rule['office']['number']==='200','destination first extension');
+    }
+    check(sql('select target_domain from v_pbx_porta_numbers where did=?',['+27870000006'])->fetchColumn()===$freeStatus['domain_uuid'],'client choice retained');
+    refused(fn()=>$commerce->chooseNumber($freeAccount['tenant_uuid'],null),'DomainException');
+    sql("update v_pbx_commerce_subscriptions set preferred_did='+27870000006' where tenant_uuid=?",[$otherTenant]);
+    check(isset($commerce->status($otherAccount)['choose_another_087']),'preference no longer available');
+    $commerce->chooseNumber($otherTenant,null);
+    check(!isset($commerce->status($otherAccount)['choose_another_087']),'choose next available');
+    check($stock->sync($fake,456,$platform)['available']===10&&count($fake->bound)===15,'refill to ten and keep five assignments');
 }
 $current=sql('select period_start,period_end from v_pbx_hosted_call_plans where domain_uuid=?',
     [$paidStatus['domain_uuid']])->fetch(PDO::FETCH_ASSOC);

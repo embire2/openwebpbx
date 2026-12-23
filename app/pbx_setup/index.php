@@ -41,6 +41,12 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             $_SESSION['pbx_setup_notice']='Room updated.';
             header('Location: /app/pbx_setup/?view=hotel',true,303);exit;
         }
+        elseif(($_POST['action']??'')==='assign_primary'&&$view==='voice'){
+            if(!$admin->primarySummary($key))throw new DomainException('Select Porta Primary.');
+            $saved=$admin->assignPrimary(array_intersect_key($_POST,array_flip(['extension','preferred_did','request_uuid'])));
+            $_SESSION['pbx_setup_notice']=$saved['did'].' now rings extension '.$saved['extension'].'.';
+            header('Location: /app/pbx_setup/?view=voice&edit='.rawurlencode($key).'#porta-primary',true,303);exit;
+        }
         elseif(($_POST['action']??'')==='save_trunk_options'&&$view==='voice'){$_SESSION['pbx_setup_notice']=(new pbx_trunk_options)->save($key,$_POST);header('Location: /app/pbx_setup/?view=voice&edit='.rawurlencode($key).'#trunk-options');exit;}
         elseif(($_POST['action']??'')==='save_did'&&$view==='incoming'){$created=(new pbx_did_routes)->save($key?:'new',$_POST);$continueCallback=($_POST['destination']??'')==='CallMeBack:setup'||($_POST['setup_callback_next']??'')==='1';$_SESSION['pbx_setup_notice']=$continueCallback?'Incoming number saved. Call Me Back setup is next; it is not active yet.':'Incoming number saved. New calls use its selected destination.';if($continueCallback){header('Location: /app/pbx_setup/?view=call_me_back&service=new&incoming='.rawurlencode($created).'#cmb-service');}else header('Location: /app/pbx_setup/?view=incoming&saved='.rawurlencode($created));exit;}
         elseif(in_array($_POST['action']??'',['add_trunk_number','save_trunk_incoming'],true)){throw new InvalidArgumentException('Open DID Numbers to add or edit an incoming number in the new wizard.');}

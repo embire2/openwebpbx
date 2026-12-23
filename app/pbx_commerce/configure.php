@@ -27,6 +27,33 @@ try {
         case 'status':
             echo json_encode(['signup_enabled'=>$commerce->accepting(),'plans'=>$commerce->plans(pbx_commerce_payments::configured($db))],JSON_THROW_ON_ERROR|JSON_PRETTY_PRINT).PHP_EOL;
             break;
+        case 'porta-primary-status':
+            echo json_encode((new pbx_porta_primary($db))->status(),JSON_THROW_ON_ERROR).PHP_EOL;
+            break;
+        case 'porta-primary-setup':
+            $input=$readInput();
+            $path=dirname(config::find()).'/openweb-porta-primary.json';
+            if(!is_string($input['domain_uuid']??null)||!is_uuid($input['domain_uuid'])||
+                !is_int($input['account_id']??null)||!is_int($input['customer_id']??null)||
+                ($input['confirm_zero_fee_087']??null)!==true||file_exists($path)||is_link($path))
+                throw new DomainException('Confirm the primary account and zero-fee reserve before first setup.');
+            $porta=pbx_porta::configured();
+            try{
+                $owner=$porta->owner();
+                if($owner['i_customer']!==$input['customer_id'])throw new DomainException('Billing customer mismatch.');
+                $pool=new pbx_porta_primary($db);
+                $gateway=$pool->setup($porta,$input['account_id'],$input['domain_uuid'],$input['operator_uuid']??null);
+                $pin=['customer_id'=>$input['customer_id'],'domain_uuid'=>$input['domain_uuid'],
+                    'account_id'=>$input['account_id'],'gateway_uuid'=>$gateway,'enabled'=>true];
+                umask(0077);
+                $file=fopen($path,'xb');
+                $bytes=json_encode($pin,JSON_THROW_ON_ERROR);
+                if(!$file||fwrite($file,$bytes)!==strlen($bytes)||!fflush($file)||!fsync($file))
+                    throw new RuntimeException('Review primary worker settings.');
+                fclose($file);
+                echo json_encode($pool->status(),JSON_THROW_ON_ERROR).PHP_EOL;
+            }finally{$porta->close();}
+            break;
         case 'porta-status':
         case 'porta-inventory':
         case 'porta-available-dids':
@@ -49,6 +76,7 @@ try {
                         return $input[$key];
                     };
                     if ($action==='porta-assign-did') {
+                        if((new pbx_porta_primary($db))->managed())throw new DomainException('Use Porta Primary for inbound inventory.');
                         $result=$porta->assignNumber($input['number']??'');
                     } elseif ($action==='porta-compare') {
                         $result=$porta->compare($integer('account_id'),$input['local']??'',$input['destination']??'');
@@ -56,6 +84,7 @@ try {
                         $result=$commerce->approvePortaDestination($porta,$input['domain_uuid']??'',$integer('account_id'),
                             $input['local']??'',$input['destination']??'');
                     } else {
+                        if((new pbx_porta_primary($db))->managed())throw new DomainException('Use dedicated outbound inventory with primary_inbound enabled.');
                         $request=$input['request_uuid']??'';
                         $offer=pbx_commerce_catalog::plan($input['plan']??'');
                         $dids=$input['dids']??null;

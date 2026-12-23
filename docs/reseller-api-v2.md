@@ -90,6 +90,10 @@ Download [the complete OpenAPI document](../website/public/api-openapi-v2.json).
 
 Named actions use `/pbx/{domain_uuid}/actions/{name}`. Their HTTP verb and permissions appear in the OpenAPI document and `GET /` catalogue. POST bodies use the dashboard's validated business fields, including explicit `id`, `number`, `trunk`, `action` and confirmation fields where relevant. These are forms/commands rather than unrestricted JSON merge patches: send the complete settings you intend to save. Public configuration reads are safe projections, not a private backup or an unredacted round-trip document.
 
+## Shared 087 numbers
+
+[API 2.6.0](porta-primary.md#api) covers hosted number selection, replacement before reservation, master inventory and assignment to an active local extension.
+
 ## Extension Call Log
 
 Use `GET /pbx/{domain_uuid}/extension-call-log/{number}?page=0` with `pbx:read` for the same caller, outcome and conversation details as **Users → Call Log**. See [paging and fields](tenant-admin-api.md#calling-minutes-and-call-log). Open `/api-docs` on the tenant domain for searchable examples or download `/api-docs?format=openapi`.

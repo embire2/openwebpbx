@@ -2,6 +2,8 @@
 
 The Debian operator connection uses BizVoIP’s reseller HTTPS API on port 8442. Porta requires the reseller username and API token together. The instance pins the exact existing OpenWeb customer ID and name before allowing account and DID changes. [PortaBilling authentication](https://docs.portaone.com/docs/mr114-retrieving-data-from-portabilling?topic=api-authentication) · [PortaBilling reseller API](https://docs.portaone.com/API/mr133/ResellerInterface.json)
 
+See [Porta Primary](porta-primary.md) for shared 087 numbers, the reserve worker and API 2.6.0. The older single-account assignment and stock preparation commands below stop once the instance has a primary registration.
+
 ## Numbers and accounts
 
 Store root-only carrier configuration as `/etc/fusionpbx/openweb-porta.json`. Use `login`, `token`, `customer_id` and `customer_name`. Set `provisioning_enabled` after the owner and account product are confirmed. The connector uses the pinned BizVoIP origin and closes each reseller session after use.

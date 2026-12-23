@@ -4,7 +4,7 @@
 final class pbx_commerce_api {
     public static function matches(string $route): bool {
         return in_array($route,['/commerce/plans','/commerce/paypal/webhook','/commerce/paymento/webhook','/registrations','/registrations/confirm','/registrations/session'],true)
-            || preg_match('~^/registrations/[a-f0-9-]{36}(?:/checkout(?:/complete)?|/payment-method/remove)?$~D',$route);
+            || preg_match('~^/registrations/[a-f0-9-]{36}(?:/checkout(?:/complete)?|/number|/payment-method/remove)?$~D',$route);
     }
 
     public static function dispatch(PDO $db,string $route,string $method,array $server,string $canonical): array {
@@ -27,7 +27,11 @@ final class pbx_commerce_api {
         }
         $commerce=new pbx_commerce($db);
         $billing=pbx_commerce_payments::configured($db);
-        if ($route==='/commerce/plans') return ['plans'=>$commerce->plans($billing)];
+        if ($route==='/commerce/plans') {
+            $plans=$commerce->plans($billing);
+            return ['plans'=>$plans,'available_087'=>in_array(true,array_column($plans,'available'),true)
+                ?(new pbx_porta_primary($db))->choices():[]];
+        }
         if (!$commerce->installed()||!$billing->installed())
             throw new pbx_tenant_api_error(503,'signup_unavailable','Hosted PBX registration is unavailable on this instance.');
         if ($webhook) {
@@ -63,11 +67,17 @@ final class pbx_commerce_api {
             return $session;
         }
         $account=$signup->authenticate($authorization);
-        if (!preg_match('~^/registrations/([a-f0-9-]{36})(/checkout(?:/complete)?|/payment-method/remove)?$~D',$route,$parts)
+        if (!preg_match('~^/registrations/([a-f0-9-]{36})(/checkout(?:/complete)?|/number|/payment-method/remove)?$~D',$route,$parts)
             ||!hash_equals($account['tenant_uuid'],$parts[1]))
             throw new OutOfBoundsException('This hosted registration is unavailable.');
         $tenant=$account['tenant_uuid'];
         if (empty($parts[2])) return $commerce->status($account)+['billing'=>$billing->status($tenant,$commerce)];
+        if($parts[2]==='/number'){
+            if(array_keys($input)!==['preferred_did']||($input['preferred_did']!==null&&!is_string($input['preferred_did'])))
+                throw new InvalidArgumentException('Choose one available number or send null for the next available number.');
+            $commerce->chooseNumber($tenant,$input['preferred_did']);
+            return ['saved'=>true];
+        }
         if ($parts[2]==='/checkout') return $billing->create($tenant,$commerce,$input);
         if ($parts[2]==='/checkout/complete') {
             if (array_keys($input)!==['checkout_uuid']||!is_string($input['checkout_uuid']))

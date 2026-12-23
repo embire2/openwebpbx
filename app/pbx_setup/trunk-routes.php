@@ -22,6 +22,28 @@ if ($vcRecordingAvailable) {
 }
 $didTrunkColumns[] = '';
 ?>
+<?php
+$portaSummary=($row['host']??'')===pbx_porta_primary::HOST?$admin->primarySummary($key):null;
+if($portaSummary!==null): ?>
+<section class="trunk-incoming" id="porta-primary">
+<h3>087 numbers on Porta Primary</h3>
+<p><strong><?= (int)$portaSummary['available'] ?> of 10 in reserve</strong> · <?= (int)$portaSummary['assigned'] ?> assigned or held · <?= (int)$portaSummary['pending'] ?> pending · <?= (int)$portaSummary['review'] ?> need review</p>
+<?php if($portaSummary['last_error']): ?><p role="alert">The latest stock check needs operator attention. Only verified numbers can be assigned.</p><?php endif; ?>
+<details><summary>Numbers assigned or held for customers</summary>
+<p><?= $e(implode(', ',$portaSummary['allocated_numbers'])?:'No numbers assigned yet.') ?></p></details>
+<?php if($portaSummary['numbers']): ?>
+<form method="post" class="setup-form">
+<?php $csrf(); ?><input type="hidden" name="action" value="assign_primary"><input type="hidden" name="request_uuid" value="<?= $e(uuid()) ?>">
+<label>Incoming 087 number<select name="preferred_did" required>
+<?php foreach($portaSummary['numbers'] as $did): ?><option value="<?= $e($did) ?>"><?= $e('0'.substr($did,3)) ?></option><?php endforeach; ?>
+</select></label>
+<label>Ring this extension<select name="extension" required><option value="">Choose an extension</option>
+<?php foreach($c['users'] as $number=>$person)if(!empty($person['enabled'])): ?><option value="<?= $e((string)$number) ?>"><?= $e($number.' · '.$person['name']) ?></option><?php endif; ?>
+</select></label>
+<button class="setup-button primary" type="submit">Assign number and start routing</button>
+</form>
+<?php endif; ?></section>
+<?php endif; ?>
 <section class="trunk-incoming" id="incoming-calls"><h3>Incoming numbers</h3><p>Choose where each number goes in the DID number wizard. Provider settings below do not select a destination.</p>
 <div class="setup-actions">
     <a class="setup-button primary" href="?view=incoming&amp;edit=new&amp;trunk=<?= $e($key) ?>">Add DID Number</a>

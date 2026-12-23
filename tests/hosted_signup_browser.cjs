@@ -79,7 +79,7 @@ async function text(page, selector, expected) {
         const data = payload => route.fulfill({ json: { data: payload } });
         const failure = (status, message) => route.fulfill({ status, json: { error: { message } } });
         if (request.method() === 'POST') writes.push({ path: url.pathname, body: request.postDataJSON() });
-        if (url.pathname === '/api/v2/commerce/plans') return data({ plans: plans.map(plan => ({
+        if (url.pathname === '/api/v2/commerce/plans') return data({ available_087: available ? ['+27870000123'] : [], plans: plans.map(plan => ({
           ...plan, available: available && plan.code !== 'pro', unlimited_south_africa_minutes: false, outbound_concurrent: 1
         })) });
         if (url.pathname === '/api/v2/registrations') return data({ accepted: true });
@@ -144,6 +144,7 @@ async function text(page, selector, expected) {
     assert(await page.getByRole('radio', { name: /^Pro/ }).isDisabled());
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     const register = page.locator('[data-signup-form="register"]');
+    await register.getByLabel('Choose your 087 number').selectOption('+27870000123');
     await register.getByLabel('Company name').fill('Sample Company');
     assert.equal(await register.getByLabel('Choose your PBX address').inputValue(), 'sample-company');
     await register.getByLabel('Work email').fill(exampleEmail);
@@ -152,7 +153,7 @@ async function text(page, selector, expected) {
     await register.getByRole('button', { name: 'Send verification email' }).click();
     await text(page, '[data-signup-notice]', 'a code will arrive shortly');
     assert.deepEqual(writes[0], { path: '/api/v2/registrations', body: {
-      tenant_name: 'Sample Company', slug: 'sample-company', email: exampleEmail, password, accept_terms: true, plan: 'free'
+      tenant_name: 'Sample Company', slug: 'sample-company', email: exampleEmail, password, accept_terms: true, plan: 'free', preferred_did: '+27870000123'
     } });
     assert.equal(await register.getByLabel('Password').inputValue(), '');
 

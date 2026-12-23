@@ -6,11 +6,15 @@ The hosted tenant API is available at
 The page also downloads an OpenAPI document using the installation's configured
 API address. Documentation does not require an API key or expose customer data.
 
+## Incoming 087 numbers
+
+On the PBX that owns [Porta Primary](porta-primary.md), use `GET /pbx/{domain_uuid}/porta-primary` with `pbx:read`. With `pbx:write`, POST an active extension and a unique request UUID to the same path. The optional `preferred_did` selects one of the verified numbers. View or edit the new route under Voice & Chat → DID Numbers. A hosted client can manage its assigned destination without receiving the operator’s trunk credentials.
+
 ## Calling minutes and Call Log
 
 On any configured tenant domain, open `/api-docs` for the searchable reference or download `/api-docs?format=openapi`. Neither requires a key. Use the installation HTTPS address in the downloaded document for authenticated API requests. Keep bearer tokens on the server. Never put them in links, scripts delivered to browsers, request logs or source control.
 
-API 2.5.0 uses the existing `/api/v2` prefix. For a PBX key, read `data.boundary.domain_uuid` from `GET /capabilities`. For a tenant-wide key with `templates:read`, select a configured service from `GET /services`.
+API 2.6.0 uses the existing `/api/v2` prefix. For a PBX key, read `data.boundary.domain_uuid` from `GET /capabilities`. For a tenant-wide key with `templates:read`, select a configured service from `GET /services`.
 
 | Method and path | Scope | Result |
 | --- | --- | --- |
@@ -69,7 +73,7 @@ rotation or revocation also withdraws descendants.
 
 ## Reference and scope
 
-The API 2.5.0 tenant reference contains **146 paths / 182 operations**, derived from the
+The API 2.6.0 tenant reference contains **147 paths / 184 operations**, derived from the
 implemented administration API's contract. It covers tenant services/templates,
 PBX configuration, users, providers, DID routing, queues, greetings, Call Me Back,
 phone health, conferences, tenant backups and scoped key management. The complete

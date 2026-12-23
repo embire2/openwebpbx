@@ -106,4 +106,34 @@ CREATE TABLE IF NOT EXISTS v_pbx_commerce_sessions (
     expires_at timestamptz NOT NULL
 );
 CREATE INDEX IF NOT EXISTS v_pbx_commerce_sessions_owner_idx ON v_pbx_commerce_sessions(tenant_uuid,created_at);
+-- The installation owns the one carrier registration. No SIP secrets are stored here.
+CREATE TABLE IF NOT EXISTS v_pbx_porta_primary (
+    singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),
+    domain_uuid uuid NOT NULL REFERENCES v_domains(domain_uuid),
+    gateway_uuid uuid NOT NULL UNIQUE REFERENCES v_gateways(gateway_uuid),
+    trunk_id text NOT NULL, customer_id bigint NOT NULL CHECK(customer_id>0),
+    account_id bigint NOT NULL CHECK(account_id>0),
+    enabled boolean NOT NULL DEFAULT false,
+    checked_at timestamptz,
+    last_error text
+);
+CREATE TABLE IF NOT EXISTS v_pbx_porta_numbers (
+    did text PRIMARY KEY CHECK(did ~ '^\+2787[0-9]{7}$'),
+    provider_id bigint NOT NULL UNIQUE CHECK(provider_id>0),
+    gateway_uuid uuid NOT NULL REFERENCES v_pbx_porta_primary(gateway_uuid),
+    state text NOT NULL CHECK(state IN ('claiming','linking','available','assigned','review')),
+    verified_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    request_uuid uuid UNIQUE,
+    target_domain uuid REFERENCES v_domains(domain_uuid),
+    rule_uuid uuid UNIQUE,
+    bundle_uuid uuid REFERENCES v_pbx_commerce_bundles(bundle_uuid),
+    CHECK ((state='assigned')=(request_uuid IS NOT NULL)),
+    CHECK ((target_domain IS NULL)=(rule_uuid IS NULL)),
+    CHECK (state='assigned' OR (target_domain IS NULL AND bundle_uuid IS NULL)),
+    CHECK (state<>'assigned' OR target_domain IS NOT NULL OR bundle_uuid IS NOT NULL)
+);
+CREATE INDEX IF NOT EXISTS v_pbx_porta_numbers_stock ON v_pbx_porta_numbers(state,created_at,did);
+ALTER TABLE v_pbx_commerce_signups ADD COLUMN IF NOT EXISTS preferred_did text;
+ALTER TABLE v_pbx_commerce_subscriptions ADD COLUMN IF NOT EXISTS preferred_did text;
 COMMIT;

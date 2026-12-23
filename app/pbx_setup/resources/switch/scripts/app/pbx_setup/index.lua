@@ -536,14 +536,40 @@ local function run()
         for _,r in ipairs(config.inbound_rules) do if r.rule_id==key then rule=r;break end end
         if not rule or not rule.enabled then session:hangup('CALL_REJECTED');return end
         local trunk=config.trunks[tostring(rule.trunk_id)]
+        local gateway_domain=domain
+        if rule.porta_primary==true then
+            -- The customer owns the destination. Only the operator owns the registration.
+            trunk=nil
+            db:query([[select p.domain_uuid, r.config->'trunks'->p.trunk_id as source_trunk
+                from v_pbx_porta_numbers n join v_pbx_porta_primary p using(gateway_uuid)
+                join v_domains d on d.domain_uuid=p.domain_uuid and d.domain_enabled
+                join v_pbx_restore r on r.domain_uuid=p.domain_uuid
+                join v_gateways g on g.domain_uuid=p.domain_uuid and g.gateway_uuid=p.gateway_uuid
+                where p.enabled and g.enabled and g.register and g.gateway='Porta Primary'
+                and split_part(lower(g.proxy),':',1)='portasip.bizvoip.co.za'
+                and r.config->'trunks'->p.trunk_id->>'gateway_uuid'=cast(p.gateway_uuid as text)
+                and r.config->'trunks'->p.trunk_id->>'enabled'='true'
+                and n.target_domain=:domain and n.rule_uuid=:rule and n.did=:did and n.state='assigned'
+                and not exists(select 1 from v_pbx_services s join v_pbx_tenants t using(tenant_uuid)
+                    where s.domain_uuid=p.domain_uuid and not t.enabled)
+                and ((n.bundle_uuid is null and n.target_domain=p.domain_uuid) or exists(
+                    select 1 from v_pbx_commerce_subscriptions s where s.domain_uuid=n.target_domain
+                    and s.bundle_uuid=n.bundle_uuid and s.state='active' and s.runtime_ready
+                    and (s.paid_until is null or s.paid_until>now()))) ]],
+                {domain=domain,rule=key,did=rule.number},function(row)
+                    gateway_domain=row.domain_uuid
+                    trunk=json.decode(row.source_trunk)
+                end)
+            if not trunk then session:hangup('CALL_REJECTED');return end
+        end
         local ip=session:getVariable('sip_network_ip') or session:getVariable('network_addr') or ''
         if not P.incoming(config,rule,trunk,function(variable) return session:getVariable(variable) end,ip) then trace('incoming_rejected',{Rule=key});session:hangup('CALL_REJECTED');return end
         trace('incoming_accepted',{Rule=key,Trunk=rule.trunk_id})
         local enabled=false
-        db:query('select enabled from v_gateways where domain_uuid=:domain and gateway_uuid=:id',{domain=domain,id=trunk.gateway_uuid},function(row) enabled=row.enabled=='true' or row.enabled=='t' end)
+        db:query('select enabled from v_gateways where domain_uuid=:domain and gateway_uuid=:id',{domain=gateway_domain,id=trunk.gateway_uuid},function(row) enabled=row.enabled=='true' or row.enabled=='t' end)
         if not enabled then session:hangup('CALL_REJECTED');return end
         if P.blocked(config,caller) then session:hangup('CALL_REJECTED');return end
-        if not T.accept(session,domain,trunk) then return end
+        if not T.accept(session,gateway_domain,trunk) then return end
         session:setVariable('openweb_provider_origin','true')
         session:setVariable('openweb_call_internal','false')
         session:setVariable('call_direction','inbound');internal=false

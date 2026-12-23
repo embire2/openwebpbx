@@ -55,12 +55,15 @@ final class pbx_commerce {
 
     private function findBundle(array $plan,bool $lock): ?string {
         $unlimited=$plan['unlimited_south_africa_minutes'];
+        $primary=new pbx_porta_primary($this->db);
+        $dynamic=$primary->managed();
+        if($dynamic&&count($primary->choices())<$plan['did_numbers'])return null;
         $sql="select b.bundle_uuid from v_pbx_commerce_bundles b where b.enabled
             and (b.uncapped_identity is not null)=? and (b.plan_code is null or b.plan_code=?)
             and (select count(*) from v_pbx_commerce_numbers n where n.bundle_uuid=b.bundle_uuid)=?
             and not exists(select 1 from v_pbx_commerce_subscriptions s where s.bundle_uuid=b.bundle_uuid)
             order by b.added_at,b.bundle_uuid limit 1";
-        $id=$this->q($sql.($lock?' for update of b skip locked':''),[$unlimited,$plan['code'],$plan['did_numbers']])->fetchColumn();
+        $id=$this->q($sql.($lock?' for update of b skip locked':''),[$unlimited,$plan['code'],$dynamic?0:$plan['did_numbers']])->fetchColumn();
         return $id?:null;
     }
 
@@ -74,6 +77,10 @@ final class pbx_commerce {
         $row=$this->subscription($account['tenant_uuid']);
         $result=['tenant_uuid'=>$row['tenant_uuid'],'plan'=>$row['plan_code'],'payment_status'=>$row['state'],
             'service_uuid'=>$row['service_uuid'],'domain_uuid'=>$row['domain_uuid'],'admin_url'=>null,'dids'=>[]];
+        if($row['state']==='awaiting_inventory'&&$this->accepting()&&!empty($row['preferred_did'])){
+            $numbers=(new pbx_porta_primary($this->db))->choices();
+            if(!in_array($row['preferred_did'],$numbers,true))$result['choose_another_087']=$numbers;
+        }
         if ($row['state']!=='active'||!$row['runtime_ready']||!$row['service_uuid']) return $result;
         if ($row['paid_until']&&strtotime($row['paid_until'])<=time()) $result['payment_status']='expired';
         $result['admin_url']=(new pbx_tenant_api_domains($this->db))->status($account,$row['service_uuid'])['admin_url'];
@@ -88,10 +95,27 @@ final class pbx_commerce {
         if ($row['bundle_uuid']) return $row;
         $bundle=$this->findBundle($plan,true);
         if (!$bundle) throw new pbx_tenant_api_error(409,'number_inventory_unavailable','Numbers for this plan are temporarily unavailable. No payment was taken.');
+        $primary=new pbx_porta_primary($this->db);
+        if($primary->managed())$primary->holdBundle($bundle,$plan['did_numbers'],$row['preferred_did']??null);
+        elseif(!empty($row['preferred_did']))throw new DomainException('The requested number is unavailable.');
         $row['bundle_uuid']=$bundle;
         $row['state']=$plan['monthly_price_cents']===0?'ready':'awaiting_payment';
         $this->q('update v_pbx_commerce_subscriptions set bundle_uuid=?,state=? where tenant_uuid=?',[$bundle,$row['state'],$row['tenant_uuid']]);
         return $row;
+    }
+
+    public function chooseNumber(string $tenant,?string $did): void {
+        $this->transaction(function()use($tenant,$did):void{
+            $row=$this->subscription($tenant,true);
+            $pool=new pbx_porta_primary($this->db);
+            if(!$this->accepting()||!$pool->primary()||$row['state']!=='awaiting_inventory'||$row['bundle_uuid'])
+                throw new DomainException('Number selection is closed for this account.');
+            $preferred=$did===null?null:pbx_porta_primary::normalize($did);
+            if($preferred!==null&&!in_array($preferred,$pool->choices(),true))
+                throw new pbx_tenant_api_error(409,'number_inventory_unavailable','Choose another 087 number.');
+            $this->q('update v_pbx_commerce_subscriptions set preferred_did=? where tenant_uuid=?',[$preferred,$tenant]);
+        });
+        $this->free($tenant);
     }
 
     public function reservePaid(string $tenant): array {
@@ -145,7 +169,7 @@ final class pbx_commerce {
         $numbers=$input['dids']??[];
         $format=$input['number_format']??'e164';
         if (!is_string($label)||!preg_match('/^[a-zA-Z0-9 _.-]{3,100}$/D',$label)||
-            !is_array($numbers)||!array_is_list($numbers)||count($numbers)<1||count($numbers)>2||
+            !is_array($numbers)||!array_is_list($numbers)||(!$numbers&&(($input['primary_inbound']??null)!==true||!(new pbx_porta_primary($this->db))->primary()))||count($numbers)>2||
             count(array_unique($numbers,SORT_REGULAR))!==count($numbers)||
             !in_array($format,['e164','international','national'],true)) throw new InvalidArgumentException('Invalid carrier bundle details.');
         foreach ($numbers as $number) if (!is_string($number)||!preg_match('/^\+27[1-8][0-9]{8}$/D',$number))
@@ -187,6 +211,7 @@ final class pbx_commerce {
             }
             foreach ($identities as $digest) if ($this->q('select 1 from v_pbx_commerce_bundles where porta_identity=? or uncapped_identity=? limit 1',[$digest,$digest])->fetchColumn())
                 throw new DomainException('A carrier account is already in inventory.');
+            if($numbers&&(new pbx_porta_primary($this->db))->managed())throw new DomainException('Use Porta Primary for new inbound numbers.');
             foreach ($numbers as $did) {
                 $digits=substr($did,1);
                 if ($this->q("select 1 from v_destinations where regexp_replace(destination_number,'[^0-9]','','g') in (?,?,?,?) limit 1",

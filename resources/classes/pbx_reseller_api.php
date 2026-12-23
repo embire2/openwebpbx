@@ -287,6 +287,14 @@ class pbx_reseller_api {
         }
         if(preg_match('~^/pbx/([a-f0-9-]+)/([^/]+)(?:/([^/]+))?$~D',$route,$m)) {
             $this->bind($m[1]);$name=$m[2];$id=$m[3]??'';
+            if($name==='porta-primary'&&$id===''&&in_array($method,['GET','POST'],true)){
+                $this->need($method==='GET'?'pbx:read':'pbx:write');
+                $admin=new pbx_admin($this->db);
+                $status=$admin->primarySummary();
+                if(!$status)throw new OutOfBoundsException('Porta Primary is unavailable on this PBX.');
+                if($method==='GET')return $status;
+                return $admin->assignPrimary($in);
+            }
             if ($name==='extension-call-log' && $method==='GET' && $id!=='') {
                 $this->need('pbx:read');
                 if (!preg_match('/^[0-9]{2,10}$/D',$id) || array_diff(array_keys($in),['page']))

@@ -4,8 +4,8 @@
 final class pbx_commerce_signup extends pbx_tenant_api {
     private string $plan = 'free';
 
-    public function __construct(PDO $db, bool $enabled) {
-        parent::__construct($db, [
+    public function __construct(private PDO $signupDb, bool $enabled) {
+        parent::__construct($signupDb, [
             'enabled'=>true, 'registration_enabled'=>$enabled, 'service_limit'=>1,
             'max_public_tenants'=>(int)config::load()->get('openweb.tenant_api_max_public_tenants','25'),
         ]);
@@ -13,14 +13,23 @@ final class pbx_commerce_signup extends pbx_tenant_api {
 
     protected function registrationFlow(): string { return 'hosted'; }
 
+    private ?string $preferred=null;
+
     public function start(array $input, string $ip): array {
         $this->plan = pbx_commerce_catalog::plan(is_string($input['plan'] ?? null) ? $input['plan'] : '')['code'];
-        unset($input['plan']);
+        $this->preferred=null;
+        if(array_key_exists('preferred_did',$input)){
+            if(!is_string($input['preferred_did']))throw new InvalidArgumentException('Choose an available 087 number.');
+            $this->preferred=pbx_porta_primary::normalize($input['preferred_did']);
+            if(!in_array($this->preferred,(new pbx_porta_primary($this->signupDb))->choices(),true))
+                throw new pbx_tenant_api_error(409,'number_inventory_unavailable','Choose another 087 number.');
+        }
+        unset($input['plan'],$input['preferred_did']);
         return $this->register($input, $ip);
     }
 
     protected function queueVerification(array $registration, string $token): void {
-        $this->q('insert into v_pbx_commerce_signups values(?,?)', [$registration['registration_uuid'],$this->plan]);
+        $this->q('insert into v_pbx_commerce_signups(registration_uuid,plan_code,preferred_did) values(?,?,?)', [$registration['registration_uuid'],$this->plan,$this->preferred]);
         $platform = $this->q('select domain_uuid from v_domains where domain_name=?', [pbx_paths::host()])->fetchColumn();
         if (!$platform) throw new RuntimeException('The instance mail queue is unavailable.');
         $safe = htmlspecialchars($token, ENT_QUOTES, 'UTF-8');
@@ -34,8 +43,8 @@ final class pbx_commerce_signup extends pbx_tenant_api {
     protected function verifiedRegistration(array $registration, array $account): void {
         $plan = $this->q('select plan_code from v_pbx_commerce_signups where registration_uuid=?',[$registration['registration_uuid']])->fetchColumn();
         if (!is_string($plan)) throw new RuntimeException('The hosted signup is incomplete.');
-        $this->q("insert into v_pbx_commerce_subscriptions(tenant_uuid,plan_code,state,checkout_uuid)
-            values(?,?,'awaiting_inventory',?)",[$account['tenant_uuid'],$plan,uuid()]);
+        $this->q("insert into v_pbx_commerce_subscriptions(tenant_uuid,plan_code,state,checkout_uuid,preferred_did)
+            select ?,?,'awaiting_inventory',?,preferred_did from v_pbx_commerce_signups where registration_uuid=?",[$account['tenant_uuid'],$plan,uuid(),$registration['registration_uuid']]);
     }
 
     protected function authorizeLogin(array $account): void {

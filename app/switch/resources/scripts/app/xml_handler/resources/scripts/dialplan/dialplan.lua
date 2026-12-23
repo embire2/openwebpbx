@@ -331,9 +331,10 @@
 -- whose database prefilter otherwise discards a valid To-header rule. This
 -- fragment contains no request-specific selection; every rule retains its
 -- gateway, source-IP, number and domain checks before calling tenant Lua.
-if context_name == 'public' then
+if context_name == 'public' or context_name:match('^ingress@') then
+    local public=context_name=='public'
     local hostname = trim(api:execute('hostname', ''))
-    local incoming_key = 'dialplan:openweb-incoming:'..hostname
+    local incoming_key = 'dialplan:openweb-incoming:'..hostname..(public and '' or ':'..context_name)
     local incoming_xml = cache.get(incoming_key)
     if incoming_xml == nil then
         local IncomingDatabase = require 'resources.functions.database'
@@ -343,7 +344,32 @@ if context_name == 'public' then
             installed = row.installed == 't' or row.installed == 'true' or row.installed == true
         end)
         local fragments = {}
-        if installed then
+        if installed and not public then
+            -- Gateway-bound calls arrive in the operator's realm. Add only exact,
+            -- assigned aliases for that realm. Lua checks the live subscription.
+            local primary=false
+            incoming_db:query("select to_regclass('v_pbx_porta_primary') is not null as ready",function(row)
+                primary=row.ready=='t' or row.ready=='true' or row.ready==true
+            end)
+            if primary then
+                incoming_db:query([[
+                    select plan.domain_uuid,plan.dialplan_xml
+                    from v_pbx_porta_primary p join v_pbx_porta_numbers n using(gateway_uuid)
+                    join v_domains master on master.domain_uuid=p.domain_uuid and master.domain_enabled
+                    join v_destinations dest on dest.domain_uuid=n.target_domain and dest.destination_uuid=n.rule_uuid
+                    join v_dialplans plan on plan.domain_uuid=n.target_domain and plan.dialplan_uuid=dest.dialplan_uuid
+                    join v_domains child on child.domain_uuid=n.target_domain and child.domain_enabled
+                    where p.enabled and 'ingress@'||master.domain_name=:context and n.state='assigned'
+                      and n.bundle_uuid is not null and n.target_domain<>p.domain_uuid
+                      and plan.dialplan_context='ingress@'||child.domain_name and plan.dialplan_enabled
+                      and dest.destination_enabled and dest.destination_number=n.did and plan.dialplan_number=n.did
+                      and (plan.hostname=:hostname or plan.hostname is null)
+                    order by plan.dialplan_order,plan.dialplan_uuid
+                ]],{context=context_name,hostname=hostname},function(row)
+                    if onboarding.allowed(incoming_db,row.domain_uuid) then fragments[#fragments+1]=row.dialplan_xml end
+                end)
+            end
+        elseif installed then
             incoming_db:query([[
                 select plan.domain_uuid,plan.dialplan_xml from v_dialplans plan
                 join v_pbx_restore restored on restored.domain_uuid=plan.domain_uuid
