@@ -23,7 +23,7 @@ The dedicated 1.0.29 test server detected 1.0.35 on the public five-minute check
 
 ## Hosted and private Debian 1.0.36
 
-[Porta Primary](docs/porta-primary.md) and API 2.6.0 are on hosted Main and in Debian source. The private installer still carries 2.5.0. Ordering and hosted sales remain paused. Confirm the billing customer and selected master before activation. Never duplicate the reseller login or publish the operator files. Private verification pointer `/srv/openwebpbx/state/active-porta-primary-local-path.txt`.
+[Porta Primary](docs/porta-primary.md) and API 2.6.0 are on hosted Main and in Debian source. The private installer still carries 2.5.0. The owner approved the existing reseller account. Replenishment is active with ten verified 087 aliases. Public sales remain paused. Never duplicate the reseller login or publish the operator files. Private verification pointer `/srv/openwebpbx/state/active-porta-primary-local-path.txt`.
 
 [API 2.5.0](docs/tenant-admin-api.md#calling-minutes-and-call-log) adds extension call reports and typed calling limits. Keep /api-docs on every tenant origin. Verify the configured API host, scoped keys and session-free documentation. The first 1.0.36 archive and its clean-install evidence cover API 2.4.0. Revised private build `c5a9f7fad` passed archive and route checks. Requalify a clean installation before release. See the [revision record](docs/release-1.0.36-local-qualification.md#api-250-revision-on-22-december).
 

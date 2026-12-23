@@ -256,4 +256,15 @@ check(sql('select active from v_pbx_hosted_call_plans where domain_uuid=?',[$pai
     'refund disables native outbound');
 check($commerce->status($freeAccount)['payment_status']==='active'&&$commerce->status($otherAccount)['payment_status']==='awaiting_inventory',
     'refund leaves unrelated accounts unchanged');
+if(isset($fake)){
+    $fake->wrongMaster=true;
+    $candidate=$stock->choices()[0];
+    $aliases=$fake->inbound;
+    sql("update v_pbx_porta_numbers set verified_at=now()-interval '13 hours' where did=?",[$candidate]);
+    refused(fn()=>$stock->sync($fake,456,$platform),'DomainException');
+    check($stock->status()['review']===1&&!in_array($candidate,$stock->choices(),true)&&$aliases===$fake->inbound,
+        'mismatched carrier master withheld without changing any alias');
+    refused(fn()=>$stock->sync($fake,456,$platform),'DomainException');
+    check(count($fake->owned)===15,'review stops further orders');
+}
 echo "$checks isolated hosted commerce checks passed.\n";

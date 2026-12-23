@@ -2,8 +2,8 @@
 // Loaded only by the empty, isolated hosted commerce test.
 if(!isset($platform)||getenv('OPENWEB_COMMERCE_TEST')!=='isolated'||pbx_paths::host()!=='lab.invalid')exit(2);
 final class fixture_primary_porta extends pbx_porta {
-    public array $owned=[],$bound=[];
-    public bool $lost=false;
+    public array $owned=[],$bound=[],$inbound=[];
+    public bool $lost=false,$wrongMaster=false;
     public function __construct(){parent::__construct(['login'=>'fixture','token'=>str_repeat('A',32),'customer_id'=>123,'customer_name'=>'OpenWeb QA']);}
     public function rpc(string $method,array $params):array {
         $line=['id'=>'27870009000','i_customer'=>123,'i_account'=>456,'blocked'=>'N','h323_password'=>'SyntheticOnly'];
@@ -27,13 +27,23 @@ final class fixture_primary_porta extends pbx_porta {
                 check($id>1&&$params['i_customer']===123&&!isset($this->owned[$id]),'zero fee unique assignment');
                 $this->owned[$id]=true;return [];
             case 'DID/get_customer_numbers':
+                if($this->wrongMaster)$bound['i_master_account']=987;
                 return ['total'=>1,'number_list'=>[$bound+['did_number'=>$num,'i_customer'=>123,'i_did_number'=>$id]]];
             case 'DID/assign_did_to_account':
                 check(isset($this->owned[$id])&&!isset($this->bound[$id])&&$params['i_master_account']===456,'bind to the approved master once');
                 $this->bound[$id]=true;
                 if(!$this->lost){$this->lost=true;throw new RuntimeException('Response lost');}
                 return [];
-            case 'Account/get_alias_list':return ['alias_list'=>[$bound+['id'=>$num,'i_did_number'=>$id,'blocked'=>'Y']]];
+            case 'Account/get_alias_list':
+                check($params['i_master_account']===456,'alias lookup pinned to the primary');
+                if($id%2===1)unset($bound['i_master_account']);
+                return ['alias_list'=>[$bound+['id'=>$num,'i_did_number'=>$id,'blocked'=>isset($this->inbound[$id])||$id%2===0?'Y':'N']]];
+            case 'Account/update_alias':
+                $a=$params['alias_info'];$n=$a['i_did_number'];
+                check($a['blocked']==='Y'&&$a['i_master_account']===456&&$a['i_account']===1000+$n&&
+                    $a['id']===(string)(27870000000+$n)&&$params['release_assigned_did']===0&&
+                    $n%2===1&&!isset($this->inbound[$n])&&isset($this->bound[$n]),'disable login only on this new alias and retain its DID');
+                $this->inbound[$n]=true;return [];
         }
         throw new LogicException('Unexpected fixture request');
     }
@@ -62,6 +72,7 @@ if(in_array('--new-master',$argv,true)){
 check($stock->setup($fake,456,$platform)===$gw&&$stock->setup($fake,456,$platform)===$gw,'adopt existing master exactly once');
 refused(fn()=>$stock->sync($fake,456,$platform),'RuntimeException');
 check($stock->status()['pending']===1&&count($fake->owned)===1,'lost acknowledgement held for reconciliation');
+check($stock->sync($fake,456,$platform,1)['available']===1&&count($fake->owned)===1,'pilot reconcile stops at one');
 check($stock->sync($fake,456,$platform)['available']===10&&!$stock->due(),'ten aliases after safe retry');
 check(!isset($fake->owned[2])&&!isset($fake->owned[1]),'paid offers and disabled numbers skipped');
 refused(fn()=>$stock->status(uuid()),'OutOfBoundsException');

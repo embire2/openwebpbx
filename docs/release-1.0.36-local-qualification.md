@@ -4,7 +4,7 @@
 
 ## Hosted API 2.6.0 on 23 December
 
-The [087 integration](porta-primary.md) is deployed on Hosted Main and in the local Debian source. The existing 2.5.0 installer is unchanged. Both hosted passes preserved eight running services, eight registrations and 27 configuration comparisons. HTTPS reads confirmed the scoped reserve endpoint, calling minutes and the references on three origins. The operator separately verified ten individual zero-fee offers without placing orders. Carrier allocation and a live incoming call remain open.
+The [087 integration](porta-primary.md) is deployed on Hosted Main and in the local Debian source. The existing 2.5.0 installer is unchanged. Both hosted passes preserved eight running services, eight registrations and 27 configuration comparisons. HTTPS reads confirmed the scoped reserve endpoint, calling minutes and the references on three origins. The operator separately verified ten individual zero-fee offers without placing orders. After operator approval, [live activation](porta-primary.md#live-activation-on-23-december-2026) confirmed all ten zero-fee 087 aliases. A live inbound test to a new customer number and refill after assignment remain open.
 
 The isolated commerce checks passed with legacy inventory (70), an adopted registration (140) and a newly created registration (142). The native XML suite passed 34 checks, Porta tests passed 60, the local tenant reference passed 448 and the public contract passed 406. Chromium confirmed preferred-number submission against synthetic services. Repeat clean installation qualification on a newly built archive before publication.
 

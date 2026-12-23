@@ -73,6 +73,9 @@ function denies(callable $action,string $name): void {
     throw new RuntimeException('Expected refusal: '.$name);
 }
 
+$paused=new offline_porta(['login'=>'test@example.invalid','token'=>'synthetic-credential-1234',
+    'customer_name'=>'OpenWeb Reseller','customer_id'=>15,'provisioning_enabled'=>false]);
+denies(fn()=>$paused->rpc('Account/update_alias',['alias_info'=>['blocked'=>'Y']]),'alias changes require a provisioning connector');
 expect($fixture->owner()['i_customer']===15,'exact OpenWeb customer');
 expect(count($fixture->inventory()['unassigned'])===1,'assigned and foreign DID records excluded');
 expect(count($fixture->availableNumbers()['zero_fee_offers'])===1,'verified owner and provider charges are both zero');

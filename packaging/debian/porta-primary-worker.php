@@ -19,9 +19,17 @@ final class primary_porta_connector extends pbx_porta {
         if($master<1||$ownerId<1||$ownerId!==$cfg['customer_id'])throw new DomainException('Customer mismatch.');
         parent::__construct(array_replace($cfg,['provisioning_enabled'=>true]));
     }
+    private function inboundOnly(array $params):bool {
+        $a=$params['alias_info']??[];
+        return is_array($a)&&($params['release_assigned_did']??null)===0&&count($params)===2&&count($a)===5
+            &&($a['blocked']??null)==='Y'&&($a['i_master_account']??null)===$this->master
+            &&is_int($a['i_did_number']??null)&&$a['i_did_number']>0&&preg_match('/^2787[0-9]{7}$/D',$a['id']??'')===1
+            &&is_int($a['i_account']??null)&&$a['i_account']>0&&$a['i_account']!==$this->master;
+    }
     public function rpc(string $method,array $params):array {
         $allowed=match($method){
             'Session/logout'=>true,
+            'Account/update_alias'=>$this->inboundOnly($params),
             'Customer/get_customer_info','DID/get_customer_numbers','DID/assign_did_to_customer','Account/get_account_list'=>
                 ($params['i_customer']??null)===$this->ownerId,
             'DID/get_number_list'=>($params['available_to_customer']??null)===$this->ownerId,

@@ -56,7 +56,7 @@ class pbx_porta {
     }
 
     public function rpc(string $method,array $params): array {
-        if (in_array($method,['Account/add_account','Account/update_account','DID/assign_did_to_customer',
+        if (in_array($method,['Account/add_account','Account/update_account','Account/update_alias','DID/assign_did_to_customer',
             'DID/assign_did_to_account'],true)&&($this->config['provisioning_enabled']??false)!==true)
             throw new DomainException('Porta stock changes are paused while the operator confirms the customer.');
         if (!$this->session) {

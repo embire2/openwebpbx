@@ -180,13 +180,32 @@ final class pbx_porta_primary {
             $provider->rpc('DID/assign_did_to_account',['i_did_number'=>$id,'i_master_account'=>$account]);
             $item=$lookup();
         }
-        $aliases=$provider->rpc('Account/get_alias_list',['i_master_account'=>$account,'id'=>$digits,'check_did'=>1,'limit'=>3,'offset'=>0])['alias_list']??[];
-        $a=$aliases[0]??[];
-        if(count($aliases)!==1||($a['id']??null)!==$digits||(int)($a['i_did_number']??0)!==$id||
-            (int)($a['i_master_account']??0)!==$account||(int)($a['i_account']??0)<1||
-            ($a['blocked']??null)!=='Y'||(int)($item['i_master_account']??0)!==$account||
-            (int)($item['i_account']??0)!==(int)$a['i_account'])
-            throw new DomainException('The inbound alias is not confirmed on Porta Primary.');
+        // BizVoIP sometimes omits i_master_account from a scoped alias response.
+        // Always require the independently returned DID owner, master and exact alias ID.
+        $readAlias=function(array $item) use ($provider,$account,$digits,$id) {
+            $aliases=$provider->rpc('Account/get_alias_list',['i_master_account'=>$account,'id'=>$digits,
+                'check_did'=>1,'limit'=>3,'offset'=>0])['alias_list']??[];
+            $a=$aliases[0]??[];
+            if(count($aliases)!==1||($a['id']??null)!==$digits||(int)($a['i_did_number']??0)!==$id||
+                (array_key_exists('i_master_account',$a)&&(int)$a['i_master_account']!==$account)||
+                (int)($item['i_master_account']??0)!==$account||(int)($a['i_account']??0)<1||
+                (int)$a['i_account']===$account||(int)($item['i_account']??0)!==(int)$a['i_account'])
+                throw new DomainException('The inbound alias is not confirmed on Porta Primary.');
+            return $a;
+        };
+        $alias=$readAlias($item);
+        if(($alias['blocked']??null)==='N'&&$this->q("select 1 from v_pbx_porta_numbers
+                where state='linking' and did=? and provider_id=? and gateway_uuid=?",
+                [$did,$id,$primary['gateway_uuid']])->fetchColumn()){
+            // Only a newly linked alias can be changed. Keep its DID assigned and
+            // disable its separate SIP login so inbound calls use the master.
+            $provider->rpc('Account/update_alias',['alias_info'=>['i_account'=>(int)$alias['i_account'],
+                'i_master_account'=>$account,'id'=>$digits,'i_did_number'=>$id,'blocked'=>'Y'],'release_assigned_did'=>0]);
+            $confirmed=$readAlias($lookup());
+            if((int)$alias['i_account']!==(int)$confirmed['i_account'])throw new DomainException('Alias identity changed.');
+            $alias=$confirmed;
+        }
+        if(($alias['blocked']??null)!=='Y')throw new DomainException('Master-only inbound delivery is unconfirmed.');
         $this->db->beginTransaction();
         try{
             $this->q("select pg_advisory_xact_lock(hashtext('openweb-incoming-number'))");
@@ -217,6 +236,8 @@ final class pbx_porta_primary {
                 throw new DomainException('The registered line is unavailable.');
             foreach($this->q("select * from v_pbx_porta_numbers where state in ('claiming','linking')
                     or (state='available' and verified_at<now()-interval '12 hours') order by created_at")->fetchAll(PDO::FETCH_ASSOC) as $row){
+                // Recovered orders count toward a restricted first batch.
+                if($row['state']!=='available')$maximum=max(0,$maximum-1);
                 try{$this->attach($provider,$p,$row);}
                 catch(DomainException $e){
                     $this->q("update v_pbx_porta_numbers set state='review' where did=? and state<>'assigned'",[$row['did']]);
