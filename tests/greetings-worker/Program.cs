@@ -32,13 +32,19 @@ try{
  if(OperatingSystem.IsWindows()){
   var state=Path.Combine(folder,"owned-maintenance-state");Directory.CreateDirectory(state);File.WriteAllText(Path.Combine(state,"upgrade.lock"),"");config["Greetings:StateRoot"]=state;
  }
+ string? metadataError=null;
  var requests=new List<(string,string)>();bool wrongVoice=false,providerFailed=false;Func<Task>? duringSynthesis=null;StalledBody? nextBody=null;
  using var handler=new Handler(async request=>{
   var uri=request.RequestUri!.AbsoluteUri;
   Check(request.Headers.GetValues("xi-api-key").Single()=="private-test-provider-key","Provider key was not supplied privately");
-  if(request.Method==HttpMethod.Get){Check(uri=="https://api.elevenlabs.io/v1/voices/"+GreetingWorker.Voice,"Wrong narrator metadata requested");return new(HttpStatusCode.OK){Content=new StringContent(JsonSerializer.Serialize(new{name=wrongVoice?"Another voice":"Keoma"}),Encoding.UTF8,"application/json")};}
+  if(request.Method==HttpMethod.Get){
+   Check(uri=="https://api.elevenlabs.io/v1/voices/"+(config["ElevenLabs:Voices:keoma"]??GreetingWorker.Voice),"Wrong narrator metadata requested");
+   if(metadataError is not null)return new(HttpStatusCode.Unauthorized){Content=new StringContent(JsonSerializer.Serialize(new{detail=new{status=metadataError}}),Encoding.UTF8,"application/json")};
+   return new(HttpStatusCode.OK){Content=new StringContent(JsonSerializer.Serialize(new{name=wrongVoice?"Another voice":"Keoma"}),Encoding.UTF8,"application/json")};
+  }
   Check(uri=="https://api.elevenlabs.io/v1/text-to-speech/"+GreetingWorker.Voice+"?output_format=pcm_16000","Speech did not use Keoma exclusively");
   using var body=JsonDocument.Parse(await request.Content!.ReadAsStringAsync());requests.Add((uri,body.RootElement.GetProperty("text").GetString()!));
+  Check(body.RootElement.GetProperty("model_id").GetString()=="eleven_v4","Typed prompt used a different model");
   if(duringSynthesis is not null){var action=duringSynthesis;duringSynthesis=null;await action();}
   if(nextBody is not null){var responseBody=nextBody;nextBody=null;return new(HttpStatusCode.OK){Content=new StreamContent(responseBody)};}
   var pcm=new byte[6400];for(var i=0;i<pcm.Length;i+=2){pcm[i]=64;pcm[i+1]=10;}
@@ -61,6 +67,23 @@ try{
  await worker.Tick(default);Check(commands.Count==1,"A calling request was dialled twice");
  wrongVoice=true;var wrong=await Add("text");await worker.Tick(default);Check(await State(wrong)=="failed"&&requests.Count==4,"Wrong voice silently fell back or produced greeting audio");wrongVoice=false;
  providerFailed=true;var refused=await Add("text");await worker.Tick(default);Check(await State(refused)=="failed"&&commands.Count==1,"Provider refusal placed an unprepared recording call");providerFailed=false;
+ metadataError="missing_permissions";
+ foreach(var category in new[]{"voicemail","receptionist","queue_intro","queue_wait","hold_music","announcement"}){
+  var restricted=await Add("text",category);await worker.Tick(default);
+  Check(await State(restricted)=="ready"&&commands.Count==1,"A TTS-only key could not prepare "+category);
+ }
+ var beforeDenial=requests.Count;
+ config["ElevenLabs:Voices:keoma"]=new string('a',20);
+ var overrideId=await Add("text");await worker.Tick(default);
+ Check(await State(overrideId)=="failed"&&requests.Count==beforeDenial,"Unverified override was used with a TTS-only key");
+ config["ElevenLabs:Voices:keoma"]=null;
+ metadataError="invalid_api_key";
+ var invalid=await Add("text");await worker.Tick(default);
+ Check(await State(invalid)=="failed"&&requests.Count==beforeDenial,"Invalid API key was treated as a metadata permission error");
+ metadataError="missing_permissions";providerFailed=true;
+ var denied=await Add("text");await worker.Tick(default);
+ Check(await State(denied)=="failed"&&requests.Count==beforeDenial+1&&commands.Count==1,"Speech denial must never publish a greeting");
+ metadataError=null;providerFailed=false;
  var cancelled=await Add("text");duringSynthesis=async()=>{await using var cancel=new NpgsqlCommand("update v_pbx_greetings set state='cancelled' where greeting_uuid=$1",db);cancel.Parameters.AddWithValue(cancelled);await cancel.ExecuteNonQueryAsync();};await worker.Tick(default);
  Check(await State(cancelled)=="cancelled"&&!File.Exists(Path.Combine(folder,domain.ToString("D"),"greetings",cancelled.ToString("D"),"audio.wav")),"Cancellation published a stale text greeting");
  config["Greetings:ProviderTimeoutSeconds"]="1";

@@ -2,6 +2,14 @@
 
 [User guide](user-calling-minutes.md) · [Debian setup](installing-1.0.36.md) · [Administration API](reseller-api-v2.md#calling-minutes)
 
+## Hosted speech update on 24 December
+
+Hosted Main and the local Debian source use the [Eleven v4 narration path](greetings.md). The built-in Keoma voice accepts a key with speech access when the provider explicitly denies voice metadata permission. Custom ID checks still require the expected name. Managed IVR, ring group, recording and voicemail editors keep typed messages on the shared worker.
+
+All nine catalog voices returned 16 kHz PCM from the provider. An isolated worker with the deployed server assembly generated and indexed a synthetic voicemail. The controlled suites passed 55 PostgreSQL and PHP checks, 52 Lua recording checks, 107 greeting worker checks and 65 callback checks. The server release dependencies matched the existing installation. The two test programs used cached Microsoft.Extensions.Hosting and Logging.EventLog 10.0.12 packages.
+
+Only the application service restarted. Eight registrations, eight independent service processes and all 27 protected table comparisons were preserved during activation. A separate retry of one failed text voicemail produced an unassigned, playable-format mono WAV. No mailbox assignment or previously recorded audio changed. This is a hosted update. The existing installers, Windows deployment and release channels are unchanged.
+
 ## Hosted API 2.6.0 on 23 December
 
 The [087 integration](porta-primary.md) is deployed on Hosted Main and in the local Debian source. The existing 2.5.0 installer is unchanged. Both hosted passes preserved eight running services, eight registrations and 27 configuration comparisons. HTTPS reads confirmed the scoped reserve endpoint, calling minutes and the references on three origins. The operator separately verified ten individual zero-fee offers without placing orders. After operator approval, [live activation](porta-primary.md#live-activation-on-23-december-2026) confirmed all ten zero-fee 087 aliases. A live inbound test to a new customer number and refill after assignment remain open.

@@ -42,7 +42,7 @@
 	$settings = new settings(["domain_uuid" => $_SESSION['domain_uuid'], "user_uuid" => $_SESSION['user_uuid']]);
 
 //as long as the class exists, enable speech using default settings
-	$speech_enabled = class_exists('speech') && $settings->get('speech', 'enabled', false);
+	$speech_enabled = class_exists('speech') && !pbx_prompt_link::managed() && $settings->get('speech', 'enabled', false);
 	$speech_engine = $settings->get('speech', 'engine', '');
 
 //as long as the class exists, enable transcribe using default settings

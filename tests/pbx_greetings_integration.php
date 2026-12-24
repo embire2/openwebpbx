@@ -17,7 +17,7 @@ class pbx_paths {
  public static function voicemail(): string{return self::$root.'/voicemail';}
  public static function contains(string $root,string $path): bool{$r=realpath($root);$p=realpath($path);return $r!==false&&$p!==false&&str_starts_with($p,rtrim($r,'/').'/');}
 }
-foreach(['pbx_tenants','pbx_setup','pbx_staff_access','pbx_admin','pbx_prompt_voices','pbx_greetings','pbx_cmb_scripts']as$class)require dirname(__DIR__).'/resources/classes/'.$class.'.php';
+foreach(['pbx_tenants','pbx_setup','pbx_staff_access','pbx_admin','pbx_prompt_voices','pbx_greetings','pbx_prompt_link','pbx_cmb_scripts']as$class)require dirname(__DIR__).'/resources/classes/'.$class.'.php';
 $db=new PDO($dsn,getenv('OPENWEB_GREETINGS_TEST_USER')?:'postgres',getenv('OPENWEB_GREETINGS_TEST_PASSWORD')?:null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);database::$fixture=$db;
 $schema='greetings_'.bin2hex(random_bytes(6));$work=sys_get_temp_dir().'/'.$schema;mkdir($work,0700);pbx_paths::$root=$work;
 $checks=0;$prior=$_SESSION??[];
@@ -27,9 +27,11 @@ $deny=static function(callable $action,$message)use($ok){try{$action();}catch(Do
 try{
  $db->exec('create schema '.$schema.';set search_path to '.$schema);
  $db->exec('create table v_domains(domain_uuid uuid primary key,domain_name text,domain_enabled boolean);create table v_users(user_uuid uuid primary key,domain_uuid uuid,user_enabled boolean);create table v_pbx_tenants(tenant_uuid uuid primary key,owner_user_uuid uuid,home_domain_uuid uuid,tenant_name text,enabled boolean);create table v_pbx_services(tenant_uuid uuid,domain_uuid uuid,service_name text);create table v_pbx_restore(domain_uuid uuid primary key,config jsonb);create table v_pbx_media(media_uuid uuid primary key,domain_uuid uuid,category text,file_path text,title text,source_path text,owner_number text,created_at timestamptz);create table v_recordings(recording_uuid uuid primary key,domain_uuid uuid,recording_filename text,recording_name text);create table v_extensions(extension_uuid uuid primary key,domain_uuid uuid,hold_music text,enabled boolean);create table v_voicemails(voicemail_uuid uuid primary key,domain_uuid uuid,greeting_id integer);create table v_voicemail_greetings(voicemail_greeting_uuid uuid primary key,domain_uuid uuid,voicemail_id text,greeting_id integer,greeting_filename text,greeting_description text,greeting_name text);create table v_ivr_menus(ivr_menu_uuid uuid primary key,domain_uuid uuid,ivr_menu_greet_long text,ivr_menu_greet_short text);create table v_call_center_queues(call_center_queue_uuid uuid primary key,domain_uuid uuid,queue_greeting text,queue_moh_sound text)');
+ $ok(!pbx_prompt_link::managed(),'No managed voice service before migration');
  $migration=file_get_contents(dirname(__DIR__).'/app/pbx_greetings/resources/install.sql');$db->exec($migration);
  $db->exec('alter table v_pbx_greetings drop column voice_key;alter table v_pbx_greetings add constraint v_pbx_greetings_script_check check(length(script)<=3000)');
  $db->exec($migration);$db->exec($migration);
+ $ok(pbx_prompt_link::managed(),'Managed narration is independent of the user permissions');
  $a=uuid();$b=uuid();$owner=uuid();$foreign=uuid();$ta=uuid();$tb=uuid();$ext=uuid();$vm=uuid();$ivr=uuid();$queue=uuid();
  foreach([$a,$b] as $d)$q('insert into v_domains values(?,?,true)',[$d,$d.'.invalid']);
  $q('insert into v_users values(?,?,true),(?,?,true)',[$owner,$a,$foreign,$b]);
@@ -39,6 +41,7 @@ try{
  $q('insert into v_pbx_restore values(?,cast(? as jsonb)),(?,cast(? as jsonb))',[$a,json_encode($c),$b,json_encode(array_replace($c,['realm'=>$b.'.invalid']))]);
  $q('insert into v_extensions values(?,?,null,true)',[$ext,$a]);$q('insert into v_voicemails values(?,?,7)',[$vm,$a]);$q('insert into v_ivr_menus values(?,?,\'old.wav\',\'old.wav\')',[$ivr,$a]);$q('insert into v_call_center_queues values(?,?,\'old.wav\',\'old-music.wav\')',[$queue,$a]);
  $_SESSION=['authorized'=>true,'user_uuid'=>$owner,'domain_uuid'=>$a,'domain_name'=>$a.'.invalid','permissions'=>['pbx_service_create'=>true]];
+ $ok(pbx_prompt_link::available(),'Owner has the central prompt editor');
  $admin=new pbx_greetings($db);$ok($admin->installed(),'Repeatable migration installed');
  $input=['category'=>'voicemail','source'=>'phone','company_name'=>'Fixture Company','target_number'=>'1000','caller_extension'=>'1000'];
  $deny(fn()=>$admin->create($input),'No worker refuses creation instead of silently queuing');

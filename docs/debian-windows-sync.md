@@ -12,6 +12,7 @@
 | D36-04 | Full-install schema and restore support preserve accounting independently of user templates. | Qualify fresh installation, extension identity on restore, signed upgrade from 1.0.35 and rollback on Windows before publication. |
 | D36-05 | API 2.5.0 adds a scoped extension Call Log, typed calling allowances and a tenant-local OpenAPI download. | Verify both reports on IIS, tenant aliases at /api-docs with and without the trailing slash, the configured API address and scoped denials. |
 | D36-06 | [Porta Primary](porta-primary.md) and API 2.6.0 in hosted Debian source. The privileged reserve worker belongs only on the designated operator instance. | Carry the schema, scoped APIs and inbound route checks to Windows. Keep the shared billing identity and ordering job off customer installations. Verify that a normal PBX operates without supplier configuration. |
+| D36-07 | [Eleven v4 narration](greetings.md) with a speech-only key for built-in Keoma and managed narration across classic forms. | Verify restricted-key voicemail, call handling and callback scripts in the Windows service. Confirm invalid keys and unverified overrides fail without changing existing audio. Keep customer keys outside the installer. |
 
 Windows 1.0.35 keeps its existing public payload. The new shared code is in the local Debian source at `f7849b459`.
 

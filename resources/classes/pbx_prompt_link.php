@@ -1,6 +1,12 @@
 <?php
 
 class pbx_prompt_link {
+    // The worker owns narration for the whole installation. A user who
+    // cannot manage Greetings must not fall back to a legacy provider.
+    public static function managed(): bool {
+        return (bool)database::new()->db->query("select to_regclass('v_pbx_greetings') is not null")->fetchColumn();
+    }
+
     public static function available(): bool {
         static $available;
         if ($available === null) {

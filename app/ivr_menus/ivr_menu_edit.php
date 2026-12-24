@@ -66,7 +66,7 @@
 	$domain_name = $_SESSION['domain_name'];
 
 //set speech enabled and engine variables
-	$speech_enabled = class_exists('speech') && $settings->get('speech', 'enabled', false);
+	$speech_enabled = class_exists('speech') && !pbx_prompt_link::managed() && $settings->get('speech', 'enabled', false);
 	$speech_engine = $settings->get('speech', 'engine', '');
 
 //add the speech object and get the voices and languages arrays
@@ -480,7 +480,7 @@
 						$recording_message = $_POST[$type]['recording_message'] ?? '';
 						$recording_desc = $_POST[$type]['recording_description'] ?? '';
 
-						if (permission_exists('recording_edit') && !empty($recording_message)) {
+						if ($speech_enabled && isset($speech) && permission_exists('recording_edit') && !empty($recording_message)) {
 							$recording_uuid = uuid();
 
 							if (empty($recording_name)) {

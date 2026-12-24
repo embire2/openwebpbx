@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
@@ -10,6 +11,7 @@ internal sealed class PromptNarrator(IHttpClientFactory clients, IConfiguration 
 {
     internal const string DefaultVoice = "keoma";
     internal const string KeomaId = "i8SlcaZfyeP1st7wHsjM";
+    internal const string SpeechModel = "eleven_v4";
     internal const int SampleRate = 16000;
     private const int ChunkLength = 4000;
     private const long MaxWaveData = uint.MaxValue - 37L;
@@ -41,6 +43,19 @@ internal sealed class PromptNarrator(IHttpClientFactory clients, IConfiguration 
         using var request = ProviderRequest(HttpMethod.Get, $"voices/{voice.Id}");
         using var client = clients.CreateClient("voice");
         using var response = await client.SendAsync(request, timeout.Token);
+        // Voice metadata and speech are separate permissions. Only the built-in,
+        // pinned Keoma ID can be used without a name check. The speech request
+        // still has to succeed for this exact voice before audio is published.
+        if (voice.Id == KeomaId &&
+            response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        {
+            var error = await response.Content.ReadFromJsonAsync<JsonElement>(timeout.Token);
+            if (error.ValueKind == JsonValueKind.Object &&
+                error.TryGetProperty("detail", out var detail) && detail.ValueKind == JsonValueKind.Object &&
+                detail.TryGetProperty("status", out var status) && status.ValueKind == JsonValueKind.String &&
+                status.GetString() == "missing_permissions")
+                return;
+        }
         if (!response.IsSuccessStatusCode)
             throw new IOException("Keoma is unavailable on the configured ElevenLabs account.");
         var metadata = await response.Content.ReadFromJsonAsync<JsonElement>(timeout.Token);
@@ -63,7 +78,7 @@ internal sealed class PromptNarrator(IHttpClientFactory clients, IConfiguration 
             using var timeout = ProviderDeadline(ct);
             var token = timeout.Token;
             using var request = ProviderRequest(HttpMethod.Post, $"text-to-speech/{voice.Id}?output_format=pcm_16000");
-            request.Content = JsonContent.Create(new { text = chunk, model_id = "eleven_v4" });
+            request.Content = JsonContent.Create(new { text = chunk, model_id = SpeechModel });
             using var client = clients.CreateClient("voice");
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
             if (!response.IsSuccessStatusCode)

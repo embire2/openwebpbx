@@ -1,6 +1,6 @@
 # OpenWeb PBX working guide
 
-Updated **23 December 2026**. Start with this guide, then read the part of the [roadmap](3CX.md) that covers your task. The roadmap tracks delivered workflows and open acceptance criteria. [Feature coverage](docs/feature-coverage.md)
+Updated **24 December 2026**. Start with this guide, then read the part of the [roadmap](3CX.md) that covers your task. The roadmap tracks delivered workflows and open acceptance criteria. [Feature coverage](docs/feature-coverage.md)
 
 ## Current Debian release
 
@@ -22,6 +22,8 @@ The first operator rollback check refused an unverifiable process chain before m
 The dedicated 1.0.29 test server detected 1.0.35 on the public five-minute check. The downloaded ZIP and both signed manifests matched. The Windows manager opened the prompt on RDP sign-in. **Later** kept the red banner and all four services running. The machine has under 5 GB free after download. Keep the recovery copies and expand storage before installing there. Two disposable Windows Server 2025 systems passed the complete upgrade and operator rollback.
 
 ## Hosted and private Debian 1.0.36
+
+[Hosted speech update](docs/release-1.0.36-local-qualification.md#hosted-speech-update-on-24-december) on 24 December. The restricted ElevenLabs key works with the pinned Keoma voice and eight UK voices. Keep secrets in private configuration. Preserve custom voice verification and all existing recordings. The checked assembly and five PHP files are live. Rebuild and qualify the private installer before publication. Private operation pointer `/srv/openwebpbx/state/active-voice-config-local-path.txt`.
 
 [Porta Primary](docs/porta-primary.md) and API 2.6.0 are on hosted Main and in Debian source. The private installer still carries 2.5.0. The owner approved the existing reseller account. Replenishment is active with ten verified 087 aliases. Public sales remain paused. Never duplicate the reseller login or publish the operator files. Private verification pointer `/srv/openwebpbx/state/active-porta-primary-local-path.txt`.
 

@@ -57,7 +57,7 @@
 
 //add the settings object
 	$settings = new settings(["domain_uuid" => $domain_uuid, "user_uuid" => $user_uuid]);
-	$speech_enabled = class_exists('speech') && $settings->get('speech', 'enabled', false);
+	$speech_enabled = class_exists('speech') && !pbx_prompt_link::managed() && $settings->get('speech', 'enabled', false);
 	$speech_engine = $settings->get('speech', 'engine', '');
 	$transcribe_enabled = class_exists('transcribe') && $settings->get('transcribe', 'enabled', false);
 	$transcribe_engine = $settings->get('transcribe', 'engine', '');
