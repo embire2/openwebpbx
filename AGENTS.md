@@ -4,7 +4,7 @@ Updated **27 December 2026**. Start with this guide, then read the part of the [
 
 ## Current Debian release
 
-**Debian 1.0.35** is the public standalone installer for clean Debian 13 amd64. Hosted Main runs **1.0.37** with Admin **1.0.24** and API **2.6.0**. The signed Debian channel offers 1.0.31 from 1.0.27. [Installation](docs/installing-1.0.35.md) · [Verification](docs/release-1.0.35-qualification.md)
+**Debian 1.0.35** is the public standalone installer for clean Debian 13 amd64. Hosted Main runs **1.0.37** with Admin **1.0.24** and API **2.7.0**. The signed Debian channel offers 1.0.31 from 1.0.27. [Installation](docs/installing-1.0.35.md) · [Verification](docs/release-1.0.35-qualification.md)
 
 - The exact standalone archive passed an isolated Debian 13.7 installation with local TLS, a new database and administrator sign-in. Keep external activation, carrier calls and signed upgrade tests separate.
 - Use customer archives only for authorized local inspection and isolated restore qualification. Keep unknown builds gated, imported trunks disabled and unsupported objects visible in Restore Report. Compare credentials and media privately.
@@ -23,13 +23,15 @@ The dedicated 1.0.29 test server detected 1.0.35 on the public five-minute check
 
 ## Hosted and private Debian 1.0.37
 
+The [User Setup Wizard](docs/installing-1.0.37.md#add-a-user) and [API 2.7.0](docs/tenant-admin-api.md#user-setup-wizard) are live. The revised private installer is from `d5c6c1712`. Use `/srv/openwebpbx/state/active-user-wizard-local-path.txt` for the revised archive, checkpoint and deployment receipts. Preserve the original 1.0.37 archive. User creation uses the shared Porta Primary SIP identity and verified inbound-only aliases. Leave outgoing calls on the configured outbound rules. The private worker supports verified TLS for the hosted database. Keep its credentials and operator configuration private.
+
 The [DID schedule](docs/did-scheduled-destinations.md) is live on Hosted Main. Use the local `debian-1.0.37-local` worktree in `/srv/openwebpbx/state/debian137-local-20261227-oF3AUDzx/source` for Debian development. The private operation pointer is `/srv/openwebpbx/state/active-debian137-local-path.txt`. Keep the archive and source local until publication is authorized. The [qualification record](docs/release-1.0.37-local-qualification.md) distinguishes hosted verification and archive integrity from clean installation, signed upgrade and carrier calling. Preserve the hosted wizard’s number-format and recording controls.
 
 ## Previous hosted and private Debian 1.0.36
 
 [Hosted speech update](docs/release-1.0.36-local-qualification.md#hosted-speech-update-on-24-december) on 24 December. The restricted ElevenLabs key works with the pinned Keoma voice and eight UK voices. Keep secrets in private configuration. Preserve custom voice verification and all existing recordings. The checked assembly and five PHP files are live. Rebuild and qualify the private installer before publication. Private operation pointer `/srv/openwebpbx/state/active-voice-config-local-path.txt`.
 
-[Porta Primary](docs/porta-primary.md) and API 2.6.0 are on hosted Main and in Debian source. The previous 1.0.36 installer carries 2.5.0. The 1.0.37 installer carries 2.6.0. The owner approved the existing reseller account. Replenishment is active with ten verified 087 aliases. Public sales remain paused. Never duplicate the reseller login or publish the operator files. Private verification pointer `/srv/openwebpbx/state/active-porta-primary-local-path.txt`.
+[Porta Primary](docs/porta-primary.md) was introduced in API 2.6.0. The previous 1.0.36 installer carries 2.5.0. The original 1.0.37 installer carries 2.6.0. The owner approved the existing reseller account. Replenishment is active with ten verified 087 aliases. Public sales remain paused. Never duplicate the reseller login or publish the operator files. Private verification pointer `/srv/openwebpbx/state/active-porta-primary-local-path.txt`.
 
 [API 2.5.0](docs/tenant-admin-api.md#calling-minutes-and-call-log) adds extension call reports and typed calling limits. Keep /api-docs on every tenant origin. Verify the configured API host, scoped keys and session-free documentation. The first 1.0.36 archive and its clean-install evidence cover API 2.4.0. Revised private build `c5a9f7fad` passed archive and route checks. Requalify a clean installation before release. See the [revision record](docs/release-1.0.36-local-qualification.md#api-250-revision-on-22-december).
 
