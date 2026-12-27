@@ -1,10 +1,10 @@
 # OpenWeb PBX working guide
 
-Updated **24 December 2026**. Start with this guide, then read the part of the [roadmap](3CX.md) that covers your task. The roadmap tracks delivered workflows and open acceptance criteria. [Feature coverage](docs/feature-coverage.md)
+Updated **27 December 2026**. Start with this guide, then read the part of the [roadmap](3CX.md) that covers your task. The roadmap tracks delivered workflows and open acceptance criteria. [Feature coverage](docs/feature-coverage.md)
 
 ## Current Debian release
 
-**Debian 1.0.35** is the public standalone installer for clean Debian 13 amd64. Hosted Main runs **1.0.36** with API **2.6.0**. The signed Debian channel offers 1.0.31 from 1.0.27. [Installation](docs/installing-1.0.35.md) · [Verification](docs/release-1.0.35-qualification.md)
+**Debian 1.0.35** is the public standalone installer for clean Debian 13 amd64. Hosted Main runs **1.0.37** with Admin **1.0.24** and API **2.6.0**. The signed Debian channel offers 1.0.31 from 1.0.27. [Installation](docs/installing-1.0.35.md) · [Verification](docs/release-1.0.35-qualification.md)
 
 - The exact standalone archive passed an isolated Debian 13.7 installation with local TLS, a new database and administrator sign-in. Keep external activation, carrier calls and signed upgrade tests separate.
 - Use customer archives only for authorized local inspection and isolated restore qualification. Keep unknown builds gated, imported trunks disabled and unsupported objects visible in Restore Report. Compare credentials and media privately.
@@ -21,11 +21,15 @@ The first operator rollback check refused an unverifiable process chain before m
 
 The dedicated 1.0.29 test server detected 1.0.35 on the public five-minute check. The downloaded ZIP and both signed manifests matched. The Windows manager opened the prompt on RDP sign-in. **Later** kept the red banner and all four services running. The machine has under 5 GB free after download. Keep the recovery copies and expand storage before installing there. Two disposable Windows Server 2025 systems passed the complete upgrade and operator rollback.
 
-## Hosted and private Debian 1.0.36
+## Hosted and private Debian 1.0.37
+
+The [DID schedule](docs/did-scheduled-destinations.md) is live on Hosted Main. Use the local `debian-1.0.37-local` worktree in `/srv/openwebpbx/state/debian137-local-20261227-oF3AUDzx/source` for Debian development. The private operation pointer is `/srv/openwebpbx/state/active-debian137-local-path.txt`. Keep the archive and source local until publication is authorized. The [qualification record](docs/release-1.0.37-local-qualification.md) distinguishes hosted verification and archive integrity from clean installation, signed upgrade and carrier calling. Preserve the hosted wizard’s number-format and recording controls.
+
+## Previous hosted and private Debian 1.0.36
 
 [Hosted speech update](docs/release-1.0.36-local-qualification.md#hosted-speech-update-on-24-december) on 24 December. The restricted ElevenLabs key works with the pinned Keoma voice and eight UK voices. Keep secrets in private configuration. Preserve custom voice verification and all existing recordings. The checked assembly and five PHP files are live. Rebuild and qualify the private installer before publication. Private operation pointer `/srv/openwebpbx/state/active-voice-config-local-path.txt`.
 
-[Porta Primary](docs/porta-primary.md) and API 2.6.0 are on hosted Main and in Debian source. The private installer still carries 2.5.0. The owner approved the existing reseller account. Replenishment is active with ten verified 087 aliases. Public sales remain paused. Never duplicate the reseller login or publish the operator files. Private verification pointer `/srv/openwebpbx/state/active-porta-primary-local-path.txt`.
+[Porta Primary](docs/porta-primary.md) and API 2.6.0 are on hosted Main and in Debian source. The previous 1.0.36 installer carries 2.5.0. The 1.0.37 installer carries 2.6.0. The owner approved the existing reseller account. Replenishment is active with ten verified 087 aliases. Public sales remain paused. Never duplicate the reseller login or publish the operator files. Private verification pointer `/srv/openwebpbx/state/active-porta-primary-local-path.txt`.
 
 [API 2.5.0](docs/tenant-admin-api.md#calling-minutes-and-call-log) adds extension call reports and typed calling limits. Keep /api-docs on every tenant origin. Verify the configured API host, scoped keys and session-free documentation. The first 1.0.36 archive and its clean-install evidence cover API 2.4.0. Revised private build `c5a9f7fad` passed archive and route checks. Requalify a clean installation before release. See the [revision record](docs/release-1.0.36-local-qualification.md#api-250-revision-on-22-december).
 
@@ -49,7 +53,7 @@ BizVoIP's Porta connector is on Hosted Main with carrier provisioning paused. Th
 
 | Component | Current state | Reference |
 | --- | --- | --- |
-| Hosted PBX at `call.openweb.co.za` | Application, native Core and updater **1.0.36**. Four existing registrations and all 27 protected table comparisons passed. | [Verification](docs/release-1.0.36-local-qualification.md) |
+| Hosted PBX at `call.openweb.co.za` | Application, native Core and updater **1.0.37**. Admin **1.0.24**. Eight existing registrations and 27 protected configuration comparisons passed. | [Verification](docs/release-1.0.37-local-qualification.md) |
 | Debian PBX server | Public **1.0.35** standalone installer for Debian 13 amd64. Signed offer **1.0.31** from 1.0.27. | [Install](docs/installing-1.0.35.md) · [Qualification](docs/release-1.0.35-qualification.md) |
 | Windows PBX server | Public **1.0.35** standalone for Windows Server 2025 x64 with Desktop Experience. Software Updates offers 1.0.35 from 1.0.29. Older eligible releases follow the ordered path. | [Install](docs/installing-windows-1.0.35.md), [qualification](docs/release-windows-1.0.35-qualification.md) |
 | Android Free Phone | Public **1.0.19** APK. Google Play publication is pending. | [Android setup](docs/android.md), [tenant addresses](docs/android-tenant-addresses-1.0.18.md) |
