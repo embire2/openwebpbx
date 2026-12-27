@@ -43,6 +43,8 @@ try {
     $auth='Bearer '.$key['token'];$read=$api->handle('GET','/pbx/'.$domains['alpha'].'/users',[],$auth,'192.0.2.1');$ok($read['1000']['name']==='alpha'&&!str_contains(json_encode($read),'must-stay-private')&&!str_contains(json_encode($read),'private-auth'),'User API exposed credentials');
     $ownPbxRoute='/pbx/'.$domains['alpha'];
     $foreignPbxRoute='/pbx/'.$domains['beta'];
+    $denied(fn()=>$api->handle('GET',$foreignPbxRoute.'/user-wizard',[],$auth,'192.0.2.1'),'Wizard options escaped the key tenant.');
+    $denied(fn()=>$api->handle('POST',$ownPbxRoute.'/user-wizard',['name'=>'Denied','request_uuid'=>uuid()],$auth,'192.0.2.1'),'A read token created a wizard user.');
     $rec=$api->handle('GET',$ownPbxRoute.'/extension-recording/1000',[],$auth,'192.0.2.1');
     $ok($rec===['number'=>'1000','mode'=>'off'],'Extension settings did not read scoped recording defaults.');
     $dest=$api->handle('GET',$ownPbxRoute.'/actions/routing-destinations',[],$auth,'192.0.2.1');

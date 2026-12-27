@@ -5,6 +5,7 @@
 | ID | Debian scope | Windows acceptance still needed |
 | --- | --- | --- |
 | D37-01 | [Scheduled DID destinations](did-scheduled-destinations.md) add more targets, next-day copies and date-aware previews. | Verify the Windows wizard, API choices, callback priority and native boundary calls before shipping the expanded destination list. |
+| D37-02 | [User Setup Wizard](installing-1.0.37.md#add-a-user) and [API 2.7.0](tenant-admin-api.md#user-setup-wizard) create users with voicemail and optional inbound DIDs. | Verify the Windows Admin flow, scoped API, default outbound rules and phone setup. The private Porta worker remains a Debian operator component. |
 
 ## Debian 1.0.36 · Calling Minutes
 

@@ -6,6 +6,26 @@ The hosted tenant API is available at
 The page also downloads an OpenAPI document using the installation's configured
 API address. Documentation does not require an API key or expose customer data.
 
+## User Setup Wizard
+
+Use `GET /pbx/{domain_uuid}/user-wizard` with `pbx:read` for a fresh request UUID, suggested extension, departments and verified DID choices. Use `POST` on the same path with `pbx:write`. Replace the example UUID with the one from GET.
+
+```json
+{
+  "name": "Sam Example",
+  "request_uuid": "10000000-0000-4000-8000-000000000027",
+  "did_mode": "auto",
+  "timeout": 25,
+  "voicemail_enabled": true,
+  "voicemail_email": "Notification",
+  "email": "sam@example.com"
+}
+```
+
+This example creates an extension with an incoming 087 number on the PBX that owns Porta Primary. Use `select` with a `preferred_did` from `available_087` for a specific number. Omit both fields for an internal extension. The number list is advisory. If a selection becomes unavailable, the transaction rolls back and returns HTTP 409. Refresh the choices. After a lost response, repeat the exact request with its original UUID. A successful retry returns `replayed: true` while the user remains enabled and the original route still points to that extension. A conflicting payload is refused.
+
+Show the user the steps under `data.provisioning.steps`. Keep phone setup credentials private. To retrieve a reusable QR payload, send the returned extension in the `number` field to `POST` at `data.provisioning.qr_path` under the API base. This separate action requires `credentials:read`. For a welcome email, explicitly opt in with `send_welcome`. Check Phone Provisioning for delivery status.
+
 ## Incoming 087 numbers
 
 On the PBX that owns [Porta Primary](porta-primary.md), use `GET /pbx/{domain_uuid}/porta-primary` with `pbx:read`. With `pbx:write`, POST an active extension and a unique request UUID to the same path. The optional `preferred_did` selects one of the verified numbers. View or edit the new route under Voice & Chat → DID Numbers. A hosted client can manage its assigned destination without receiving the operator’s trunk credentials.
@@ -14,7 +34,7 @@ On the PBX that owns [Porta Primary](porta-primary.md), use `GET /pbx/{domain_uu
 
 On any configured tenant domain, open `/api-docs` for the searchable reference or download `/api-docs?format=openapi`. Neither requires a key. Use the installation HTTPS address in the downloaded document for authenticated API requests. Keep bearer tokens on the server. Never put them in links, scripts delivered to browsers, request logs or source control.
 
-API 2.6.0 uses the existing `/api/v2` prefix. For a PBX key, read `data.boundary.domain_uuid` from `GET /capabilities`. For a tenant-wide key with `templates:read`, select a configured service from `GET /services`.
+API 2.7.0 uses the existing `/api/v2` prefix. For a PBX key, read `data.boundary.domain_uuid` from `GET /capabilities`. For a tenant-wide key with `templates:read`, select a configured service from `GET /services`.
 
 | Method and path | Scope | Result |
 | --- | --- | --- |
@@ -73,7 +93,7 @@ rotation or revocation also withdraws descendants.
 
 ## Reference and scope
 
-The API 2.6.0 tenant reference contains **147 paths / 184 operations**, derived from the
+The API 2.7.0 tenant reference contains **148 paths / 186 operations**, derived from the
 implemented administration API's contract. It covers tenant services/templates,
 PBX configuration, users, providers, DID routing, queues, greetings, Call Me Back,
 phone health, conferences, tenant backups and scoped key management. The complete

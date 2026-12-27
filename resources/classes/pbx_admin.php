@@ -339,7 +339,7 @@ class pbx_admin {
         return $result;
     }
 
-    private function routePrimary(array &$config,string $extension,array $in): array {
+    private function routePrimary(array &$config,string $extension,array $in,bool $replayOnly=false): array {
         $stock=new pbx_porta_primary($this->db);
         $p=$stock->primary();
         if($this->scope||!$p||$this->domain!==$p['domain_uuid']||$this->domain!==($_SESSION['domain_uuid']??null))
@@ -358,6 +358,7 @@ class pbx_admin {
                     return ['did'=>$existing['did'],'rule_uuid'=>$r['rule_id'],'extension'=>$extension,'replayed'=>true];
             throw new DomainException('This request has already been used. Review the current destination.');
         }
+        if($replayOnly)throw new DomainException('Review the current DID assignment.');
         if(count($config['inbound_rules'])>=500)throw new DomainException('This PBX has reached its incoming-number limit.');
         [$did]=$stock->select(1,$preferred);
         $rule=uuid();
@@ -371,6 +372,69 @@ class pbx_admin {
         return ['did'=>$did,'rule_uuid'=>$rule,'extension'=>$extension,'replayed'=>false];
     }
 
+    public function requireWizardAdmin(): void {
+        if($this->scope||empty($_SESSION['authorized'])||$this->domain!==($_SESSION['domain_uuid']??null))
+            throw new DomainException('PBX administrator access required.');
+    }
+
+    /** Serialize retries with all user edits, including automatic number selection. */
+    public function createWizardUser(array $in): array {
+        $this->requireWizardAdmin();
+        $in=pbx_user_wizard::validated($in);
+        $request=$in['request_uuid'];
+        $fingerprint=hash('sha256',json_encode($in,JSON_THROW_ON_ERROR));
+        $this->saveNotice='Saved.';
+        $this->db->beginTransaction();
+        try{
+            $config=$this->config(true);
+            foreach($config['users'] as $key=>$user){
+                if(($user['setup_request_uuid']??null)!==$request)continue;
+                if(($user['setup_request_hash']??null)!==$fingerprint||empty($user['enabled']))
+                    throw new DomainException('This request has already been used. Review the existing user.');
+                $number=(string)$key;
+                $did=$user['setup_did']??null;
+                if($did!==null){
+                    // Only replay if the original assignment still rings this extension.
+                    $existing=$this->routePrimary($config,$number,$in,true);
+                    if(!$existing['replayed']||$existing['did']!==$did)
+                        throw new DomainException('Review the current DID assignment.');
+                }
+                $this->db->commit();
+                return ['request_uuid'=>$request,'number'=>$number,'extension_uuid'=>$user['extension_uuid'],
+                    'did'=>$did,'replayed'=>true,'notice'=>'Already saved. Check Phone Provisioning for delivery status.'];
+            }
+            $number=$this->saveUser('new',$in+['enabled'=>true],$config);
+            $did=null;
+            if($in['did_mode']!=='none'){
+                $assignment=$this->routePrimary($config,$number,$in);
+                if($assignment['replayed'])throw new DomainException('This assignment request has already been used.');
+                $did=$assignment['did'];
+            }
+            $config['users'][$number]+=['setup_request_uuid'=>$request,'setup_request_hash'=>$fingerprint,'setup_did'=>$did];
+            $this->saveConfig($config);
+            $this->db->commit();
+        }catch(Throwable $e){
+            if($this->db->inTransaction())$this->db->rollBack();
+            throw $e;
+        }
+        $this->changed();
+        $this->afterUserSave($number,$in['send_welcome']);
+        return ['request_uuid'=>$request,'number'=>$number,'extension_uuid'=>$config['users'][$number]['extension_uuid'],
+            'did'=>$did,'replayed'=>false,'notice'=>$this->saveNotice];
+    }
+
+    private function afterUserSave(string $number,bool $welcome): void {
+        try{$this->engine('lua app/pbx_setup/mobile_state.lua '.$this->domain.' '.$number);}
+        catch(Throwable){error_log('OpenWeb PBX: user saved; queue status refresh will retry.');}
+        if(!$welcome)return;
+        try{
+            (new pbx_mobile_welcome($this->db))->queue($number);
+            $this->saveNotice.=' Welcome message queued; inbox delivery is not yet confirmed.';
+        }catch(Throwable){
+            $this->saveNotice.=' The user was saved, but the welcome message could not be queued. Open Phone Provisioning to retry.';
+        }
+    }
+
     public function save(string $type,string $key,array $in): string {
         $this->appRevocations=[];$this->saveNotice='Saved.';$this->db->beginTransaction();try{$c=$this->config(true);$this->scope?->validateEdit($type,$key,$in,$c);$result=match($type){'user'=>$this->saveUser($key,$in,$c),'trunk'=>$this->saveTrunk($key,$in,$c),'department'=>$this->saveDepartment($key,$in,$c),'hours'=>$this->saveHours($key,$in,$c),'queue','ring_group','receptionist'=>$this->saveHandling($type,$key,$in,$c),'outbound'=>$this->saveOutbound($key,$in,$c),'incoming'=>$this->saveIncoming($key,$in,$c),'script'=>$this->saveScript($key,$in,$c),default=>throw new InvalidArgumentException('Choose an admin page.')};if($type==='user'&&(array_key_exists('assign_087',$in)||array_key_exists('preferred_did',$in))){
             if($key!=='new'||($in['assign_087']??null)!==true||empty($_SESSION['authorized']))
@@ -379,8 +443,10 @@ class pbx_admin {
             if($assignment['replayed'])throw new DomainException('An extension already used that assignment request.');
             $this->saveNotice=$assignment['did'].' now rings extension '.$result.'.';
         }
-        if($this->scope&&$type==='trunk'&&$key==='new')pbx_departments::assign($c,$result,(string)$in['department']);$this->scope?->audit('save_'.$type,$result);$this->saveConfig($c);$this->db->commit();}catch(Throwable $e){if($this->db->inTransaction())$this->db->rollBack();throw $e;}$this->changed($type==='trunk'?$this->config()['trunks'][$result]['gateway_uuid']:null,$type==='queue'?$result:null);if($type==='user')try{$this->engine('lua app/pbx_setup/mobile_state.lua '.$this->domain.' '.$result);}catch(Throwable){error_log('OpenWeb PBX: user saved; queue status refresh will retry.');}if($this->appRevocations&&!(new pbx_mobile($this->db))->revokeFutureConnections($this->appRevocations))$this->saveNotice.=' App password saved; connection cleanup is pending.';
-        if($type==='user'&&$key==='new'&&!empty($in['send_welcome'])&&($c['users'][$result]['email']??'')!==''){try{(new pbx_mobile_welcome($this->db))->queue($result);$this->saveNotice.=' Welcome message queued; inbox delivery is not yet confirmed.';}catch(Throwable){$this->saveNotice.=' The user was saved, but the welcome message could not be queued. Open Phone Provisioning to retry.';}}return $result;
+        if($this->scope&&$type==='trunk'&&$key==='new')pbx_departments::assign($c,$result,(string)$in['department']);$this->scope?->audit('save_'.$type,$result);$this->saveConfig($c);$this->db->commit();}catch(Throwable $e){if($this->db->inTransaction())$this->db->rollBack();throw $e;}$this->changed($type==='trunk'?$this->config()['trunks'][$result]['gateway_uuid']:null,$type==='queue'?$result:null);
+        if($type==='user')$this->afterUserSave($result,$key==='new'&&!empty($in['send_welcome'])&&($c['users'][$result]['email']??'')!=='');
+        if($this->appRevocations&&!(new pbx_mobile($this->db))->revokeFutureConnections($this->appRevocations))$this->saveNotice.=' App password saved; connection cleanup is pending.';
+        return $result;
     }
     /** Canonical DID wizard: one transaction for its route, generated native rows and callback choice. */
     public function saveDid(string $key,array $in): string {

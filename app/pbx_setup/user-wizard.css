@@ -1,0 +1,14 @@
+.user-wizard .admin-toolbar h2 { margin: 0; }
+.user-wizard .setup-steps li { overflow-wrap: anywhere; }
+.user-wizard [data-user-step] { margin: 24px 0; }
+.user-wizard [data-user-step] h3 { margin-bottom: 12px; }
+.user-wizard [data-user-step] h3:focus { outline: none; }
+.user-wizard .setup-fields label { min-width: 0; }
+.user-wizard .user-instructions { padding-left: 22px; line-height: 1.65; }
+.user-wizard .user-instructions li { margin: 8px 0; overflow-wrap: anywhere; }
+.user-wizard .setup-actions .setup-button { text-align: center; }
+@media (max-width: 520px) {
+  .user-wizard .setup-steps { gap: 4px; }
+  .user-wizard .setup-steps li { align-items: center; text-align: center; }
+  .user-wizard .setup-actions { flex-direction: column; align-items: stretch; }
+}

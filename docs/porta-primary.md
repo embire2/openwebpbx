@@ -1,6 +1,6 @@
 # Porta Primary and incoming 087 numbers
 
-API 2.6.0 adds a shared inbound registration for the Debian operator that owns the BizVoIP account. The server still runs version 1.0.36. Other installations have no supplier credentials or ordering authority.
+API 2.6.0 adds a shared inbound registration for the Debian operator that owns the BizVoIP account. API 2.7.0 adds [user setup](tenant-admin-api.md#user-setup-wizard) on Debian 1.0.37. Other installations have no supplier credentials or ordering authority.
 
 ## How a number reaches a client
 
@@ -9,6 +9,12 @@ API 2.6.0 adds a shared inbound registration for the Debian operator that owns t
 3. On a verified Free registration or a paid plan’s inventory reservation, the PBX locks the required numbers and the dedicated outbound bundle together. Starter gets two numbers. The selected 087 number is first. A second applicant cannot take a locked number. An unavailable choice can be replaced before reservation.
 4. At service creation each assigned DID gets an exact incoming route to the customer’s first extension, **200**. Incoming calls use the master provider, original SIP To number and trusted source address. The live route must belong to that PBX and subscription. Inactive, expired and unready plans cannot receive those calls. The existing outbound credentials and limits remain separate. No external diversion or additional billed call leg is created.
 5. The customer can change the destination in **Voice & Chat → DID Numbers**. The operator can review assigned and reserved numbers under **Voice & Chat → Porta Primary**, including a form for assigning an available number to a local extension. Unassigned stock has no active destination.
+
+## Assign an incoming number to a new user
+
+On the PBX that owns Porta Primary, select **Admin → Users → Add User**. Choose a verified number or automatic assignment. Only numbers for the active gateway verified within the last 24 hours appear. Expired or unconfirmed inventory stays unavailable until verified. The private worker rechecks aliases through the Porta API and replenishes the reserve after allocation. With a remote database it requires hostname verification and a trusted local CA file. Keep provider secrets out of the web application.
+
+Saving creates an exact all-hours route to the extension. Review later changes under **DID Numbers**. The wizard leaves outbound rules, SIP registration and user outbound caller ID defaults intact. On a PBX without its own Porta Primary pool, use the wizard to add an extension without a DID.
 
 ## Private setup
 

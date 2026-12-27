@@ -109,6 +109,7 @@ $paths['/pbx/{domain_uuid}/departments']['get']['description'].=' Returns an arr
 require __DIR__.'/api_2_2_openapi.php';
 require __DIR__.'/api_2_5_openapi.php';
 require __DIR__.'/api_2_6_openapi.php';
+require __DIR__.'/api_2_7_openapi.php';
 foreach($paths as $path=>&$methods)if(str_starts_with($path,'/pbx/'))foreach($methods as &$op)$op['responses']['409']['description']='Conflict, capacity reached, or pbx_not_configured: select a configured PBX service rather than an empty workspace.';
 unset($methods,$op);
 $spec['paths']=$paths;$json=json_encode($spec,JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)."\n";$target=dirname(__DIR__).'/website/public/api-openapi-v2.json';file_put_contents($target,$json);echo 'Exported '.count($paths).' paths, '.count(pbx_reseller_api::OPERATIONS)." named operations.\n";

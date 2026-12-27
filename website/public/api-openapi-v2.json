@@ -2,7 +2,7 @@
     "openapi": "3.1.0",
     "info": {
         "title": "OpenWeb PBX Administration and Reseller API",
-        "version": "2.6.0",
+        "version": "2.7.0",
         "description": "Personal, department, PBX, tenant and instance credentials. Manage hosted subscriptions, tenant services, calling, templates, resources and recovery. Self-hosted installation and managed-domain authorisation remain available through API v1. PBX routes require the configured service domain UUID, not the platform login or tenant workspace domain. A valid key for an empty workspace receives HTTP 409 pbx_not_configured; this is not a provider outage."
     },
     "servers": [
@@ -37238,6 +37238,558 @@
                     }
                 ]
             }
+        },
+        "/pbx/{domain_uuid}/user-wizard": {
+            "get": {
+                "summary": "Prepare the User Setup Wizard",
+                "operationId": "get_pbx_domain_uuid_user_wizard",
+                "description": "Required key scope: pbx:read. Current account ownership, role and tenant availability are checked on every request. Requires PBX administrator access. Read a suggested extension, department numbers, available verified 087 numbers and a fresh request_uuid. Reading choices does not reserve them. DID assignment is limited to the PBX that owns Porta Primary.",
+                "x-required-scope": "pbx:read",
+                "responses": {
+                    "200": {
+                        "description": "Completed read or accepted command; poll queued jobs for completion.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data",
+                                        "request_id"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "required": [
+                                                "suggested_number",
+                                                "departments",
+                                                "available_087",
+                                                "porta_available",
+                                                "request_uuid"
+                                            ],
+                                            "properties": {
+                                                "suggested_number": {
+                                                    "type": "string"
+                                                },
+                                                "departments": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "object",
+                                                        "required": [
+                                                            "number",
+                                                            "name"
+                                                        ],
+                                                        "properties": {
+                                                            "number": {
+                                                                "type": "string"
+                                                            },
+                                                            "name": {
+                                                                "type": "string"
+                                                            }
+                                                        }
+                                                    }
+                                                },
+                                                "available_087": {
+                                                    "type": "array",
+                                                    "maxItems": 10,
+                                                    "uniqueItems": true,
+                                                    "items": {
+                                                        "type": "string",
+                                                        "pattern": "^\\+2787[0-9]{7}$",
+                                                        "description": "An available South African 087 number in +27 format."
+                                                    }
+                                                },
+                                                "porta_available": {
+                                                    "type": "boolean"
+                                                },
+                                                "request_uuid": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                }
+                                            }
+                                        },
+                                        "request_id": {
+                                            "type": "string"
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "request_id": "example-wizard-options",
+                                    "data": {
+                                        "suggested_number": "1000",
+                                        "departments": [
+                                            {
+                                                "number": "GRP0000",
+                                                "name": "Sales"
+                                            }
+                                        ],
+                                        "available_087": [
+                                            "+27870000001"
+                                        ],
+                                        "porta_available": true,
+                                        "request_uuid": "10000000-0000-4000-8000-000000000027"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing key",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Scope or account refused",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unavailable item",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict, capacity reached, or pbx_not_configured: select a configured PBX service rather than an empty workspace.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "120 requests per minute exceeded",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Service temporarily unavailable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "domain_uuid",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ]
+            },
+            "post": {
+                "summary": "Create a user with voicemail and an optional incoming DID",
+                "operationId": "post_pbx_domain_uuid_user_wizard",
+                "description": "Required key scope: pbx:write. Current account ownership, role and tenant availability are checked on every request. Requires PBX administrator access. The selected or automatically allocated 087 number rings this extension through the shared inbound Porta Primary SIP trunk. Outgoing calls use the default outbound rules. Repeat the same request_uuid and inputs to recover the receipt while the original user is enabled and any assigned DID still points to that extension. Changed inputs with the same UUID are refused. The receipt contains no credentials. To obtain private phone setup, use credentials:read to POST the returned number to provisioning.qr_path, relative to /api/v2.",
+                "x-required-scope": "pbx:write",
+                "responses": {
+                    "200": {
+                        "description": "Completed read or accepted command; poll queued jobs for completion.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data",
+                                        "request_id"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "required": [
+                                                "number",
+                                                "extension_uuid",
+                                                "did",
+                                                "request_uuid",
+                                                "replayed",
+                                                "provisioning",
+                                                "notice"
+                                            ],
+                                            "properties": {
+                                                "number": {
+                                                    "type": "string",
+                                                    "pattern": "^[0-9]{2,10}$"
+                                                },
+                                                "extension_uuid": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
+                                                "did": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ],
+                                                    "pattern": "^\\+2787[0-9]{7}$"
+                                                },
+                                                "request_uuid": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
+                                                "replayed": {
+                                                    "type": "boolean"
+                                                },
+                                                "provisioning": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "steps",
+                                                        "qr_path"
+                                                    ],
+                                                    "properties": {
+                                                        "steps": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "qr_path": {
+                                                            "type": "string",
+                                                            "description": "Relative API path for the separate POST phone-qr action. Requires credentials:read and the extension number."
+                                                        }
+                                                    },
+                                                    "additionalProperties": false
+                                                },
+                                                "notice": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "additionalProperties": false
+                                        },
+                                        "request_id": {
+                                            "type": "string"
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "request_id": "example-wizard-create",
+                                    "data": {
+                                        "number": "1000",
+                                        "extension_uuid": "20000000-0000-4000-8000-000000000027",
+                                        "did": "+27870000001",
+                                        "request_uuid": "10000000-0000-4000-8000-000000000027",
+                                        "replayed": false,
+                                        "notice": "Saved.",
+                                        "provisioning": {
+                                            "steps": [
+                                                "Install OpenWebPBX Free Phone on the user\u2019s phone.",
+                                                "In Admin, open Phone Provisioning for extension 1000, choose Connect Android App and select Show QR code.",
+                                                "Choose Scan QR code in Free Phone, scan the private code and tap Connect. The server address is included.",
+                                                "Check that the phone connects as 1000 and make a test call to the extension."
+                                            ],
+                                            "qr_path": "/pbx/30000000-0000-4000-8000-000000000027/actions/phone-qr"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing key",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Scope or account refused",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unavailable item",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict, capacity reached, or pbx_not_configured: select a configured PBX service rather than an empty workspace.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "120 requests per minute exceeded",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Service temporarily unavailable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "domain_uuid",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                    "request_uuid": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "description": "Use the UUID from GET for this creation and all retries."
+                                    },
+                                    "name": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 120,
+                                        "pattern": "\\S"
+                                    },
+                                    "number": {
+                                        "type": "string",
+                                        "pattern": "^(?:[0-9]{2,10})?$",
+                                        "description": "Omit or leave blank for automatic extension allocation."
+                                    },
+                                    "email": {
+                                        "type": "string",
+                                        "anyOf": [
+                                            {
+                                                "const": ""
+                                            },
+                                            {
+                                                "type": "string",
+                                                "format": "email",
+                                                "maxLength": 254
+                                            }
+                                        ],
+                                        "description": "Required for voicemail email or a welcome email."
+                                    },
+                                    "mobile": {
+                                        "type": "string",
+                                        "maxLength": 32,
+                                        "pattern": "^(?:\\+?[0-9]{1,32})?$"
+                                    },
+                                    "department": {
+                                        "type": "string",
+                                        "description": "Use the department number returned by GET."
+                                    },
+                                    "timeout": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 600,
+                                        "default": 20,
+                                        "description": "Seconds to ring the extension. Defaults to 20."
+                                    },
+                                    "voicemail_enabled": {
+                                        "type": "boolean",
+                                        "default": true,
+                                        "description": "Voicemail is enabled by default."
+                                    },
+                                    "voicemail_email": {
+                                        "type": "string",
+                                        "enum": [
+                                            "None",
+                                            "Notification",
+                                            "Attachment",
+                                            "AttachmentAndDelete"
+                                        ],
+                                        "default": "None",
+                                        "description": "Defaults to None. Other modes require voicemail and an email address. AttachmentAndDelete removes the PBX copy."
+                                    },
+                                    "send_welcome": {
+                                        "type": "boolean",
+                                        "default": false,
+                                        "description": "Send a welcome email. Off by default."
+                                    },
+                                    "did_mode": {
+                                        "type": "string",
+                                        "enum": [
+                                            "none",
+                                            "auto",
+                                            "select"
+                                        ],
+                                        "default": "none",
+                                        "description": "Defaults to none. Use auto for the next available 087 number or select for a specific number."
+                                    },
+                                    "preferred_did": {
+                                        "type": "string",
+                                        "pattern": "^(?:0|(?:\\+|00)?27)87[0-9]{7}$",
+                                        "description": "Supply a number from available_087 only when did_mode is select."
+                                    }
+                                },
+                                "required": [
+                                    "name",
+                                    "request_uuid"
+                                ],
+                                "allOf": [
+                                    {
+                                        "if": {
+                                            "required": [
+                                                "did_mode"
+                                            ],
+                                            "properties": {
+                                                "did_mode": {
+                                                    "const": "select"
+                                                }
+                                            }
+                                        },
+                                        "then": {
+                                            "required": [
+                                                "preferred_did"
+                                            ]
+                                        },
+                                        "else": {
+                                            "not": {
+                                                "required": [
+                                                    "preferred_did"
+                                                ]
+                                            }
+                                        }
+                                    },
+                                    {
+                                        "if": {
+                                            "required": [
+                                                "voicemail_email"
+                                            ],
+                                            "properties": {
+                                                "voicemail_email": {
+                                                    "not": {
+                                                        "const": "None"
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        "then": {
+                                            "required": [
+                                                "email"
+                                            ],
+                                            "properties": {
+                                                "email": {
+                                                    "type": "string",
+                                                    "format": "email",
+                                                    "maxLength": 254
+                                                },
+                                                "voicemail_enabled": {
+                                                    "const": true
+                                                }
+                                            }
+                                        }
+                                    },
+                                    {
+                                        "if": {
+                                            "required": [
+                                                "send_welcome"
+                                            ],
+                                            "properties": {
+                                                "send_welcome": {
+                                                    "const": true
+                                                }
+                                            }
+                                        },
+                                        "then": {
+                                            "required": [
+                                                "email"
+                                            ],
+                                            "properties": {
+                                                "email": {
+                                                    "type": "string",
+                                                    "format": "email",
+                                                    "maxLength": 254
+                                                }
+                                            }
+                                        }
+                                    }
+                                ]
+                            },
+                            "example": {
+                                "name": "Sam Example",
+                                "request_uuid": "10000000-0000-4000-8000-000000000027",
+                                "department": "GRP0000",
+                                "email": "sam@example.com",
+                                "voicemail_email": "Notification",
+                                "did_mode": "select",
+                                "preferred_did": "+27870000001"
+                            }
+                        }
+                    }
+                }
+            }
         }
     },
     "components": {
@@ -39770,7 +40322,7 @@
                 "description": "Version of the API contract used by this response, independent of the server release.",
                 "schema": {
                     "type": "string",
-                    "example": "2.6.0"
+                    "example": "2.7.0"
                 }
             }
         }
@@ -39793,6 +40345,13 @@
         }
     ],
     "x-changelog": [
+        {
+            "version": "2.7.0",
+            "changes": [
+                "Use GET /pbx/{domain_uuid}/user-wizard to find a suggested extension, departments and available incoming 087 numbers.",
+                "POST to the same path to create a user, configure voicemail and optionally assign a DID. The receipt includes OpenWebPBX provisioning instructions. Retries use the same request UUID and inputs."
+            ]
+        },
         {
             "version": "2.6.0",
             "changes": [

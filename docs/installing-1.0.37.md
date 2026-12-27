@@ -32,9 +32,17 @@ The standalone setup is for clean servers. Existing installations use
 **Admin → System → Updates** for compatible signed releases.
 The signed Debian channel currently offers 1.0.31. Keep the existing PBX and its recovery copy until a qualified upgrade is available. [Software Updates and recovery](https://github.com/embire2/openwebpbx/blob/customization/docs/updates.md)
 
+## Add a user
+
+Open **Admin → Users → Add User**. Enter a name, leave the extension blank for automatic assignment or enter a free number. Select a department if needed. Only select a welcome email if the user should receive their private setup file and reusable QR code.
+
+The **Incoming DID** step offers verified incoming numbers on the PBX that owns [Porta Primary](porta-primary.md). Choose a number, take the next one or continue without a DID. Outgoing calls follow the existing outbound rules.
+
+Choose a ring time and voicemail settings. Email notifications and attachments require the user’s email address. **Attach and delete voicemail** removes the local copy. Review the choices and create the user. Follow the **OpenWebPBX provisioning** instructions to connect Free Phone or view desk phone details. Test inbound and outbound calls separately.
+
 ## Connect an application
 
-With API 2.6.0, open `/api-docs` on your PBX or a configured tenant domain. The page includes the API address, a changelog, monthly calling limits, Call Log and a downloadable OpenAPI document. [API guide](tenant-admin-api.md#calling-minutes-and-call-log)
+With API 2.7.0, open `/api-docs` on your PBX or a configured tenant domain. The page includes the API address, a changelog, the [User Setup Wizard](tenant-admin-api.md#user-setup-wizard), monthly calling limits, Call Log and a downloadable OpenAPI document. [API guide](tenant-admin-api.md#calling-minutes-and-call-log)
 
 ## Choose a user's calling minutes
 

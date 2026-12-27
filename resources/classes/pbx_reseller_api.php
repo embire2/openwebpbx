@@ -287,6 +287,12 @@ class pbx_reseller_api {
         }
         if(preg_match('~^/pbx/([a-f0-9-]+)/([^/]+)(?:/([^/]+))?$~D',$route,$m)) {
             $this->bind($m[1]);$name=$m[2];$id=$m[3]??'';
+            if($name==='user-wizard'&&$id===''&&in_array($method,['GET','POST'],true)){
+                $this->need($method==='GET'?'pbx:read':'pbx:write');
+                if($method==='GET'&&$in)throw new InvalidArgumentException('Read setup options without parameters.');
+                $wizard=new pbx_user_wizard(new pbx_admin($this->db));
+                return $method==='GET'?$wizard->options():$wizard->create($in);
+            }
             if($name==='porta-primary'&&$id===''&&in_array($method,['GET','POST'],true)){
                 $this->need($method==='GET'?'pbx:read':'pbx:write');
                 $admin=new pbx_admin($this->db);

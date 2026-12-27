@@ -66,6 +66,17 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         elseif(($_POST['action']??'')==='disable_phone_domain'){(new pbx_sip_domains)->disable($_POST);$_SESSION['pbx_setup_notice']='Phone domain disabled.';header('Location: /app/pbx_setup/?view=phones');exit;}
         elseif(($_POST['action']??'')==='upload_audio'){$admin->uploadAudio($_FILES['prompt']??[]);$_SESSION['pbx_setup_notice']='Audio uploaded. Choose it as the prompt in a queue or digital receptionist.';header('Location: /app/pbx_setup/?view=handling');exit;}
         elseif(($_POST['action']??'')==='delete'&&isset($types[$view])){if(empty($_POST['confirm_delete']))throw new InvalidArgumentException('Confirm deletion.');$admin->delete($types[$view],$key);$_SESSION['pbx_setup_notice']='Deleted.';header('Location: /app/pbx_setup/?view='.rawurlencode($view));exit;}
+        elseif(($_POST['action']??'')==='create_user'&&$view==='users'&&$key==='new'){
+            if(($_POST['wizard_domain']??'')!==$_SESSION['domain_uuid'])throw new DomainException('Your active PBX changed. Open the intended PBX and start again.');
+            $wizardPosted=true;
+            $created=(new pbx_user_wizard($admin))->createFromForm($_POST);
+            $_SESSION['pbx_user_created']=[
+                'domain'=>$_SESSION['domain_uuid'],'actor'=>$_SESSION['user_uuid'],'number'=>$created['number'],
+                'extension_uuid'=>$created['extension_uuid'],'did'=>$created['did'],'steps'=>$created['provisioning']['steps'],
+                'notice'=>$created['notice']
+            ];
+            header('Location: /app/pbx_setup/?view=users&created='.rawurlencode($created['number']),true,303);exit;
+        }
         elseif(($_POST['action']??'')==='save'&&isset($types[$view])){$admin->save($types[$view],$key,$_POST);$_SESSION['pbx_setup_notice']=$admin->saveNotice();header('Location: /app/pbx_setup/?view='.rawurlencode($view));exit;}
         else throw new InvalidArgumentException('Choose an action.');
     }catch(PDOException){$error='The change could not be saved. Check the details and try again.';}catch(Throwable $ex){$error=$ex->getMessage();}
@@ -92,7 +103,7 @@ $trunkStatus=static function(array $status)use($e){return '<span class="trunk-st
 $department=static fn(string $number): array=>pbx_schedule::department($c,$number)??['number'=>'','name'=>''];
 $document['title']=$labels[$view].' · Admin';require_once PROJECT_ROOT.'/resources/header.php';
 ?>
-<link rel="stylesheet" href="/app/pbx_setup/setup.css?v=5"><link rel="stylesheet" href="/app/pbx_setup/core.css?v=1"><script src="/app/pbx_setup/admin.js?v=6" defer></script><?php if(in_array(PHP_OS_FAMILY,['Linux','Windows'],true)): ?><script src="/app/pbx_phone_health/admin-alerts.js?v=2" defer></script><?php endif; ?>
+<link rel="stylesheet" href="/app/pbx_setup/setup.css?v=5"><link rel="stylesheet" href="/app/pbx_setup/core.css?v=1"><script src="/app/pbx_setup/admin.js?v=7" defer></script><?php if(in_array(PHP_OS_FAMILY,['Linux','Windows'],true)): ?><script src="/app/pbx_phone_health/admin-alerts.js?v=2" defer></script><?php endif; ?>
 <main class="pbx-setup"><header class="setup-heading"><div><span class="setup-eyebrow">OPENWEB PBX · <?= $e(pbx_updates::version().' · Admin '.pbx_trunk_routes::VERSION) ?></span><h1>Admin</h1></div><form method="post" class="setup-form admin-switch"><?php $csrf(); ?><input type="hidden" name="action" value="switch"><select name="domain" aria-label="PBX"><?php foreach($services as $s): ?><option value="<?= $e($s['domain_uuid']) ?>" <?= $s['domain_uuid']===$_SESSION['domain_uuid']?'selected':'' ?>><?= $e($s['tenant_name'].' · '.$s['service_name']) ?></option><?php endforeach; ?></select><button class="setup-button" type="submit">Open</button></form></header>
 <div class="setup-shell"><nav class="setup-nav" aria-label="Admin pages">
 <?php foreach(['overview'=>'fa-chart-simple','users'=>'fa-users','phones'=>'fa-phone','voice'=>'fa-phone-volume','outbound'=>'fa-arrow-up-right-from-square','departments'=>'fa-building','hours'=>'fa-business-time','handling'=>'fa-diagram-project','call_me_back'=>'fa-phone-flip','switchboard'=>'fa-table-cells','wallboard'=>'fa-chart-simple','routing'=>'fa-route','contacts'=>'fa-address-book','reports'=>'fa-chart-column','recordings'=>'fa-microphone','voicemails'=>'fa-voicemail','import'=>'fa-hard-drive','hotel'=>'fa-hotel','settings'=>'fa-gear'] as $v=>$icon):$active=$view===$v||($v==='handling'&&in_array($view,['queues','ring_groups','receptionists','scripts','callbacks'],true))||($v==='voice'&&in_array($view,['incoming','provider_setup','first_calls'],true)); ?><a class="<?= $active?'selected':'' ?>" href="?view=<?= $v ?>"><i class="fa-solid <?= $icon ?>" aria-hidden="true"></i><?= $e($labels[$v]??'Import 3CX Backup') ?></a><?php endforeach; ?><a href="/app/pbx_greetings/"><i class="fa-solid fa-microphone-lines" aria-hidden="true"></i>Greetings</a><?php if(in_array(PHP_OS_FAMILY,['Linux','Windows'],true)): ?><a href="/app/pbx_phone_health/"><i class="fa-solid fa-heart-pulse" aria-hidden="true"></i>Phone Health</a><?php endif; ?><?php if(in_array(PHP_OS_FAMILY,['Linux','Windows'],true)): ?><a href="/app/pbx_protection/"><i class="fa-solid fa-hard-drive" aria-hidden="true"></i>Backup &amp; Restore</a><a href="/app/pbx_reseller/"><i class="fa-solid fa-box" aria-hidden="true"></i>Packages &amp; Resources</a><?php endif; ?><?php if((new pbx_access_keys)->grant((string)($_SESSION['user_uuid']??''),'pbx_api_key_manage')): ?>
@@ -111,6 +122,7 @@ $document['title']=$labels[$view].' · Admin';require_once PROJECT_ROOT.'/resour
 <?php endif; ?>
 <?php if(in_array($view,['provider_setup','first_calls','routing','switchboard','wallboard','queue_reports'],true)):require __DIR__.'/core.php';
 elseif($view==='incoming'):require __DIR__.'/did-wizard.php';
+elseif($view==='users'&&(($key==='new'&&($_GET['classic']??'')!=='1')||($key===''&&isset($_GET['created'])))):require __DIR__.'/user-wizard.php';
 elseif($key&&isset($types[$view])):
     $row=$key==='new'?[]:match($view){'users'=>$c['users'][$key]??null,'voice'=>$c['trunks'][$key]??null,'departments','hours'=>$find($c['departments'],$key),'queues'=>$find($c['queues'],$key),'ring_groups'=>$find($c['ring_groups'],$key),'receptionists'=>$find($c['receptionists'],$key),'scripts'=>$find($c['scripts'],$key),'outbound'=>$find($c['outbound_rules'],$key,'rule_id'),'incoming'=>$find($c['inbound_rules'],$key,'rule_id'),default=>null};
     if($view==='users'&&$key==='new'){

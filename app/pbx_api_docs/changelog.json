@@ -1,5 +1,12 @@
 [
   {
+    "version": "2.7.0",
+    "changes": [
+      "Use GET /pbx/{domain_uuid}/user-wizard to find a suggested extension, departments and available incoming 087 numbers.",
+      "POST to the same path to create a user, configure voicemail and optionally assign a DID. The receipt includes OpenWebPBX provisioning instructions. Retries use the same request UUID and inputs."
+    ]
+  },
+  {
     "version": "2.6.0",
     "changes": [
       "Select a preferred 087 number at hosted signup or let the PBX allocate one automatically.",

@@ -12,6 +12,26 @@ function primaryConfig(string $file): array {
     return json_decode(file_get_contents($file),true,12,JSON_THROW_ON_ERROR);
 }
 
+function primaryDatabaseDsn(array $config): string {
+    $host=$config['database.0.host']??'';
+    $port=$config['database.0.port']??'';
+    $name=$config['database.0.name']??'';
+    if(!ctype_digit($port)||(int)$port<1||(int)$port>65535||!preg_match('/^[a-zA-Z0-9_-]+$/D',$name))
+        throw new DomainException('Check database settings.');
+    $dsn="pgsql:host=$host;port=$port;dbname=$name";
+    if(in_array($host,['127.0.0.1','localhost','::1'],true))return $dsn;
+
+    // The hosted operator database requires both peer and hostname verification.
+    $mode=$config['database.0.ssl_mode']??$config['database.0.sslmode']??'';
+    $ca=$config['database.0.cert_authority']??'';
+    if(!filter_var($host,FILTER_VALIDATE_DOMAIN,FILTER_FLAG_HOSTNAME)||
+        $mode!=='verify-full'||($config['database.0.sslmode']??$mode)!==$mode||
+        !preg_match('~^/[a-zA-Z0-9_./-]+$~D',$ca)||realpath($ca)!==$ca||
+        !is_file($ca)||!is_readable($ca)||fileowner($ca)!==0||(fileperms($ca)&0022))
+        throw new DomainException('Check verified database TLS settings.');
+    return $dsn.";sslmode=verify-full;sslrootcert=$ca;gssencmode=disable;connect_timeout=10";
+}
+
 // This process may claim zero-fee inventory and attach it to one account.
 // It has no command for account creation, price, product or outbound changes.
 final class primary_porta_connector extends pbx_porta {
@@ -48,10 +68,7 @@ try{
     $file='/etc/fusionpbx/config.conf';
     if(is_link($file)||fileowner($file)!==0||(fileperms($file)&0022))throw new DomainException('Check database settings.');
     $dbconf=parse_ini_file($file);
-    $host=$dbconf['database.0.host'];$port=$dbconf['database.0.port'];$dbName=$dbconf['database.0.name'];
-    if(!in_array($host,['127.0.0.1','localhost','::1'],true)||!ctype_digit($port)||!preg_match('/^[a-zA-Z0-9_-]+$/D',$dbName))
-        throw new DomainException('Use a local database.');
-    $db=new PDO("pgsql:host=$host;port=$port;dbname=$dbName",$dbconf['database.0.username'],$dbconf['database.0.password'],
+    $db=new PDO(primaryDatabaseDsn($dbconf),$dbconf['database.0.username'],$dbconf['database.0.password'],
         [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
     $pool=new pbx_porta_primary($db);
     if($check){echo json_encode($pool->status(),JSON_THROW_ON_ERROR).PHP_EOL;exit;}

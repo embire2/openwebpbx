@@ -14,6 +14,7 @@
     form.querySelectorAll('[data-tab]').forEach(tab => { tab.classList.toggle('selected', tab === button); tab.setAttribute('aria-selected', String(tab === button)); });
   }));
   if (location.hash === '#call-log') document.querySelector('[data-tab="call-log"]')?.click();
+  if (location.hash === '#provisioning') document.querySelector('[data-tab="provisioning"]')?.click();
   const pools = document.querySelectorAll('[data-minute-mode]');
   const refreshLimits = () => {
     let needsEmail = false;

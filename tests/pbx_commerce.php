@@ -216,7 +216,7 @@ if(isset($fake)){
     check(isset($commerce->status($otherAccount)['choose_another_087']),'preference no longer available');
     $commerce->chooseNumber($otherTenant,null);
     check(!isset($commerce->status($otherAccount)['choose_another_087']),'choose next available');
-    check($stock->sync($fake,456,$platform)['available']===10&&count($fake->bound)===15,'refill to ten and keep five assignments');
+    check($stock->sync($fake,456,$platform)['available']===10&&count($fake->bound)===17,'refill to ten and keep seven assignments');
 }
 $current=sql('select period_start,period_end from v_pbx_hosted_call_plans where domain_uuid=?',
     [$paidStatus['domain_uuid']])->fetch(PDO::FETCH_ASSOC);
@@ -265,6 +265,6 @@ if(isset($fake)){
     check($stock->status()['review']===1&&!in_array($candidate,$stock->choices(),true)&&$aliases===$fake->inbound,
         'mismatched carrier master withheld without changing any alias');
     refused(fn()=>$stock->sync($fake,456,$platform),'DomainException');
-    check(count($fake->owned)===15,'review stops further orders');
+    check(count($fake->owned)===17,'review stops further orders');
 }
 echo "$checks isolated hosted commerce checks passed.\n";

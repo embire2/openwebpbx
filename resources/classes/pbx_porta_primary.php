@@ -4,6 +4,9 @@ final class pbx_porta_primary {
     public const HOST='portasip.bizvoip.co.za';
     public const NAME='Porta Primary';
     public const TARGET=10;
+    // Only attach() promotes a carrier-confirmed, inbound-only alias to available.
+    private const VERIFIED="provider_id>0 and verified_at is not null
+        and verified_at>now()-interval '24 hours' and verified_at<=now()";
     public function __construct(private PDO $db) {}
 
     private function q(string $sql,array $params=[]): PDOStatement {
@@ -36,7 +39,8 @@ final class pbx_porta_primary {
         if($domain!==null&&(!$p||$p['domain_uuid']!==$domain))
             throw new OutOfBoundsException('Porta Primary is unavailable on this PBX.');
         $counts=['available'=>0,'assigned'=>0,'pending'=>0,'review'=>0];
-        if($p)foreach($this->q("select case when state='available' and verified_at<=now()-interval '24 hours' then 'linking' else state end state,count(*) total from v_pbx_porta_numbers where gateway_uuid=? group by 1",
+        if($p)foreach($this->q("select case when state='available' and not (".self::VERIFIED.") then 'linking' else state end state,
+            count(*) total from v_pbx_porta_numbers where gateway_uuid=? group by 1",
             [$p['gateway_uuid']]) as $row){
             $key=in_array($row['state'],['claiming','linking'],true)?'pending':$row['state'];
             $counts[$key]+=(int)$row['total'];
@@ -46,18 +50,21 @@ final class pbx_porta_primary {
     }
 
     public function choices(int $limit=10): array {
-        if(!$this->primary())return [];
-        return $this->q("select did from v_pbx_porta_numbers where state='available'
-            and verified_at>now()-interval '24 hours' order by created_at,did limit ".max(1,min($limit,self::TARGET)))->fetchAll(PDO::FETCH_COLUMN);
+        $p=$this->primary();
+        if(!$p)return [];
+        return $this->q("select did from v_pbx_porta_numbers where gateway_uuid=? and state='available' and ".self::VERIFIED."
+            order by created_at,did limit ".max(1,min($limit,self::TARGET)),[$p['gateway_uuid']])->fetchAll(PDO::FETCH_COLUMN);
     }
 
     /** Must run inside the same transaction as the PBX rule or paid inventory hold. */
     public function select(int $count,?string $preferred=null): array {
         if(!$this->db->inTransaction()||!in_array($count,[1,2],true))throw new LogicException('Reserve numbers inside a provisioning transaction.');
-        if(!$this->primary())throw new DomainException('Porta Primary is unavailable.');
+        $p=$this->primary();
+        if(!$p)throw new DomainException('Porta Primary is unavailable.');
         if($preferred!==null)$preferred=self::normalize($preferred);
-        $rows=$this->q("select did from v_pbx_porta_numbers where state='available' and verified_at>now()-interval '24 hours'
-             order by case when did=? then 0 else 1 end,created_at,did limit $count for update skip locked",[$preferred])->fetchAll(PDO::FETCH_COLUMN);
+        $rows=$this->q("select did from v_pbx_porta_numbers where gateway_uuid=? and state='available' and ".self::VERIFIED."
+             order by case when did=? then 0 else 1 end,created_at,did limit $count for update skip locked",
+             [$p['gateway_uuid'],$preferred])->fetchAll(PDO::FETCH_COLUMN);
         if(count($rows)!==$count||($preferred!==null&&$rows[0]!==$preferred))
             throw new pbx_tenant_api_error(409,'number_inventory_unavailable','The selected number is no longer available. Choose another number.');
         return $rows;
@@ -234,8 +241,9 @@ final class pbx_porta_primary {
             if(count($list)!==1||(int)($list[0]['i_customer']??0)!==$owner['i_customer']||
                (int)($list[0]['i_account']??0)!==$pinnedAccount||($list[0]['blocked']??null)!=='N'||($list[0]['id']??'')!==$p['username'])
                 throw new DomainException('The registered line is unavailable.');
-            foreach($this->q("select * from v_pbx_porta_numbers where state in ('claiming','linking')
-                    or (state='available' and verified_at<now()-interval '12 hours') order by created_at")->fetchAll(PDO::FETCH_ASSOC) as $row){
+            foreach($this->q("select * from v_pbx_porta_numbers where gateway_uuid=? and (state in ('claiming','linking')
+                    or (state='available' and (verified_at is null or verified_at>now() or verified_at<now()-interval '12 hours')))
+                    order by created_at",[$p['gateway_uuid']])->fetchAll(PDO::FETCH_ASSOC) as $row){
                 // Recovered orders count toward a restricted first batch.
                 if($row['state']!=='available')$maximum=max(0,$maximum-1);
                 try{$this->attach($provider,$p,$row);}
@@ -268,10 +276,11 @@ final class pbx_porta_primary {
         }
     }
     public function due(): bool {
-        return (bool)$this->q("select 1 from v_pbx_porta_primary where enabled and
+        return (bool)$this->q("select 1 from v_pbx_porta_primary p where enabled and
             (checked_at is null or checked_at<now()-interval '1 hour' or
-             (last_error is null and (select count(*) from v_pbx_porta_numbers where state='available')<10) or
-             (last_error is not null and checked_at<now()-interval '15 minutes'))")->fetchColumn();
+             (last_error is null and (select count(*) from v_pbx_porta_numbers where gateway_uuid=p.gateway_uuid
+                and state='available' and ".self::VERIFIED.")<?) or
+             (last_error is not null and checked_at<now()-interval '15 minutes'))",[self::TARGET])->fetchColumn();
     }
 
     /** Enable the operator-selected SIP identity, never copy it into a customer PBX. */
