@@ -25,7 +25,11 @@
     const updateScheduled = () => {
       const rows = scheduledRows();
       addSchedule.disabled = rows.length >= Number(schedulePanel.dataset.limit);
+      schedulePanel.querySelector('[data-did-scheduled-count]').textContent = addSchedule.disabled
+        ? 'Limit reached. Remove a route to add another.'
+        : rows.length + ' of ' + schedulePanel.dataset.limit + ' routes';
       rows.forEach((row, index) => {
+        row.querySelector('[data-did-scheduled-index]').textContent = index + 1;
         row.querySelectorAll('[data-did-scheduled-field]').forEach(input => {
           input.name = `scheduled_routes[${index}][${input.dataset.didScheduledField}]`;
         });
@@ -37,9 +41,25 @@
         number.required = external;
         const start = rowField(row, 'start_at');
         const end = rowField(row, 'end_at');
+        const copy = row.querySelector('[data-did-scheduled-copy]');
+        copy.hidden = false;
+        copy.disabled = addSchedule.disabled || !start.value || end.value <= start.value;
+        start.setCustomValidity('');
         end.setCustomValidity(start.value && end.value && end.value <= start.value ? 'Choose an end time after the start.' : '');
       });
-      return rows;
+      // Compare PBX wall times directly. The browser may use a different timezone.
+      const ordered = rows.map((row, index) => ({
+        row, index, start: rowField(row, 'start_at'), end: rowField(row, 'end_at')
+      })).sort((a, b) => a.start.value.localeCompare(b.start.value));
+      let previous;
+      for (const item of ordered) {
+        if (!item.start.value || item.end.value <= item.start.value) continue;
+        if (previous && item.start.value < previous.end.value) {
+          item.start.setCustomValidity('This overlaps scheduled destination ' + (previous.index + 1) + '. Change the start or end time.');
+        }
+        if (!previous || item.end.value > previous.end.value) previous = item;
+      }
+      return ordered.map(item => item.row);
     };
     const update = () => {
       const rows = updateScheduled();
@@ -48,6 +68,7 @@
       group(external, destination.value === 'External:');
       field('external').required = destination.value === 'External:';
       schedule.hidden = callback;
+      schedulePanel.querySelector('[data-did-scheduled-callback]').hidden = !callback || setupCallback;
       form.querySelector('[data-did-callback]').hidden = !callback || setupCallback;
       form.querySelector('[data-did-callback-setup]').hidden = !setupCallback;
       const newCallbackSetup = setupCallback && form.dataset.newDid === 'true';
@@ -64,6 +85,8 @@
         ['Schedule', setupCallback ? 'Existing routing retained during setup' : callback ? 'Call Me Back · all day' : hours.value === 'office' ? `Office hours · ${selected('office_department')}` : 'All day'],
         ['Incoming calls', field('enabled').checked ? 'Enabled' : 'Off']
       ];
+      if (rows.length) lines.push(['Scheduled routes', schedulePanel.querySelector('[data-did-timezone]').textContent
+        + (callback && !setupCallback ? ' · On hold while Call Me Back is active' : '')]);
       for (const row of rows) {
         const target = rowField(row, 'destination');
         const label = target.value === 'External:' ? rowField(row, 'external').value : target.selectedOptions[0]?.textContent.trim() || '';
@@ -104,13 +127,28 @@
     form.querySelectorAll('[data-did-next]').forEach(button => button.addEventListener('click', () => { update(); if (valid(step)) show(step + 1); }));
     form.querySelectorAll('[data-did-back]').forEach(button => button.addEventListener('click', () => show(Math.max(0, step - 1))));
     addSchedule.hidden = false;
-    addSchedule.addEventListener('click', () => {
+    const addRow = source => {
       if (addSchedule.disabled) return;
-      scheduleRows.append(scheduleTemplate.content.cloneNode(true));
+      const row = scheduleTemplate.content.cloneNode(true).querySelector('[data-did-scheduled-row]');
+      if (source) {
+        for (const key of ['start_at', 'end_at']) {
+          // datetime-local stores wall time. Adding a calendar day must not depend on the browser's timezone.
+          const date = new Date(rowField(source, key).value + 'Z');
+          date.setUTCDate(date.getUTCDate() + 1);
+          rowField(row, key).value = date.toISOString().slice(0, 16);
+        }
+        for (const key of ['destination', 'external']) rowField(row, key).value = rowField(source, key).value;
+      }
+      scheduleRows.append(row);
       update();
-      rowField(scheduledRows().at(-1), 'start_at').focus();
-    });
+      rowField(row, 'start_at').focus();
+    };
+    addSchedule.addEventListener('click', () => addRow());
     scheduleRows.addEventListener('click', event => {
+      if (event.target.closest('[data-did-scheduled-copy]')) {
+        addRow(event.target.closest('[data-did-scheduled-row]'));
+        return;
+      }
       if (!event.target.closest('[data-did-scheduled-remove]')) return;
       event.target.closest('[data-did-scheduled-row]').remove();
       update();
@@ -129,6 +167,8 @@
       }
       if (step < 2) { event.preventDefault(); show(step + 1); }
     });
-    show(0, false);
+    const openSchedule = location.hash === '#scheduled-destinations' && form.dataset.newDid === 'false';
+    show(openSchedule ? 1 : 0, false);
+    if (openSchedule) schedulePanel.focus();
   });
 })();

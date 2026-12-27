@@ -10,7 +10,7 @@ class config{static function load(){return new self;}function get($key,$default=
 class cache{static array $deleted=[];function delete($key){self::$deleted[]=$key;}}
 class event_socket{static array $commands=[];static function api($s){self::$commands[]=$s;throw new RuntimeException('No SIP engine is available in this isolated test.');}}
 class database{static function new(){return(object)['db'=>$GLOBALS['db']];}}
-foreach(['pbx_commerce','pbx_staff_access','pbx_setup','pbx_tenants','pbx_admin','pbx_call_me_back','pbx_trunk_routes','pbx_did_routes','pbx_did_schedule','pbx_schedule','pbx_departments','pbx_v20_restore','token'] as $class)require PROJECT_ROOT.'/resources/classes/'.$class.'.php';
+foreach(['pbx_commerce','pbx_staff_access','pbx_setup','pbx_tenants','pbx_admin','pbx_call_me_back','pbx_trunk_routes','pbx_did_routes','pbx_did_schedule','pbx_schedule','pbx_core','pbx_departments','pbx_v20_restore','token'] as $class)require PROJECT_ROOT.'/resources/classes/'.$class.'.php';
 $dsn=getenv('OPENWEB_TEST_DSN');if(!is_string($dsn)||!preg_match('/^pgsql:host=127\.0\.0\.1;port=[0-9]{4,5};dbname=postgres$/D',$dsn))throw new RuntimeException('Use a disposable loopback PostgreSQL cluster through OPENWEB_TEST_DSN.');
 $db=new PDO($dsn,'postgres',null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);$GLOBALS['db']=$db;
 $schema='did_'.bin2hex(random_bytes(6));$db->exec('create schema '.$schema);$db->exec('set search_path to '.$schema);
@@ -25,6 +25,7 @@ foreach([[$d,$owner],[$f,$foreignOwner]]as[$dom,$u])$q('insert into v_pbx_tenant
 foreach([[$gateway,$d,true],[$offGateway,$d,false],[$foreignGateway,$f,true]]as[$g,$dom,$on]){$s=$db->prepare('insert into v_gateways values(?,?,?,?,?)');$s->bindValue(1,$g);$s->bindValue(2,$dom);$s->bindValue(3,$on,PDO::PARAM_BOOL);$s->bindValue(4,'fictional-provider-secret');$s->bindValue(5,'provider.invalid');$s->execute();}
 $q("insert into v_extensions values(?,?,?,'fictional-phone-password','true')",[$extension,$d,'1000']);
 $c=['realm'=>$d.'.invalid','timezone'=>'Africa/Johannesburg','users'=>['1000'=>['extension_uuid'=>$extension,'name'=>'Fixture User','enabled'=>true,'voicemail_enabled'=>true],'1001'=>['extension_uuid'=>uuid(),'name'=>'Disabled','enabled'=>false,'voicemail_enabled'=>true]],'departments'=>[['number'=>'GRP7','name'=>'Fixture Office','members'=>[],'timezone'=>'Africa/Johannesburg','hours'=>['type'=>'SpecificHours','periods'=>[['day'=>1,'start'=>'09:00','end'=>'17:00']]]]],'ring_groups'=>[['number'=>'8000','name'=>'Group']],'receptionists'=>[['number'=>'8001','name'=>'Reception']],'queues'=>[['number'=>'8002','name'=>'Queue']],'scripts'=>[],'trunks'=>['fixture'=>['name'=>'Fixture Trunk','enabled'=>true,'gateway_uuid'=>$gateway,'allowed_ips'=>['198.51.100.9'],'dids'=>['+27115550000'],'main_number'=>'+27115550000'],'off'=>['name'=>'Off Trunk','enabled'=>false,'gateway_uuid'=>$offGateway,'allowed_ips'=>['198.51.100.10']]],'inbound_rules'=>[],'outbound_rules'=>[['rule_id'=>uuid(),'routes'=>[['trunk_id'=>'fixture','strip'=>0,'prepend'=>'','caller_id'=>'+27115550000']]]]];
+$c['scripts']=[['number'=>'8003','name'=>'PIN','kind'=>'pin_menu'],['number'=>'8004','name'=>'Unsupported','kind'=>'unavailable']];
 $foreign=$c;$foreign['realm']=$f.'.invalid';$foreign['trunks']['fixture']['gateway_uuid']=$foreignGateway;$foreign['inbound_rules']=[['rule_id'=>uuid(),'trunk_id'=>'fixture','condition'=>'BasedOnDID','number'=>'+27115559999','enabled'=>true,'office'=>$end]];
 foreach([[$d,$c],[$f,$foreign]]as[$dom,$policy])$q('insert into v_pbx_restore values(?,?::jsonb)',[$dom,json_encode($policy)]);
 $session=static fn($u,$dom,$perms=['pbx_service_create'=>true])=>['authorized'=>true,'user_uuid'=>$u,'domain_uuid'=>$dom,'domain_name'=>$dom.'.invalid','user'=>['domain_uuid'=>$dom],'permissions'=>$perms];$_SESSION=$session($owner,$d);$admin=new pbx_admin($db);$c=$admin->config();
@@ -149,7 +150,11 @@ foreach([
     [array_replace($firstWindow,['destination'=>'Extension:9999'])],
     [array_replace($firstWindow,['destination'=>'Extension:1001'])],
     [array_replace($firstWindow,['external'=>'031;5550000'])],
-    [array_replace($firstWindow,['destination'=>'IVR:8001'])],
+    [array_replace($firstWindow,['destination'=>'IVR:8000'])],
+    [array_replace($firstWindow,['destination'=>'Queue:9999'])],
+    [array_replace($firstWindow,['destination'=>'VoiceMail:1001'])],
+    [array_replace($firstWindow,['destination'=>'RoutePoint:8004'])],
+    [array_replace($firstWindow,['destination'=>'CallMeBack:'.$service['service_uuid']])],
     [array_replace($firstWindow,['extra'=>'unexpected'])],
 ]as$bad){
     $before=$wizardSnapshot();
@@ -160,6 +165,40 @@ foreach(['2027-03-14T02:15','2027-11-07T01:30']as$invalidLocal){
     $reject(fn()=>pbx_did_schedule::normalize([array_replace($firstWindow,['start_at'=>$invalidLocal,'end_at'=>'2027-12-01T09:00'])],['timezone'=>'America/New_York']),
         'Skipped or repeated wall-clock time accepted');
 }
+// Plan a sequence in advance. A later edit must preserve both boundaries and normal routing.
+$planned=[];
+foreach(['Queue:8002','RingGroup:8000','IVR:8001','VoiceMail:1000','RoutePoint:8003','None:'] as $i=>$target){
+    $planned[]=['start_at'=>sprintf('2027-01-05T%02d:00',9+$i),'end_at'=>sprintf('2027-01-05T%02d:00',10+$i),
+        'destination'=>$target,'external'=>''];
+}
+$stalePlan=$saveInput($autoId,['scheduled_routes'=>[]]);
+$wizard->save($autoId,$saveInput($autoId,['scheduled_routes'=>array_reverse($planned)]));
+$reject(fn()=>$wizard->save($autoId,$stalePlan),'A stale edit removed the planned routes');
+$editor=$wizard->editor($autoId);
+$ok($editor['scheduled_routes']===$planned,'Bulk schedule edit did not round-trip chronologically');
+$ok(!isset($editor['schedule_destinations']['RoutePoint:8004'])&&!isset($editor['schedule_destinations']['Extension:1001']),'Unavailable schedule choices listed');
+$core=new pbx_core($db);
+$preview=static fn($time)=>$core->preview(['object'=>'incoming:'.$autoId,'preview_time'=>$time]);
+$ok($preview('2027-01-05T08:59')['destination']==='Outside number 0317102222','Admin preview activated a future route early');
+foreach(['Call Queue · 8002 · Queue','Ring Group · 8000 · Group','Digital Receptionist · 8001 · Reception',
+         'Voicemail · 1000 · Fixture User','Call Script · 8003 · PIN','End Call'] as $i=>$expected){
+    $window=$planned[$i];
+    $ok(isset($editor['schedule_destinations'][$window['destination']]),'Missing editor choice');
+    $result=$preview($window['start_at']);
+    $ok($result['destination']===$expected&&str_contains($result['label'],'Scheduled destination'),'Wrong preview at a scheduled boundary');
+}
+$ok($preview('2027-01-05T15:00')['destination']==='Outside number 0317102222','Admin preview did not resume normal routing');
+$ok($core->preview(['object'=>'incoming:'.$id,'preview_time'=>$planned[0]['start_at']])['destination']==='Call Me Back · Fictional callback','Callback priority missing from preview');
+$summary=pbx_did_routes::scheduleSummary(['rule'=>$byId($autoId),'current'=>['slot'=>'office']],$local,$clock('2027-01-05T08:59'));
+$ok(str_contains($summary,'6 upcoming')&&str_contains($summary,'09:00')&&str_contains($summary,'8002'),'Next route not visible in the PBX timezone');
+$ready=['name'=>'Callback','enabled'=>true,'prompt_state'=>'ready'];
+$pending=array_replace($ready,['prompt_state'=>'pending']);
+$atStart=$clock($planned[0]['start_at']);
+$ok(pbx_trunk_routes::current($byId($autoId),$local,$atStart,$ready)['slot']==='callback','Scheduled queue displaced a ready callback');
+$ok(pbx_trunk_routes::current($byId($autoId),$local,$atStart,$pending)['slot']==='scheduled','Unready callback displaced a scheduled queue');
+$withoutQueue=$local;
+$withoutQueue['queues']=[];
+$ok(pbx_trunk_routes::current($byId($autoId),$withoutQueue,$clock($planned[0]['start_at']))['slot']==='office','Deleted queue still active in preview');
 $wizard->save($autoId,$saveInput($autoId,['scheduled_routes_present'=>'1']));
 $ok($wizard->editor($autoId)['scheduled_routes']===[]&&$byId($autoId)['record_all_calls']===true,'Clearing all scheduled routes changed other settings');
 

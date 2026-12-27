@@ -5,10 +5,9 @@ foreach($didListing['rows'] as $entry){if((string)$entry['rule']['trunk_id']!==$
 $vcRecordingAvailable = in_array(PHP_OS_FAMILY,['Linux','Windows'],true);
 $didTrunkRows=static function(array $entries)use($e,$row,$vcRecordingAvailable): array {
     $rows=[];foreach($entries as $entry){$rule=$entry['rule'];$current=$entry['current'];$current=is_array($current)?($current['label']??'Unavailable'):$current;
-        $schedule=is_array($entry['current'])&&($entry['current']['slot']??'')==='callback'?'Call Me Back · all day':(!empty($rule['use_outside'])?'Office hours + closed-hours destination':'All day');
-        if(!empty($rule['use_holiday'])&&(!is_array($entry['current'])||($entry['current']['slot']??'')!=='callback'))$schedule.=' · saved holiday route';
+        $scheduleLink='<a class="did-row-note admin-link" href="?view=incoming&amp;edit='.$e($rule['rule_id']).'#scheduled-destinations">Schedule routes</a>';
         $state=empty($rule['enabled'])?'Off':(empty($row['enabled'])?'Provider off':'Enabled');
-        $cells=['<a href="?view=incoming&amp;edit='.$e($rule['rule_id']).'">'.$e((($rule['condition']??'')==='ForwardAll'||$rule['number']==='')?'Otherwise unassigned numbers':$rule['number']).'</a>',$e($current),$e($schedule),$e($state)];
+        $cells=['<a href="?view=incoming&amp;edit='.$e($rule['rule_id']).'">'.$e((($rule['condition']??'')==='ForwardAll'||$rule['number']==='')?'Otherwise unassigned numbers':$rule['number']).'</a>',$e($current),$e($entry['schedule_summary']).$scheduleLink,$e($state)];
         if ($vcRecordingAvailable) {
             $cells[] = !empty($rule['record_all_calls']) ? 'On' : 'Off';
         }

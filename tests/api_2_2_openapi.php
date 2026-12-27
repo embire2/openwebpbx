@@ -205,7 +205,7 @@ foreach (['POST','PUT'] as $method) {
 
 $scheduledRoute=['type'=>'object','additionalProperties'=>false,'required'=>['start_at','end_at','destination'],'properties'=>[
     'start_at'=>$localDateTime,'end_at'=>$localDateTime,
-    'destination'=>['type'=>'string','pattern'=>'^(Extension:[0-9]{2,10}|External:)$'],
+    'destination'=>['type'=>'string','pattern'=>'^((Extension|VoiceMail|Queue|RingGroup|IVR|RoutePoint):[0-9]{2,10}|External:|None:)$'],
     'external'=>['type'=>'string','pattern'=>'^(\+?[0-9]{1,32})?$'],
 ],'if'=>['properties'=>['destination'=>['const'=>'External:']]],'then'=>[
     'required'=>['external'],'properties'=>['external'=>['type'=>'string','pattern'=>'^\+?[0-9]{1,32}$']],
@@ -240,7 +240,7 @@ $setRequestBody($actions.'did-editor',[
     'id'=>['type'=>'string','description'=>'Existing DID rule UUID, or new when preparing to add a number.'],
     'trunk'=>['type'=>'string','description'=>'Optional provider ID for a new DID.'],
 ],[],['id'=>'new']);
-$paths[$actions.'did-editor']['post']['description'].=' Returns the current revision, scheduled_routes and their schedule_timezone. Times use YYYY-MM-DDTHH:MM without a UTC offset.';
+$paths[$actions.'did-editor']['post']['description'].=' Returns the current revision, scheduled_routes, schedule_destinations and schedule_timezone. Times use YYYY-MM-DDTHH:MM without a UTC offset.';
 
 $add('/pbx/{domain_uuid}/vc-recording-audio/{id}','GET','pbx:read','Download an authorised VC recording',[$domain,$id]);
 $paths['/pbx/{domain_uuid}/vc-recording-audio/{id}']['get']['description'].=' Requires current PBX administrator authority. Use the recording UUID returned by the VC Recordings list.';

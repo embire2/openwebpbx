@@ -288,6 +288,40 @@ f=scheduledFixture(1120);run(f,'incoming','incoming-one')
 check(#f.transfers==1 and f.transfers[1].number=='200' and #f.bridges==0,'Dated route returns to regular handling at its end')
 f=scheduledFixture(1000);f.config.users['100'].enabled=false;run(f,'incoming','incoming-one')
 check(#f.transfers==1 and f.transfers[1].number=='200','Unavailable scheduled extension falls back to normal destination')
+local function scheduledTarget(kind,number)
+    local result=scheduledFixture(1000)
+    result.config.inbound_rules[1].scheduled_routes[1].destination={type=kind,number=number,external=''}
+    return result
+end
+for _,target in ipairs({
+    {'Queue','queues','300'}, {'RingGroup','ring_groups','400'},
+    {'IVR','receptionists','500'}, {'RoutePoint','scripts','600'}
+}) do
+    local kind,collection,number=table.unpack(target)
+    f=scheduledTarget(kind,number)
+    local object={number=number}
+    if kind=='RoutePoint' then object.kind='pin_menu' end
+    f.config[collection]={object}
+    run(f,'incoming','incoming-one')
+    check(#f.transfers==1 and f.transfers[1].number==number and f.transfers[1].realm==config.realm,
+        'Scheduled '..kind..' transfers within the PBX')
+    f=scheduledTarget(kind,number)
+    object.enabled=false
+    f.config[collection]={object}
+    run(f,'incoming','incoming-one')
+    check(#f.transfers==1 and f.transfers[1].number=='200','Disabled scheduled '..kind..' falls back')
+end
+f=scheduledTarget('IVR','300');run(f,'incoming','incoming-one')
+check(#f.transfers==1 and f.transfers[1].number=='200','A queue cannot replace a missing scheduled IVR')
+f=scheduledTarget('RoutePoint','600');f.config.scripts={{number='600',kind='unavailable'}};run(f,'incoming','incoming-one')
+check(#f.transfers==1 and f.transfers[1].number=='200','Unavailable scheduled script falls back')
+f=scheduledTarget('VoiceMail','100');f.config.users['100'].voicemail_enabled=true;run(f,'incoming','incoming-one')
+check(f.voicemail and f.voicemail.id=='100' and f.voicemail.action=='save' and f.voicemail.domain==domain,
+    'Scheduled voicemail uses the selected mailbox in this PBX')
+f=scheduledTarget('VoiceMail','100');f.config.users['100'].voicemail_enabled=false;run(f,'incoming','incoming-one')
+check(#f.transfers==1 and f.transfers[1].number=='200' and not f.voicemail,'Disabled scheduled mailbox falls back')
+f=scheduledTarget('None','');run(f,'incoming','incoming-one')
+check(#f.transfers==0 and #f.bridges==0 and f.hangup=='NORMAL_CLEARING','Scheduled End Call stops normal routing')
 f=scheduledFixture(1000);f.variables.sip_network_ip='192.0.2.11';run(f,'incoming','incoming-one')
 check(#f.transfers==0 and #f.bridges==0 and f.hangup=='CALL_REJECTED','Schedule cannot bypass provider authorization')
 f=scheduledFixture(1000);f.did_callback=true;run(f,'incoming','incoming-one')

@@ -9305,7 +9305,7 @@
             "post": {
                 "summary": "Get the single DID editor, choices and current revision",
                 "operationId": "post_pbx_domain_uuid_actions_did_editor",
-                "description": "Required key scope: pbx:read. Current account ownership, role and tenant availability are checked on every request. Returns the current revision, scheduled_routes and their schedule_timezone. Times use YYYY-MM-DDTHH:MM without a UTC offset.",
+                "description": "Required key scope: pbx:read. Current account ownership, role and tenant availability are checked on every request. Returns the current revision, scheduled_routes, schedule_destinations and schedule_timezone. Times use YYYY-MM-DDTHH:MM without a UTC offset.",
                 "x-required-scope": "pbx:read",
                 "responses": {
                     "200": {
@@ -39154,7 +39154,7 @@
                                 },
                                 "destination": {
                                     "type": "string",
-                                    "pattern": "^(Extension:[0-9]{2,10}|External:)$"
+                                    "pattern": "^((Extension|VoiceMail|Queue|RingGroup|IVR|RoutePoint):[0-9]{2,10}|External:|None:)$"
                                 },
                                 "external": {
                                     "type": "string",
@@ -39531,7 +39531,7 @@
                                 },
                                 "destination": {
                                     "type": "string",
-                                    "pattern": "^(Extension:[0-9]{2,10}|External:)$"
+                                    "pattern": "^((Extension|VoiceMail|Queue|RingGroup|IVR|RoutePoint):[0-9]{2,10}|External:|None:)$"
                                 },
                                 "external": {
                                     "type": "string",

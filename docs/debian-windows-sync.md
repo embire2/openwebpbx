@@ -1,5 +1,11 @@
 # Debian changes to carry into Windows
 
+## Debian 1.0.37 · Admin 1.0.24
+
+| ID | Debian scope | Windows acceptance still needed |
+| --- | --- | --- |
+| D37-01 | [Scheduled DID destinations](did-scheduled-destinations.md) add more targets, next-day copies and date-aware previews. | Verify the Windows wizard, API choices, callback priority and native boundary calls before shipping the expanded destination list. |
+
 ## Debian 1.0.36 · Calling Minutes
 
 [Hosted and build scope](release-1.0.36-local-qualification.md) · [Guide](user-calling-minutes.md)

@@ -1,15 +1,9 @@
 <?php
 if(!isset($admin,$view,$key)||$view!=='incoming'){http_response_code(404);exit;}
 try{$didRoutes=new pbx_did_routes;}catch(PDOException){echo '<p class="setup-message error" role="alert">Incoming numbers are unavailable. Refresh the page and try again.</p>';return;}catch(RuntimeException $ex){echo '<p class="setup-message error" role="alert">'.$e($ex->getMessage()).'</p>';return;}
-$didSchedule=static function(array $r,?array $callback=null): string {
-    if($callback&&!empty($callback['enabled'])&&($callback['prompt_state']??'')==='ready')return 'Call Me Back · all day';
-    $text=!empty($r['use_outside'])?'Office hours + closed-hours destination':'All day';
-    $count=count($r['scheduled_routes']??[]);
-    return $text.(!empty($r['use_holiday'])?' · saved holiday route':'').($count?' · '.$count.' scheduled':'');
-};
 $didCurrent=static fn($current)=>is_array($current)?(string)($current['label']??'Unavailable'):(string)$current;
 ?>
-<link rel="stylesheet" href="/app/pbx_setup/did-wizard.css?v=1.0.34">
+<link rel="stylesheet" href="/app/pbx_setup/did-wizard.css?v=1.0.37">
 <?php if($key===''):
     $didListing=$didRoutes->listing();$didConfig=$didListing['config'];$didNumbers=[];$didFallbacks=[];
     foreach($didListing['rows'] as $entry){if(($entry['rule']['condition']??'')==='ForwardAll'||trim((string)($entry['rule']['number']??''))==='')$didFallbacks[]=$entry;else $didNumbers[]=$entry;}
@@ -18,16 +12,16 @@ $didCurrent=static fn($current)=>is_array($current)?(string)($current['label']??
         <p class="setup-message">Incoming number saved. <?php if(empty($entry['callback'])&&($entry['rule']['condition']??'')!=='ForwardAll'&&trim((string)$entry['rule']['number'])!==''): ?><a class="admin-link" href="?view=call_me_back&amp;service=new&amp;incoming=<?= $e($saved) ?>#cmb-service">Set up Call Me Back</a> if callers should receive a callback. Its current destination stays in use until you choose Call Me Back in this wizard.<?php elseif(!empty($entry['callback'])): ?><a class="admin-link" href="?view=call_me_back&amp;service=<?= $e($entry['callback']['service_uuid']) ?>#cmb-service">Manage Call Me Back</a>.<?php endif; ?></p>
     <?php endif;
     $toolbar($newLink('incoming','Add DID Number'));
-    $didListRows=static function(array $entries)use($didConfig,$e,$editLink,$didCurrent,$didSchedule): array {
+    $didListRows=static function(array $entries)use($didConfig,$e,$editLink,$didCurrent): array {
         $rows=[];foreach($entries as $entry){$r=$entry['rule'];$trunk=$didConfig['trunks'][$r['trunk_id']]??[];$callback=$entry['callback']??null;
             $state=empty($r['enabled'])?'Off':(empty($trunk['enabled'])?'Provider off':'Enabled');
-            $schedule=is_array($entry['current'])&&($entry['current']['slot']??'')==='callback'?'Call Me Back · all day':$didSchedule($r);
-            $rows[]=[$editLink('incoming',$r['rule_id'],(($r['condition']??'')==='ForwardAll'||$r['number']==='')?'Otherwise unassigned numbers':$r['number']).'<small class="did-row-note">'.$e($r['name']??'').'</small>',$e($trunk['name']??'Unavailable provider'),$e($didCurrent($entry['current'])),$e($schedule),'<span class="did-status '.($state==='Enabled'?'is-enabled':'is-off').'">'.$e($state).'</span>',!empty($r['record_all_calls'])?'On':'Off',$editLink('incoming',$r['rule_id'],'Edit')];
+            $scheduleLink='<a class="did-row-note admin-link" href="?view=incoming&amp;edit='.$e($r['rule_id']).'#scheduled-destinations">Schedule routes</a>';
+            $rows[]=[$editLink('incoming',$r['rule_id'],(($r['condition']??'')==='ForwardAll'||$r['number']==='')?'Otherwise unassigned numbers':$r['number']).'<small class="did-row-note">'.$e($r['name']??'').'</small>',$e($trunk['name']??'Unavailable provider'),$e($didCurrent($entry['current'])),$e($entry['schedule_summary']).$scheduleLink,'<span class="did-status '.($state==='Enabled'?'is-enabled':'is-off').'">'.$e($state).'</span>',!empty($r['record_all_calls'])?'On':'Off',$editLink('incoming',$r['rule_id'],'Edit')];
         }return $rows;
     };
     $table(['DID Number','Provider','Current destination','Schedule','Incoming calls','Recording',''],$didListRows($didNumbers));
     ?>
-    <p class="setup-hint">Current destination follows this number’s saved schedule. A user’s own forwarding or availability may route the call further.</p>
+    <p class="setup-hint">Current destination follows this number’s saved schedule. Use <a class="admin-link" href="?view=routing">Call Routing</a> to preview a date and time. A user’s own forwarding or availability may route the call further.</p>
     <?php if($didFallbacks): ?><details class="did-fallbacks"><summary>Fallback routes · <?= count($didFallbacks) ?></summary><p>These routes cover otherwise unassigned numbers on a provider. Individual DID numbers are listed above.</p><?php $table(['Fallback','Provider','Current destination','Schedule','Incoming calls','Recording',''],$didListRows($didFallbacks)); ?></details><?php endif; ?>
 <?php return;endif;
 
@@ -53,19 +47,20 @@ if($didPosted&&($_POST['scheduled_routes_present']??'')==='1'){
     $submitted=$_POST['scheduled_routes']??[];
     if(is_array($submitted))$didScheduled=array_slice(array_values(array_filter($submitted,'is_array')),0,pbx_did_schedule::LIMIT);
 }
-$didScheduleChoices=[''=>'Choose who receives calls'];
-foreach($didConfig['users'] as $n=>$user)if(!empty($user['enabled']))$didScheduleChoices['Extension:'.$n]=$n.' · '.$user['name'];
-$didScheduleChoices['External:']='External Number';
+$didScheduleChoices=[''=>'Choose who receives calls']+$didEditor['schedule_destinations'];
 $didScheduledRow=static function(array $row,?int $index=null)use($e,$didScheduleChoices): void {
     $value=static fn(string $key): string=>is_string($row[$key]??null)?substr($row[$key],0,64):'';
     $name=static fn(string $key): string=>$index===null?'':' name="scheduled_routes['.$index.']['.$key.']"';
     ?>
     <fieldset class="did-scheduled-route" data-did-scheduled-row>
-        <legend>Scheduled destination</legend>
+        <legend>Scheduled destination <span data-did-scheduled-index></span></legend>
         <div class="setup-fields">
             <label>Starts <input type="datetime-local" data-did-scheduled-field="start_at"<?= $name('start_at') ?> value="<?= $e($value('start_at')) ?>" required></label>
             <label>Ends <input type="datetime-local" data-did-scheduled-field="end_at"<?= $name('end_at') ?> value="<?= $e($value('end_at')) ?>" required></label>
             <label>Destination <select data-did-scheduled-field="destination"<?= $name('destination') ?> required>
+                <?php if(!isset($didScheduleChoices[$value('destination')])): ?>
+                    <option value="" selected>Unavailable · Choose a new destination</option>
+                <?php endif; ?>
                 <?php foreach($didScheduleChoices as $choice=>$label): ?>
                     <option value="<?= $e($choice) ?>"<?= $value('destination')===$choice?' selected':'' ?>><?= $e($label) ?></option>
                 <?php endforeach; ?>
@@ -74,6 +69,7 @@ $didScheduledRow=static function(array $row,?int $index=null)use($e,$didSchedule
                 <input type="tel" autocomplete="tel" maxlength="32" pattern="\+?[0-9]{1,32}" data-did-scheduled-field="external"<?= $name('external') ?> value="<?= $e($value('external')) ?>">
             </label>
         </div>
+        <button type="button" class="setup-button" data-did-scheduled-copy hidden>Copy to next day</button>
         <button type="button" class="setup-button" data-did-scheduled-remove hidden>Remove scheduled destination</button>
     </fieldset>
     <?php
@@ -103,15 +99,17 @@ $didScheduledRow=static function(array $row,?int $index=null)use($e,$didSchedule
     $select('office_department','Office-hours department',[''=>'Use destination department']+array_map($departmentName,array_column($didConfig['departments'],'name','number')),$didValue('office_department',(string)($didRule['office_department']??'')));
     $select('outside','When the office is closed',$admin->destinations($didConfig),$didValue('outside',($didOutside['type']??'None').':'.($didOutside['number']??'')),'data-did-outside');
     ?><div data-did-outside-external><?php $input('outside_external','Closed-hours external number',$didValue('outside_external',(string)($didOutside['external']??'')),'tel','maxlength="32" pattern="\+?[0-9]{1,32}" placeholder="0317102222"'); ?></div></div><p class="setup-hint">Office hours come from this department, or the destination’s department when none is selected.</p></div></div>
-<div class="did-scheduled" data-did-scheduled data-limit="<?= pbx_did_schedule::LIMIT ?>">
+<div class="did-scheduled" id="scheduled-destinations" tabindex="-1" data-did-scheduled data-limit="<?= pbx_did_schedule::LIMIT ?>">
 <h4>Scheduled destinations</h4>
-<p class="setup-hint">Send calls to an extension or external number for a date and time range. Times use <?= $e($didConfig['timezone']??'UTC') ?>. Outside these ranges, your usual routing applies. Call Me Back takes priority when active.</p>
+<p class="setup-hint">Plan up to <?= pbx_did_schedule::LIMIT ?> routes in <strong data-did-timezone><?= $e($didConfig['timezone']??'UTC') ?></strong>. Each route starts at the chosen minute and stops at the end time. Ranges can touch but cannot overlap. Outside these times your usual routing applies.</p>
+<p class="setup-message warning" data-did-scheduled-callback hidden>Call Me Back takes priority. Scheduled destinations stay saved but will only apply when Call Me Back is off.</p>
 <input type="hidden" name="scheduled_routes_present" value="1">
 <div data-did-scheduled-rows>
     <?php foreach($didScheduled as $index=>$scheduled)$didScheduledRow($scheduled,$index); ?>
 </div>
 <template data-did-scheduled-template><?php $didScheduledRow([]); ?></template>
 <button type="button" class="setup-button" data-did-scheduled-add hidden>Add scheduled destination</button>
+<span class="setup-hint" data-did-scheduled-count aria-live="polite"></span>
 </div>
 <?php if(!empty($didRule['use_holiday'])): ?><p class="setup-message" data-did-holiday>Existing holiday routing is retained for normal routing: <?= $e(pbx_trunk_routes::label($didRule['holiday']??['type'=>'None'],$didConfig)) ?>. Call Me Back, when selected, answers instead.</p><?php endif; ?>
 <?php $check('enabled','Accept incoming calls on this number',$didEnabled); ?>
@@ -126,4 +124,4 @@ $didScheduledRow=static function(array $row,?int $index=null)use($e,$didSchedule
 <p class="setup-hint">Saving updates this incoming route for new calls. The provider connection, outgoing rules and other numbers stay unchanged.</p>
 <?php if(!$didEditor['callbacks']&&!$didFallback): ?><?php $check('setup_callback_next','Set up Call Me Back for this number after saving',!empty($_POST['setup_callback_next'])); ?><p class="setup-hint">You will choose its greeting and accounts next. Saving this number does not turn Call Me Back on.</p><?php endif; ?>
 <div class="setup-actions"><button type="button" class="setup-button" data-did-back hidden>Back</button><button type="submit" class="setup-button primary" data-did-save>Save Incoming Number</button><a class="setup-button" href="?view=incoming">Cancel</a></div></section>
-</form><script src="/app/pbx_setup/did-wizard.js?v=1.0.34" defer></script>
+</form><script src="/app/pbx_setup/did-wizard.js?v=1.0.37" defer></script>

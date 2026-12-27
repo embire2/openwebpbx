@@ -25,20 +25,39 @@ class pbx_did_schedule {
         return $epoch;
     }
 
-    private static function destination(array $row,array $config): array {
+    /** Only destinations the incoming call engine can deliver in this PBX. */
+    public static function choices(array $config): array {
+        $choices=[];
+        foreach($config['users']??[] as $number=>$user){
+            if(($user['enabled']??false)!==true||!preg_match('/^[0-9]{2,10}$/D',(string)$number))continue;
+            $label=$number.' · '.($user['name']??'');
+            $choices['Extension:'.$number]=$label;
+            if(($user['voicemail_enabled']??false)===true)$choices['VoiceMail:'.$number]=$label.' · Voicemail';
+        }
+        foreach(['Queue'=>['queues','Call Queue'],'RingGroup'=>['ring_groups','Ring Group'],
+                 'IVR'=>['receptionists','Digital Receptionist'],'RoutePoint'=>['scripts','Call Script']] as $type=>[$key,$label]){
+            foreach($config[$key]??[] as $target){
+                $number=(string)($target['number']??'');
+                if(!preg_match('/^[0-9]{2,10}$/D',$number)||($target['enabled']??true)===false)continue;
+                if($type==='RoutePoint'&&($target['kind']??'')!=='pin_menu')continue;
+                $choices[$type.':'.$number]=$number.' · '.($target['name']??'').' · '.$label;
+            }
+        }
+        return $choices+['External:'=>'External Number','None:'=>'End Call'];
+    }
+
+    private static function destination(array $row,array $choices): array {
         $value=$row['destination']??null;
-        if(is_string($value)&&preg_match('/^Extension:([0-9]{2,10})$/D',$value,$matches)){
-            $number=$matches[1];
-            if(empty($config['users'][$number]['enabled']))throw new InvalidArgumentException('Choose an enabled extension from this PBX.');
-            return ['type'=>'Extension','number'=>$number,'external'=>''];
-        }
-        if($value==='External:'){
-            $number=$row['external']??null;
-            if(!is_string($number)||!preg_match('/^\+?[0-9]{1,32}$/D',$number))
+        if(!is_string($value)||!isset($choices[$value]))
+            throw new InvalidArgumentException('Choose an available destination from this PBX for each scheduled route.');
+        [$type,$number]=explode(':',$value,2);
+        $external='';
+        if($type==='External'){
+            $external=$row['external']??null;
+            if(!is_string($external)||!preg_match('/^\+?[0-9]{1,32}$/D',$external))
                 throw new InvalidArgumentException('Enter a valid telephone number for each scheduled external destination.');
-            return ['type'=>'External','number'=>'','external'=>$number];
         }
-        throw new InvalidArgumentException('Choose an extension or external number for each scheduled destination.');
+        return ['type'=>$type,'number'=>$number,'external'=>$external];
     }
 
     public static function normalize(mixed $input,array $config): array {
@@ -46,13 +65,14 @@ class pbx_did_schedule {
             throw new InvalidArgumentException('Supply a list of up to '.self::LIMIT.' scheduled destinations.');
         $zone=self::timezone($config);
         $rows=[];
+        $choices=self::choices($config);
         foreach($input as $row){
             if(!is_array($row)||array_diff(array_keys($row),['start_at','end_at','destination','external']))
                 throw new InvalidArgumentException('Enter a start, end and destination for each scheduled route.');
             $start=self::epoch($row['start_at']??null,$zone);
             $end=self::epoch($row['end_at']??null,$zone);
             if($end<=$start)throw new InvalidArgumentException('Each scheduled destination must end after it starts.');
-            $rows[]=['starts_at'=>$start,'ends_at'=>$end,'destination'=>self::destination($row,$config)];
+            $rows[]=['starts_at'=>$start,'ends_at'=>$end,'destination'=>self::destination($row,$choices)];
         }
         usort($rows,static fn(array $a,array $b): int=>$a['starts_at']<=>$b['starts_at']);
         $lastEnd=null;
@@ -87,7 +107,7 @@ class pbx_did_schedule {
             $dest=$row['destination']??null;
             if(!is_array($dest))continue;
             try{
-                return self::destination(['destination'=>($dest['type']??'').':'.($dest['number']??''),'external'=>$dest['external']??''],$config);
+                return self::destination(['destination'=>($dest['type']??'').':'.($dest['number']??''),'external'=>$dest['external']??''],self::choices($config));
             }catch(InvalidArgumentException){
                 // A subsequently unavailable target leaves the usual route in effect.
             }

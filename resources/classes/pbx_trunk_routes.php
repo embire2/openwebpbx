@@ -1,7 +1,7 @@
 <?php
 /** Incoming destinations on the trunk page. No gateway, phone or DID enablement writes. */
 class pbx_trunk_routes {
-    public const VERSION='1.0.23';
+    public const VERSION='1.0.24';
     private PDO $db;
     private string $domain;
     private string $actor;
@@ -26,8 +26,15 @@ class pbx_trunk_routes {
         foreach(['RingGroup'=>['ring_groups','Ring Group'],'IVR'=>['receptionists','Digital Receptionist'],'Queue'=>['queues','Call Queue'],'RoutePoint'=>['scripts','Call Script']] as $kind=>[$key,$title])if($type===$kind){foreach($c[$key]??[] as $row)if((string)$row['number']===$n)return $title.' · '.$n.' · '.$row['name'];return $title.' · '.$n.' · Unavailable';}
         return match($type){'None','EndCall'=>'End Call','External'=>'External Number · '.($dest['external']??''),default=>$type.' · '.$n};
     }
+    public function preview(array $rule,array $config,int $now): array {
+        $this->owner();
+        return self::current($rule,$config,$now,$this->callback($rule['rule_id']));
+    }
     /** The first selected destination, following the same schedule order as incoming Lua. */
-    public static function current(array $rule,array $c,?int $now=null): array {
+    public static function current(array $rule,array $c,?int $now=null,?array $callback=null): array {
+        if(!empty($callback['enabled'])&&($callback['prompt_state']??'')==='ready'){
+            return ['slot'=>'callback','label'=>'Call Me Back · '.$callback['name']];
+        }
         $now??=time();
         $scheduled=pbx_did_schedule::current($rule,$c,$now);
         if($scheduled!==null)return ['slot'=>'scheduled','destination'=>$scheduled,'label'=>self::label($scheduled,$c)];
@@ -40,7 +47,7 @@ class pbx_trunk_routes {
     }
     public function snapshot(string $trunk): array {
         $this->owner();$c=(new pbx_admin($this->db))->config();if(!isset($c['trunks'][$trunk]))throw new InvalidArgumentException('Choose a trunk from this PBX.');
-        $rules=[];foreach($c['inbound_rules'] as $r)if((string)$r['trunk_id']===$trunk){$service=$this->callback($r['rule_id']);$current=self::current($r,$c);if($service&&$service['enabled']&&$service['prompt_state']==='ready')$current=['slot'=>'callback','label'=>'Call Me Back · '.$service['name']];$rules[]=['rule'=>$r,'callback'=>$service,'revision'=>$this->revision($r,$service),'current'=>$current];}
+        $rules=[];foreach($c['inbound_rules'] as $r)if((string)$r['trunk_id']===$trunk){$service=$this->callback($r['rule_id']);$current=self::current($r,$c,null,$service);$rules[]=['rule'=>$r,'callback'=>$service,'revision'=>$this->revision($r,$service),'current'=>$current];}
         return ['config'=>$c,'rules'=>$rules];
     }
     private function destination(array $in,string $slot,array $c,array $old): array {
