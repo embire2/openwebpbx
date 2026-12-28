@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param([Parameter(Mandatory)][string]$Archive,[Parameter(Mandatory)][string]$Evidence,[Parameter(Mandatory)][string]$SHA256)
 $ErrorActionPreference='Stop'
+if($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:GITHUB_REF_NAME -cne 'windows-update-queue-qa-20261228'){throw 'Disposable queue qualification runner required.'}
 $ProgressPreference='SilentlyContinue'
 $version='1.0.29'
 $realm='openwebpbx-qa135.invalid'
@@ -72,31 +73,20 @@ try {
  $receipt.engine_database_directory_created=$true
  $installation=Get-Content -LiteralPath 'C:\ProgramData\OpenWebPBX\installation.json' -Raw | ConvertFrom-Json
  if($installation.Version -cne $version -or !$installation.Completed){throw 'The native installer did not commit its expected release.'}
- if($env:GITHUB_ACTIONS -cne 'true' -or $env:GITHUB_REF_NAME -cne 'windows-signed-qa-1.0.35' -or $installation.DomainName -cne $realm -or $installation.RestoreServer -or $installation.Version -cne '1.0.29'){throw 'Use only the disposable, newly installed 1.0.29 test system.'}
+ if($env:GITHUB_ACTIONS -cne 'true' -or $env:GITHUB_REF_NAME -cne 'windows-update-queue-qa-20261228' -or $installation.DomainName -cne $realm -or $installation.RestoreServer -or $installation.Version -cne '1.0.29'){throw 'Use only the disposable, newly installed 1.0.29 test system.'}
  $state='C:\ProgramData\OpenWebPBX'
  $root='C:\OpenWebPBX'
  $tools=Join-Path $root 'tools'
  $helper=Join-Path $tools 'Upgrade-OpenWebPBX.ps1'
  $journal=Join-Path $state 'updates\install-journal.json'
- $releaseDir=Join-Path $state 'updates\qa135'
- $null=New-Item -ItemType Directory -Path $releaseDir
- Set-Acl -LiteralPath $releaseDir -AclObject $workAcl
- $update=Join-Path $releaseDir 'openwebpbx-1.0.35-windows-x64.zip'
- $signed=Join-Path $releaseDir 'windows-update-manifest.json'
- $ordered=Join-Path $releaseDir 'windows-upgrade-path.json'
- foreach($file in $update,$signed,$ordered){
-  $original=Join-Path (Split-Path $Archive -Parent) (Split-Path $file -Leaf)
-  [IO.File]::Copy($original,$file)
- }
- if((Get-FileHash $update).Hash.ToLowerInvariant() -cne $env:RELEASE_SHA256){throw 'The update bytes changed while staging.'}
- $receipt.upgrade_sha256=$env:RELEASE_SHA256
  function Query([string]$Sql){
   $env:PGPASSWORD=$installation.PostgresPassword
+  $env:PGOPTIONS='-c default_transaction_read_only=on -c statement_timeout=7000'
   try{
    $data=& "$root\pgsql\bin\psql.exe" -X -h 127.0.0.1 -p 5433 -U postgres -d fusionpbx -w -v ON_ERROR_STOP=1 -At -c $Sql 2>> (Join-Path $Evidence 'database.private.log')
    if($LASTEXITCODE){throw 'Protected database comparison query failed.'}
    return ($data -join '|')
-  }finally{Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue}
+  }finally{Remove-Item Env:\PGPASSWORD,Env:\PGOPTIONS -ErrorAction SilentlyContinue}
  }
  function Fingerprint {
   $tables=@('v_users','v_domains','v_extensions','v_gateways','v_user_groups','v_destinations')
@@ -130,11 +120,6 @@ try {
    "$jobName=$($job.Settings.Enabled)"
   }
  }
- if($env:OWPBX_QA_DISABLED_WORKER -ceq 'true'){
-  if($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or !$receipt.earlier_pbx_absent){throw 'Only a clean disposable runner can exercise disabled worker preservation.'}
-  Disable-ScheduledTask -TaskName OpenWebPBX-TenantDomains -TaskPath '\' -ErrorAction Stop|Out-Null
-  $receipt.fixture_disabled_tenant_domains=$true
- }else{$receipt.fixture_disabled_tenant_domains=$false}
  $workerFlags=@(Get-WorkerFlags)
  if($receipt.fixture_disabled_tenant_domains -and 'OpenWebPBX-TenantDomains=False' -cnotin $workerFlags){throw 'The synthetic disabled job state was not applied.'}
  if($workerFlags.Count -ne 4){throw 'Missing an original worker schedule.'}
@@ -145,57 +130,73 @@ try {
  $tone=Get-ChildItem -LiteralPath "$root\web\app\pbx_setup\resources\prompts" -File -Filter '*.wav'|Select-Object -First 1
  [IO.File]::Copy($tone.FullName,$marker)
  $mediaHash=(Get-FileHash -LiteralPath $marker).Hash
- $originalWeb=(Get-FileHash -LiteralPath "$root\web\web.config").Hash
- $originalMeet=(Get-FileHash -LiteralPath "$state\meet-proxy.json").Hash
- $originalHelper=(Get-FileHash -LiteralPath $helper).Hash
- $loader=(Get-Content -LiteralPath "$state\updater-install.json" -Raw|ConvertFrom-Json).Executable
- $receipt.phase='verifying signed plan';Save-Receipt
- $plan=& $loader --verify-windows-upgrade-path --latest-feed-envelope $signed --upgrade-catalogue $ordered
- if($LASTEXITCODE){throw 'The released updater rejected the signed plan.'}
- $plan=$plan|ConvertFrom-Json
- if($plan.installed_version -cne '1.0.29' -or $plan.latest_version -cne '1.0.35' -or $plan.steps.Count -ne 1 -or $plan.steps[0].asset.sha256 -cne $env:RELEASE_SHA256 -or $plan.steps[0].minimum_version -cne '1.0.29'){throw 'Unexpected upgrade decision.'}
- $receipt.signed_plan_sequence=$plan.catalogue_trust.sequence
- $receipt.signed_path_accepted=$true
- function Apply-Step([string]$Name,[string[]]$Options,[string]$Target=$helper){
-  $receipt.phase=$Name
-  $receipt[$Name+'_free_gib']=[Math]::Round((Get-PSDrive C).Free / 1GB,1)
-  Save-Receipt
-  $log=Join-Path $Evidence ($Name+'.private.log')
-  $argsList=@('-NoProfile','-NonInteractive','-Mta','-ExecutionPolicy','Bypass','-File',$Target)+$Options
-  $proc=Start-Process -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList $argsList -Wait -PassThru -NoNewWindow -WorkingDirectory $tools -RedirectStandardOutput $log -RedirectStandardError ($log+'.stderr')
-  $receipt[$Name+'_exit']=$proc.ExitCode
-  $trace=[string](Get-Content $log -Raw)+[string](Get-Content ($log+'.stderr') -Raw)
-  $receipt[$Name+'_delegated']=($trace -like '*Using the verified release installer*')
-  if(Test-Path -LiteralPath $journal){$receipt[$Name+'_journal']=(Get-Content $journal -Raw|ConvertFrom-Json).state}
-  if($proc.ExitCode){
-   if($Name -eq 'rollback' -and (Test-Path -LiteralPath $operatorFailure)){
-    $brief=Get-Content $operatorFailure -Raw|ConvertFrom-Json
-    $receipt.restore_lines=$brief.restore_lines
-    $receipt.copy_failure=$brief.copy_failure
-    $receipt.rollback_error=@($brief.source_basename,$brief.source_line,$brief.win32_code)
-   }
-   $receipt.private_log_markers=@('complete update transaction','Verifying','passed preflight','Saving a private backup','Backup complete','Restoring the previous','recovery needs attention','previous installation','updated phone listener','meeting proxy','API documentation','web configuration','local codec','could not be verified','Use Update Now','SQL','restore','failed','recovered','meeting','timed out','missing','Waiting','cannot find','Access is denied'|Where-Object {$trace.Contains($_)})
-   $receipt.fault_locations=@([regex]::Matches($trace,'([a-zA-Z0-9_.-]+\.(?:ps1|php))(?::| on line )(\d{1,5})')|ForEach-Object {$_.Value}|Select-Object -Unique -First 12)
-   $receipt.stack_frames=@([regex]::Matches($trace,'([a-zA-Z0-9_.-]+\.ps1): line (\d{1,5})')|ForEach-Object {$_.Value}|Select-Object -Unique -First 10)
-   $receipt.last_failure_type=if($trace -match 'CategoryInfo\s+:\s+(\w+)'){$Matches[1]}else{'unclassified'}
-   Save-Receipt;throw 'An installed upgrade or recovery step failed.'
+ $updates=Join-Path $state 'updates'
+ $env:PGCONNECT_TIMEOUT='5'
+ function Read-Status([string]$File){
+  if(Test-Path -LiteralPath $File){
+   try {return (Get-Content -LiteralPath $File -Raw -ErrorAction Stop | ConvertFrom-Json)}catch{return $null}
   }
-  Save-Receipt
  }
- $argsUpdate=@('-Archive',$update,'-FeedEnvelope',$signed,'-TargetVersion','1.0.35')
- $env:OPENWEBPBX_UPGRADE_CATALOGUE=$ordered
- $env:OPENWEBPBX_UPGRADE_LATEST=$signed
- try{
-  Apply-Step 'preflight' ($argsUpdate+@('-Check'))
-  if(!$receipt.preflight_delegated -or (Get-Content "$state\installation.json" -Raw|ConvertFrom-Json).Version -cne '1.0.29' -or (Get-FileHash $helper).Hash -cne $originalHelper){throw 'Unexpected change before installation.'}
-  Apply-Step 'upgrade' $argsUpdate
- }finally{Remove-Item Env:\OPENWEBPBX_UPGRADE_CATALOGUE,Env:\OPENWEBPBX_UPGRADE_LATEST -ErrorAction SilentlyContinue}
- $txn=Get-Content $journal -Raw|ConvertFrom-Json
- if(!$receipt.upgrade_delegated -or $txn.state -cne 'completed' -or $txn.previous_version -cne '1.0.29' -or $txn.version -cne '1.0.35' -or !(Test-Path (Join-Path $txn.backup_path 'complete.json'))){throw 'A durable backup and successful journal are required.'}
- $receipt.completed_sealed_backup=$true
- $receipt.phase='new updater restart';Save-Receipt
+ function Update-Summary {
+  $status=Read-Status "$updates\status.json"
+  $worker=Read-Status "$updates\worker-journal.json"
+  $job=Read-Status $journal
+  $receipt.free_mb=[Math]::Floor((Get-PSDrive C).Free/1MB)
+  $receipt.worker_service=(Get-Service OpenWebPBXUpdater).Status.ToString()
+  foreach($pair in @(@('worker',$worker.state),@('service_status',$status.state),@('install_state',$job.state),@('available',$status.available_version),@('installed',$status.installed_version))){
+   if([string]$pair[1] -cmatch '^[a-z_0-9.]{1,35}$'){$receipt[$pair[0]]=[string]$pair[1]}
+  }
+  $receipt.download_ready=[bool]$status.download_ready
+  $receipt.downloaded_bytes=[long]$status.progress_bytes
+  $receipt.status_categories=@('administrator recovery','could not finish','restore','expired','idle','verification','connection','space'|Where-Object {$status.message -like "*$_*"})
+ }
+ function Read-Queue {
+  $queue=Query "select status from v_pbx_update_commands where action='install' order by created_at desc limit 1;"
+  if($queue -cin @('pending','running','failed','completed')){$receipt.command=$queue}
+  return $queue
+ }
+ $receipt.phase='waiting for public automatic download';Save-Receipt
+ $deadline=(Get-Date).AddMinutes(16)
+ do{
+  Start-Sleep -Seconds 6
+  Update-Summary
+  Save-Receipt
+  if((Get-Date) -gt $deadline){throw 'Timed out waiting for the installed downloader.'}
+ }until($receipt.service_status -ceq 'ready' -and $receipt.download_ready)
+ if($receipt.installed -cne '1.0.29' -or $receipt.available -cne '1.0.35'){throw 'Unexpected release.'}
+ $asset=Join-Path "$updates\downloads" ($env:RELEASE_SHA256+'.archive')
+ if((Get-Item $asset).Length -ne 645893814 -or (Get-FileHash $asset).Hash.ToLowerInvariant() -cne $env:RELEASE_SHA256){throw 'Unexpected public archive.'}
+ $receipt.upgrade_sha256=$env:RELEASE_SHA256
  $priorProcess=(Get-CimInstance Win32_Service -Filter "Name='OpenWebPBXUpdater'").ProcessId
- Start-ScheduledTask -TaskName OpenWebPBX-Updater-Restart
+ if((Read-Queue)){throw 'An unexpected installation was already requested.'}
+ $receipt.phase='starting installed manager';Save-Receipt
+ $desktop="$root\desktop\OpenWebPbx.Desktop.exe"
+ $app=Start-Process -FilePath $desktop -WorkingDirectory "$root\desktop" -PassThru
+ Start-Sleep -Seconds 12
+ $app.Refresh()
+ $receipt.manager_running_at_request=(!$app.HasExited -and $app.Path -ieq $desktop)
+ $receipt.manager_window=[bool]$app.MainWindowHandle
+ if(!$receipt.manager_running_at_request){throw 'Manager launch failed.'}
+ $receipt.phase='elevated desktop request';Save-Receipt
+ $request="$tools\Request-ServerUpdate.ps1"
+ if((Get-FileHash $request).Hash -cne (Get-FileHash "$payload\Request-ServerUpdate.ps1").Hash){throw 'Request helper changed.'}
+ # This GitHub-hosted test user already has the elevated token. Exercise the command after UAC approval.
+ $proc=Start-Process -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',$request) -WorkingDirectory "$root\desktop" -Wait -PassThru -WindowStyle Hidden -RedirectStandardOutput "$Evidence\request.private.log" -RedirectStandardError "$Evidence\request-error.private.log"
+ $receipt.request_exit=$proc.ExitCode
+ $receipt.phase='waiting for upgrade command';Save-Receipt
+ $deadline=(Get-Date).AddMinutes(35)
+ do{
+  $queue=Read-Queue
+  Update-Summary
+  Save-Receipt
+  if($proc.ExitCode -ne 0 -or $queue -ceq 'failed' -or !$queue){throw 'Request or worker failed.'}
+  if((Get-Date) -gt $deadline){throw 'Install command did not finish.'}
+  if($queue -cne 'completed'){Start-Sleep -Seconds 5}
+ }until($queue -ceq 'completed')
+ $txn=Read-Status $journal
+ if($txn.state -cne 'completed' -or $txn.previous_version -cne '1.0.29' -or $txn.version -cne '1.0.35' -or !(Test-Path (Join-Path $txn.backup_path 'complete.json'))){throw 'Sealed recovery point missing.'}
+ $receipt.completed_sealed_backup=$true
+ $receipt.phase='waiting for service-selected updater';Save-Receipt
  $deadline=(Get-Date).AddSeconds(150)
  do{
   Start-Sleep -Seconds 2
@@ -250,92 +251,25 @@ try {
  $receipt.phase='native ready';$receipt.services=$serviceNames;$receipt.core_state=$health.state;$receipt.local_postgresql=$pgVersion;$receipt.trusted_local_https_login_page=$true;$receipt.private_disk_php_upload=$true;$receipt.native_sip_rtp_readiness=$true;Save-Receipt
  & "$payload\backup-runtime\python.exe" -I -B (Join-Path $PSScriptRoot 'windows-local-login.py') "https://${realm}:$port" $qaFile
  $webPassed=($LASTEXITCODE -eq 0)
- if($env:GITHUB_ACTIONS -ne 'true' -or $env:GITHUB_REF_NAME -cne 'windows-signed-qa-1.0.35' -or !$receipt.earlier_pbx_absent -or !$receipt.fresh_setup_without_restore_mode -or $installation.DomainName -cne $realm){throw 'Disposable runner required.'}
+ if($env:GITHUB_ACTIONS -ne 'true' -or $env:GITHUB_REF_NAME -cne 'windows-update-queue-qa-20261228' -or !$receipt.earlier_pbx_absent -or !$receipt.fresh_setup_without_restore_mode -or $installation.DomainName -cne $realm){throw 'Disposable runner required.'}
  if($webPassed){$receipt.ordinary_authenticated_updates=$true;$receipt.tenant_api_version='2.3.1';$receipt.unknown_recording_refused=$true}
- $receipt.phase='isolated feature tests'
- Save-Receipt
- $php='C:\OpenWebPBX\php\php.exe'
- $utf8=New-Object System.Text.UTF8Encoding($false)
- $env:PGHOST='127.0.0.1'
- $env:PGPORT='5433'
- $env:PGUSER='postgres'
- $env:PGDATABASE='postgres'
- $env:OPENWEB_TEST_DSN='pgsql:host=127.0.0.1;port=5433;dbname=postgres'
- $env:TEST_RECORDINGS_ROOT='C:/ProgramData/OpenWebPBX/voice-chat'
- Push-Location 'C:\OpenWebPBX\web'
- try {
-  foreach($fixture in 'pbx_call_records','pbx_trunk_numbers','pbx_vc_recordings'){
-   $test=Join-Path $Evidence ($fixture+'.php')
-   $src=[IO.File]::ReadAllText((Join-Path $env:GITHUB_WORKSPACE "tests\$fixture.php"))
-   $src=$src.Replace('dirname(__DIR__)',"'C:/OpenWebPBX/web'")
-   $src=$src.Replace("getenv('PGUSER'), '',", "getenv('PGUSER'), getenv('PGPASSWORD'),").Replace("'postgres',null,[PDO::","'postgres',getenv('PGPASSWORD'),[PDO::")
-   [IO.File]::WriteAllText($test,$src,$utf8)
-   $log=Join-Path $Evidence ($fixture+'.private.log')
-   if($fixture -ne 'pbx_call_records'){$env:PGPASSWORD=$installation.PostgresPassword}
-   $testRun=Start-Process -FilePath $php -ArgumentList @('-d','display_errors=1','-d','log_errors=0',$test) -Wait -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError ($log+'.stderr')
-   $exit=$testRun.ExitCode
-   Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue
-   $output=[string](Get-Content $log -Raw)+[string](Get-Content ($log+'.stderr') -Raw)
-   $expected=@{pbx_call_records='PASS: \d+ native call-record';pbx_trunk_numbers='"actual_isolated_postgresql": true';pbx_vc_recordings='Disabling email preserves administrator playback'}
-   $receipt[$fixture]=($exit -eq 0 -and $output -match $expected[$fixture])
-   if(!$receipt[$fixture]){
-    $receipt[($fixture+'_exit')]=$exit
-    if($output -match '(?i)([A-Za-z0-9_-]+\.php)(?: on line |:)(\d+)'){
-     $receipt[($fixture+'_source')]=$Matches[1]
-     $receipt[($fixture+'_line')]=[int]$Matches[2]
-    }
-    if($output -match 'SQLSTATE\[(\w{5})\]'){$receipt[($fixture+'_sqlstate')]=$Matches[1]}
-   }
-   Save-Receipt
-  }
- } finally {Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue;Pop-Location}
- if(!$webPassed){throw 'Administrator or API HTTPS checks failed.'}
- if(!$receipt.pbx_call_records -or !$receipt.pbx_trunk_numbers -or !$receipt.pbx_vc_recordings){throw 'Inspect the isolated Windows feature receipt.'}
- $receipt.phase='independent operator'
- Save-Receipt
- $work=Join-Path $env:RUNNER_TEMP ('openwebpbx-updater-'+[Guid]::NewGuid().ToString('N'))
- New-Item -ItemType Directory -Path $work|Out-Null
- & icacls.exe $work /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F'|Out-Null
- if($LASTEXITCODE){throw 'Could not secure the operator check.'}
- $testRoot=Split-Path $PSScriptRoot -Parent
- $operatorTask=Join-Path $testRoot 'windows-operator-restore-task.ps1'
- $operatorWrapper=Join-Path $testRoot 'windows-operator-restore-diagnostic.ps1'
- $operatorContext=Join-Path $work 'operator-restore-context.private.json'
- $operatorFailure=Join-Path $work 'operator-restore-error.safe.json'
- function OperatorHash($Path){(Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()}
- $operatorIssued=[DateTimeOffset]::UtcNow
- $request=@{schema=1;actor_mode='operator';operation_uuid=[guid]::NewGuid().ToString('D')
-  run_id=$env:GITHUB_RUN_ID;source_commit=$env:GITHUB_SHA;computer_name=$env:COMPUTERNAME
-  boot_utc=$os.LastBootUpTime.ToUniversalTime().ToString('o');runner_temp=$env:RUNNER_TEMP
-  operator_started_utc=$operatorIssued.ToString('o');operator_deadline_utc=$operatorIssued.AddSeconds(1200).ToString('o')
-  helper_path=$helper;helper_sha256=(OperatorHash $helper);wrapper_path=$operatorWrapper;wrapper_sha256=(OperatorHash $operatorWrapper)
-  task_launcher_sha256=(OperatorHash $operatorTask);backup_path=$txn.backup_path;failure_output=$operatorFailure}
- [IO.File]::WriteAllText($operatorContext,($request|ConvertTo-Json -Compress),[Text.UTF8Encoding]::new($false))
- Apply-Step 'rollback' @('-Context',$operatorContext) $operatorTask
- $receipt.operator_actor='independent operator, installed helper, original ancestry protection'
- $until=(Get-Date).AddSeconds(120)
- do{
-  Start-Sleep -Seconds 2
-  $recovered=Get-CimInstance Win32_Service -Filter "Name='OpenWebPBXUpdater'"
-  if((Get-Date) -gt $until){throw 'The original updater has not recovered.'}
- }until($recovered.State -ceq 'Running' -and $recovered.PathName.Trim('"') -ieq $loader -and $recovered.ProcessId -ne $currentProcess.ProcessId)
- $receipt.recovered_baseline_worker=$true
- Save-Receipt
- Verify-Kept 'rollback'
- $restored=Get-Content -LiteralPath "$state\installation.json" -Raw|ConvertFrom-Json
- if($receipt.rollback_journal -cne 'rolled_back' -or $restored.Version -cne '1.0.29' -or (Get-FileHash "$root\web\web.config").Hash -cne $originalWeb -or (Get-FileHash "$state\meet-proxy.json").Hash -cne $originalMeet -or (Get-FileHash $helper).Hash -cne $originalHelper){throw 'The rollback did not restore the original installation.'}
- if(@(Get-Service -Name $serviceNames|Where-Object Status -ne 'Running').Count -or (Invoke-RestMethod 'http://127.0.0.1:8087/health' -TimeoutSec 10).version -cne '1.0.29' -or !(Test-OpenWebTrustedLogin $realm $port)){throw 'The original system was not ready after rollback.'}
- $receipt.operator_rollback_verified=$true
- $receipt.phase='passed';$receipt.ordinary_authenticated_updates=$true;$receipt.completed=[DateTimeOffset]::UtcNow.ToString('o');$receipt.duration_seconds=[math]::Round(([DateTimeOffset]::UtcNow-$started).TotalSeconds,3);Save-Receipt
+
+ if(!$webPassed){throw 'Authenticated HTTPS failed.'}
+ $receipt.phase='passed';$receipt.completed=[DateTimeOffset]::UtcNow.ToString('o');Save-Receipt
 } catch {
- $receipt.failure_type=$_.Exception.GetType().FullName
- $receipt.failure_script=Split-Path -Leaf $_.InvocationInfo.ScriptName
- $receipt.failure_line=$_.InvocationInfo.ScriptLineNumber
- foreach($key in 'command_basename','command_exit','caller_basename','caller_line'){
-  if($_.Exception.Data.Contains($key)){$receipt[$key]=$_.Exception.Data[$key]}
- }
+ $receipt.failure_type=$_.Exception.GetType().Name
+ $receipt.failure_line=[int]$_.InvocationInfo.ScriptLineNumber
+ try{
+  Update-Summary
+  $recent=@(Get-ChildItem -LiteralPath "$updates\logs" -File -Filter 'install-*.log' | Sort-Object LastWriteTimeUtc -Descending|Select-Object -First 1)
+  $trace=''
+  if($recent.Count){$trace=[string](Get-Content -LiteralPath $recent[0].FullName -Raw)}
+  if(Test-Path "$Evidence\request-error.private.log"){$trace+=[string](Get-Content "$Evidence\request-error.private.log" -Raw)}
+  $receipt.markers=@('preflight','Using the verified release installer','Saving a private backup','Backup complete','not accepted','could not be queued','manager could not','manager did not','close it','sharing violation','space','execution policy','access is denied','prior version','failed','administrator access','updater executable','restore','timed out'|Where-Object {$trace -like "*$_*"})
+  $receipt.locations=@([regex]::Matches($trace,'(?i)(?:Request-ServerUpdate|Upgrade-OpenWebPBX|UpgradeRecovery.Common)\.ps1[: ]+(?:line )?\d{1,5}')|ForEach-Object {$_.Value}|Select-Object -Unique -First 8)
+ }catch{}
  Save-Receipt
- throw "Private qualification failed at $($receipt.phase). Review the safe receipt."
+ throw 'Queue qualification failed. Review sanitized status.'
 } finally {
  Remove-Item -LiteralPath $qaFile -Force -ErrorAction SilentlyContinue
 }

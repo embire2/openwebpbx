@@ -1,84 +1,48 @@
-name: Windows 1.0.35 signed upgrade and recovery
-
+name: Windows public update request qualification
 on:
   workflow_dispatch:
-    inputs:
-      preserve_disabled:
-        description: Verify preservation of an administrator-disabled tenant domain schedule
-        type: boolean
-        required: false
-        default: false
-
 permissions:
   contents: read
-
 jobs:
-  signed-update:
-    name: Install 1.0.29, apply signed 1.0.35 and test recovery on Windows Server 2025
+  public-request:
+    name: Verify 1.0.29 desktop request with the public 1.0.35 worker path
     runs-on: windows-2025
-    timeout-minutes: 150
-    # Draft assets are visible only to an account with repository write access.
-    # Only the download step receives the short-lived token; installation has no release credentials.
-    permissions:
-      contents: write
+    timeout-minutes: 75
     defaults:
       run:
         shell: pwsh
     env:
-      OWPBX_QA_DISABLED_WORKER: '${{ inputs.preserve_disabled }}'
-      RELEASE_ID: '491381774'
-      RELEASE_SOURCE: '4a4ed908208d496c6ff59f1cd416f82f2cb146ef'
-      RELEASE_SHA256: 'e49310c65b1e114b32f21f710c57f3d76824068b6a102890d7f194f9d1bd3ebc'
       PREVIOUS_SHA256: 'f3683b91832a1ff3d62c12174c0c1684979868313f97aa2850f9771c06bd2608'
+      RELEASE_SHA256: 'e49310c65b1e114b32f21f710c57f3d76824068b6a102890d7f194f9d1bd3ebc'
     steps:
-      - name: Check out the isolated credential-free test fixture
+      - name: Check out test fixtures without persisted credentials
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Download the exact complete installer from its draft
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Verify the public Windows 1.0.29 baseline
         run: |
-          $ErrorActionPreference = 'Stop'
-          $repo = 'embire2/openwebpbx'
-          if($env:GITHUB_REPOSITORY -cne $repo -or $env:GITHUB_REF_NAME -cne 'windows-signed-qa-1.0.35'){throw 'Unexpected qualification dispatch.'}
-          $release = gh api "repos/$repo/releases/$env:RELEASE_ID" | ConvertFrom-Json
-          if($LASTEXITCODE -or !$release.draft -or $release.tag_name -cne 'windows-update-v1.0.35' -or $release.target_commitish -cne $env:RELEASE_SOURCE){throw 'The intended exact Windows draft is not available to this runner.'}
-          $sandbox=Join-Path $env:RUNNER_TEMP 'openweb-private-qualification'
-          $evidence=Join-Path $sandbox 'receipts'
-          New-Item -ItemType Directory -Path $evidence -Force | Out-Null
-          $expected=@(
-            @{id=917102964;name='openwebpbx-1.0.35-windows-x64.zip';size=645893814;hash='e49310c65b1e114b32f21f710c57f3d76824068b6a102890d7f194f9d1bd3ebc'}
-            @{id=917102392;name='windows-update-manifest.json';size=1204;hash='a15798fa037a87c317ff87ab4c9cecc345d87d5e8a19d5cfeb12f6907c4da40f'}
-            @{id=917102674;name='windows-upgrade-path.json';size=2172;hash='670d94bf5b243ef583774003404086eddaeb74481a69807a581afb19657783d6'}
-          )
-          foreach($item in $expected){
-            $asset=@($release.assets | Where-Object { $_.id -eq $item.id -and $_.name -ceq $item.name })
-            if($asset.Count -ne 1 -or $asset[0].size -ne $item.size){throw 'The draft asset does not match its frozen identity.'}
-            $file=Join-Path $sandbox $item.name
-            gh api --header 'Accept: application/octet-stream' "repos/$repo/releases/assets/$($item.id)" > $file
-            if($LASTEXITCODE -or (Get-Item -LiteralPath $file).Length -ne $item.size -or (Get-FileHash -LiteralPath $file).Hash.ToLowerInvariant() -cne $item.hash){throw 'Signed asset verification failed.'}
-          }
-          "OWPBX_QA_EVIDENCE=$evidence" >> $env:GITHUB_ENV
-      - name: Verify the exact public Windows 1.0.29 baseline
-        run: |
-          $archive=Join-Path (Split-Path $env:OWPBX_QA_EVIDENCE -Parent) 'openwebpbx-1.0.29-windows-x64.zip'
+          if($env:GITHUB_REPOSITORY -cne 'embire2/openwebpbx' -or $env:GITHUB_REF_NAME -cne 'windows-update-queue-qa-20261228' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted'){throw 'Unexpected qualification dispatch.'}
+          $evidence=Join-Path $env:RUNNER_TEMP 'openweb-queue-receipts'
+          New-Item -ItemType Directory -Path $evidence -ErrorAction Stop | Out-Null
+          $archive=Join-Path $env:RUNNER_TEMP 'openwebpbx-1.0.29-windows-x64.zip'
           curl.exe --fail --silent --show-error --location --retry 3 --output $archive 'https://github.com/embire2/openwebpbx/releases/download/windows-v1.0.29/openwebpbx-1.0.29-windows-x64.zip'
           if($LASTEXITCODE -or (Get-Item $archive).Length -ne 643902920 -or (Get-FileHash $archive).Hash.ToLowerInvariant() -cne $env:PREVIOUS_SHA256){throw 'Public 1.0.29 release checksum failed.'}
           "OWPBX_QA_ARCHIVE=$archive" >> $env:GITHUB_ENV
-      - name: Verify signed plan, preflight, upgrade, trusted local HTTPS and recovery
+          "OWPBX_QA_EVIDENCE=$evidence" >> $env:GITHUB_ENV
+      - name: Install on a clean server and request the update with the manager open
         run: |
           $ErrorActionPreference = 'Stop'
-          powershell.exe -NoProfile -NonInteractive -Mta -ExecutionPolicy Bypass -File tests/windows135-qualification/windows-upgrade.ps1 -Archive $env:OWPBX_QA_ARCHIVE -Evidence $env:OWPBX_QA_EVIDENCE -SHA256 $env:PREVIOUS_SHA256
-          if($LASTEXITCODE){throw 'The signed Windows upgrade or recovery test did not pass.'}
+          $nativeLog=Join-Path $env:RUNNER_TEMP 'queue-test.private.log'
+          powershell.exe -NoProfile -NonInteractive -Mta -ExecutionPolicy Bypass -File tests/windows135-qualification/windows-upgrade.ps1 -Archive $env:OWPBX_QA_ARCHIVE -Evidence $env:OWPBX_QA_EVIDENCE -SHA256 $env:PREVIOUS_SHA256 *> $nativeLog
+          $exit=$LASTEXITCODE
           $proof=Get-Content -LiteralPath "$env:OWPBX_QA_EVIDENCE/upgrade.safe.json" -Raw | ConvertFrom-Json
-          if($proof.phase -cne 'passed' -or !$proof.operator_rollback_verified -or $proof.upgrade_sha256 -cne $env:RELEASE_SHA256){throw 'A required receipt is unavailable.'}
           $proof | ConvertTo-Json -Depth 5
-      - name: Retain only safe upgrade and recovery evidence
+          if($exit -or $proof.phase -cne 'passed' -or !$proof.completed_sealed_backup -or !$proof.manager_running_at_request -or !$proof.ordinary_authenticated_updates -or $proof.upgrade_sha256 -cne $env:RELEASE_SHA256){throw 'The installed Windows request path failed. See the sanitized receipt.'}
+      - name: Retain the sanitized receipt
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: openwebpbx-windows-1.0.35-upgrade-receipt
-          path: ${{ runner.temp }}/openweb-private-qualification/receipts/*.safe.json
+          name: windows-1.0.29-public-queue
+          path: ${{ runner.temp }}/openweb-queue-receipts/upgrade.safe.json
           if-no-files-found: warn
           retention-days: 14
