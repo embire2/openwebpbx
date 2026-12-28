@@ -86,8 +86,8 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           if($env:REPAIR_SHA256 -notmatch '\A[a-fA-F0-9]{64}\z'){throw 'A SHA-256 digest is required.'}
-          $tag='windows-updater-repair-v1.0.35-2'
-          $name='openwebpbx-windows-updater-repair-1.0.35-2.zip'
+          $tag='windows-updater-repair-v1.0.35-3'
+          $name='openwebpbx-windows-updater-repair-1.0.35-3.zip'
           $repair=Join-Path $env:RUNNER_TEMP $name
           curl.exe --fail --silent --show-error --location --retry 3 --output $repair "https://github.com/embire2/openwebpbx/releases/download/$tag/$name"
           if($LASTEXITCODE -or !(Test-Path -LiteralPath $repair)){throw 'Repair archive unavailable to the read-only runner.'}
@@ -114,7 +114,7 @@ jobs:
         if: always() && !inputs.probe_only
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: windows-updater-repair-1.0.35-2-${{ matrix.version }}-${{ inputs.standalone && 'clean' || inputs.automatic && 'automatic' || 'desktop' }}
+          name: windows-updater-repair-1.0.35-3-${{ matrix.version }}-${{ inputs.standalone && 'clean' || inputs.automatic && 'automatic' || 'desktop' }}
           path: ${{ runner.temp }}/openweb-queue-receipts/upgrade.safe.json
           if-no-files-found: warn
           retention-days: 14

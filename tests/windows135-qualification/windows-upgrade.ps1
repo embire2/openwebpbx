@@ -209,12 +209,24 @@ try {
   Save-Receipt
   $meta=Read-Status "$state\installation.json"
   if(!$meta.Completed -or $meta.Version -cne $ExpectedVersion -or $meta.DomainName -cne $realm){throw 'Wrong installation before repair.'}
+  $manifest=Read-Status (Join-Path $repairWorkingDirectory 'repair.json')
+  $inventory=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($manifest.payload))|ConvertFrom-Json
+  $permissions=@{}
+  foreach($file in $inventory.versions.$ExpectedVersion){
+   $path=Join-Path $root $file.destination
+   $permissions[$path]=(Get-Acl -LiteralPath $path).Sddl
+  }
+  if($permissions.Count -ne 9){throw 'Expected nine installed files.'}
   $beforeHash=(Get-FileHash -LiteralPath $request).Hash
   $exe="$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
   $arguments=@('-Mta','-NoProfile','-ExecutionPolicy','Bypass','-File',('"'+$repairScript+'"'))
   $fix=Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory $repairWorkingDirectory -Wait -PassThru -WindowStyle Hidden -RedirectStandardOutput "$Evidence\$Label.private.log" -RedirectStandardError "$Evidence\$Label-error.private.log"
   $receipt[$Label+'_exit']=$fix.ExitCode
   if($fix.ExitCode -ne 0){throw 'Repair command failed.'}
+  foreach($path in $permissions.Keys){
+   if((Get-Acl -LiteralPath $path).Sddl -cne $permissions[$path]){throw 'Installed permissions changed.'}
+  }
+  $receipt[$Label+'_permissions_kept']=$permissions.Count
   $afterHash=(Get-FileHash -LiteralPath $request).Hash
   if(Test-Path -LiteralPath $repairSource -PathType Leaf){
    if($afterHash -cne (Get-FileHash -LiteralPath $repairSource).Hash){throw 'Installed request helper differs from the signed repair.'}
