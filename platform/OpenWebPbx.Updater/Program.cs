@@ -120,6 +120,7 @@ builder.Services.AddSingleton(paths); builder.Services.AddSingleton(verifier);
 builder.Services.AddSingleton(NpgsqlDataSource.Create(builder.Configuration.GetConnectionString("Pbx") ?? throw new InvalidOperationException("The private instance database connection is required.")));
 builder.Services.AddSingleton<UpdateRepository>(); builder.Services.AddSingleton<DownloadClient>(); builder.Services.AddSingleton<PlatformInstaller>(); builder.Services.AddSingleton<SwitchClient>();
 var once = args.Contains("--run-once", StringComparer.Ordinal) || args.Contains("--check-once", StringComparer.Ordinal);
+if (OperatingSystem.IsWindows()) builder.Services.AddSingleton<IWindowsUpdateStorage, WindowsUpdateStorage>();
 builder.Services.AddSingleton<Worker>();
 if (!once) builder.Services.AddHostedService(services => services.GetRequiredService<Worker>());
 using var host = builder.Build();

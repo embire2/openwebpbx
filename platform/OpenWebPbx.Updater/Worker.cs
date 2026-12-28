@@ -4,7 +4,7 @@ using OpenWebPbx.Server;
 namespace OpenWebPbx.Updater;
 
 public sealed class Worker(UpdateRepository repository, UpdaterPaths paths, ReleaseVerifier verifier, DownloadClient downloads,
-    PlatformInstaller installer, SwitchClient engine, ILogger<Worker> logger, TimeProvider? time = null) : BackgroundService
+    PlatformInstaller installer, SwitchClient engine, ILogger<Worker> logger, TimeProvider? time = null, IWindowsUpdateStorage? storage = null) : BackgroundService
 {
     private readonly TimeProvider clock = time ?? TimeProvider.System;
     private UpdateCommand? command;
@@ -281,6 +281,7 @@ public sealed class Worker(UpdateRepository repository, UpdaterPaths paths, Rele
                 await Status("available", previousFailure ? "A verified update is available, but its previous installation failed. Review recovery before retrying" : "A verified update is available", installed, ct); await Finish(true, "A verified update is available", ct); return;
             }
             if (verifiedArchive is null) {
+                if (storage is not null) await storage.Check(release.Asset, null, ct);
                 Journal("downloading");
                 await Status("downloading", "Downloading the update; your phone system remains available", installed, ct);
                 verifiedArchive = await downloads.Download(release.Asset, paths.Downloads, async bytes => await Status("downloading", "Downloading and verifying the update", installed, ct, bytes), ct);
@@ -288,6 +289,7 @@ public sealed class Worker(UpdateRepository repository, UpdaterPaths paths, Rele
             var archive = verifiedArchive;
             // The currently installed helper verifies the signed feed, complete archive,
             // safe extraction and manifest before any manager/service may be stopped.
+            if (!preflightPassed && storage is not null) await storage.Check(release.Asset, archive, ct);
             var preflight = preflightPassed ? 0 : await installer.Run(archive, selectedFeed ?? paths.Feed, release.Version, true, false, ct, upgradeContext: selectedContext);
             if (preflight == 75) { Journal("waiting_calls"); await Status("waiting_calls", "The update is ready and will wait for calls to finish", installed, ct, release.Asset.Bytes); return; }
             if (preflight != 0) throw new InvalidDataException("The verified update did not pass installation checks. The current server remains available.");
@@ -309,6 +311,8 @@ public sealed class Worker(UpdateRepository repository, UpdaterPaths paths, Rele
             {
                 Journal("waiting_calls"); await Status("waiting_calls", "The update is ready and will wait for calls to finish", installed, ct, release.Asset.Bytes); return;
             }
+            // Capacity can change while waiting for approval, calls or the scheduled window.
+            if (storage is not null) await storage.Check(release.Asset, archive, ct);
             Journal("installing"); await Status("installing", "Saving a backup and installing the verified update", installed, ct, release.Asset.Bytes);
             installing = true;
             var result = await installer.Run(archive, selectedFeed ?? paths.Feed, release.Version, false, false, ct, command?.Action != "install", selectedContext);

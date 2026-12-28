@@ -74,6 +74,9 @@ try
   Check(ServerUpdateBehaviour.EffectivePolicy("windows-x64",policy)==new UpdatePolicy("download",23,3),"Windows may install without an explicit request");
   Check(ServerUpdateBehaviour.EffectivePolicy("debian13-amd64",policy)==policy,"Windows policy changed Debian behaviour");
  }
+ const long gib = 1L << 30;
+ Check(WindowsUpdateStorage.InstallationBytes(gib, gib) == 10*gib,"Windows recovery floor");
+ Check(WindowsUpdateStorage.InstallationBytes(2*gib, 8*gib) == 16*gib,"Windows delegated extractions, deployment and recovery");
  var consented = new UpdatePolicy("automatic",23,3,true);
  Check(ServerUpdateBehaviour.EffectivePolicy("windows-x64",consented)==consented,"Fresh Windows consent was ignored");
  Check(ServerUpdateBehaviour.EffectivePolicy("windows-x64",consented with { Mode="notify" }).Mode=="download","Consent bypassed the selected Windows mode");

@@ -45,12 +45,13 @@ static class WindowsServerUpdateChecks
             var repository = new UpdateRepository(data);
             var installed = Path.Combine(directory, "installation.json");
             var marker = Path.Combine(directory, "install-count");
+            var preflights = Path.Combine(directory, "preflight-count");
             var helper = Path.Combine(directory, "helper.ps1");
             var updates = Path.Combine(directory, "updates");
             void ResetVersion() => File.WriteAllText(installed, "{\"Version\":\"1.0.3\"}");
             ResetVersion();
             static string Quote(string text) => "'" + text.Replace("'", "''") + "'";
-            await File.WriteAllTextAsync(helper, "param($Archive,$FeedEnvelope,$TargetVersion,[switch]$Check,[switch]$Recover,[switch]$Automatic)\n$ErrorActionPreference='Stop'\nif([Threading.Thread]::CurrentThread.GetApartmentState() -ne [Threading.ApartmentState]::MTA){throw 'Maintenance helper must use MTA'}\nif($Check -or $Recover){exit 0}\nif($Automatic){Add-Content -LiteralPath " + Quote(marker) + " -Value automatic}\n" +
+            await File.WriteAllTextAsync(helper, "param($Archive,$FeedEnvelope,$TargetVersion,[switch]$Check,[switch]$Recover,[switch]$Automatic)\n$ErrorActionPreference='Stop'\nif([Threading.Thread]::CurrentThread.GetApartmentState() -ne [Threading.ApartmentState]::MTA){throw 'Maintenance helper must use MTA'}\nif($Check){Add-Content -LiteralPath " + Quote(preflights) + " -Value preflight}\nif($Check -or $Recover){exit 0}\nif($Automatic){Add-Content -LiteralPath " + Quote(marker) + " -Value automatic}\n" +
                 "Add-Content -LiteralPath " + Quote(marker) + " -Value installed\n" +
                 "[IO.File]::WriteAllText(" + Quote(installed) + ",('{\"Version\":\"'+$TargetVersion+'\"}'))\n" +
                 "[IO.File]::WriteAllText(" + Quote(Path.Combine(updates,"install-journal.json")) + ",' {\"state\":\"completed\"}')\n");
@@ -76,9 +77,30 @@ static class WindowsServerUpdateChecks
                 var content = feed ? corrupt ? "invalid"u8.ToArray() : envelope : bytes;
                 return new(HttpStatusCode.OK) { Content = new ByteArrayContent(content) };
             }));
-            Worker Fresh() => new(repository,paths,verifier,downloads,new PlatformInstaller(paths),new SwitchClient(configuration),NullLogger<Worker>.Instance,clock) {OneShot=true,SkipRecovery=true};
+            var storage = new StorageProbe();
+            Worker Fresh() => new(repository,paths,verifier,downloads,new PlatformInstaller(paths),new SwitchClient(configuration),NullLogger<Worker>.Instance,clock,storage) {OneShot=true,SkipRecovery=true};
             UpdateStatus Status() => UpdateJson.Read<UpdateStatus>(paths.Status);
+            void CheckRefusal(int expectedPreflights)
+            {
+                Check(Status() is {State:"error", Message:StorageProbe.Message, UpdateRequired:true, DownloadReady:false}
+                    && UpdateJson.Read<UpdateStatus>(paths.PublicStatus).Message == StorageProbe.Message,
+                    "The actionable low storage message did not reach the manager");
+                Check(paths.InstalledVersion()=="1.0.3" && !File.Exists(marker) && !File.Exists(paths.InstallJournal)
+                    && !File.Exists(paths.FailedInstall) && (File.Exists(preflights) ? File.ReadAllLines(preflights).Length : 0) == expectedPreflights,
+                    "A low storage refusal ran the installer, advanced the PBX or blocked a later retry");
+            }
             var worker=Fresh(); await worker.Initialize(default); await worker.Tick(default);
+            CheckRefusal(0);
+            Check(feeds==1 && downloadsCount==0, "The worker downloaded a package before checking free storage");
+            storage.BlockDownload=false;
+            clock.Advance(TimeSpan.FromSeconds(299)); await worker.Tick(default);
+            Check(feeds==1 && downloadsCount==0, "A storage refusal retried before the five-minute interval");
+            clock.Advance(TimeSpan.FromSeconds(1)); await worker.Tick(default);
+            CheckRefusal(0);
+            Check(feeds==2 && downloadsCount==1, "The verified archive was not checked before preflight");
+            storage.BlockArchive=false;
+            feeds=0;
+            clock.Advance(TimeSpan.FromMinutes(5)); await worker.Tick(default);
             Check(Status() is {State:"ready",UpdateRequired:true,DownloadReady:true,AvailableVersion:"1.0.4"}, "Windows default did not download and prepare a required update");
             Check(feeds==1 && downloadsCount==1 && !File.Exists(marker) && paths.InstalledVersion()=="1.0.3", "Detection stopped or installed the running version");
             clock.Advance(TimeSpan.FromSeconds(299)); await worker.Tick(default);
@@ -97,7 +119,13 @@ static class WindowsServerUpdateChecks
             Check((long)(await new NpgsqlCommand("select count(*) from v_pbx_update_commands where action='install'",db).ExecuteScalarAsync())! == 1, "Desktop installation request was duplicated");
             active=true; await worker.Tick(default);
             Check(Status().State=="waiting_calls" && !File.Exists(marker), "Installation did not wait for the active call");
-            active=false; await worker.Tick(default);
+            active=false; storage.BlockArchive=true; await worker.Tick(default);
+            CheckRefusal(1);
+            Check((long)(await new NpgsqlCommand("select count(*) from v_pbx_update_commands where action='install' and status='failed'",db).ExecuteScalarAsync())! == 1,
+                "The refused request was left pending after the storage check");
+            storage.BlockArchive=false;
+            await repository.RequestInstallation(default); await worker.Tick(default);
+            Check(downloadsCount==1, "Retry did not reuse the verified archive");
             Check(Status() is {State:"completed",UpdateRequired:false,DownloadReady:false} && paths.InstalledVersion()=="1.0.4" && File.Exists(marker), "Unattended explicit installation did not complete");
             Check(File.ReadAllLines(marker).SequenceEqual(new[]{"installed"}), "Manual Update Now outside the window was treated as automatic");
             await SetSchedule(false,hour);
@@ -127,6 +155,20 @@ static class WindowsServerUpdateChecks
             Directory.Delete(directory,true);
         }
         return count;
+    }
+    private sealed class StorageProbe : IWindowsUpdateStorage
+    {
+        public const string Message = "Free space on drive C is too low. Free storage and retry the update.";
+        public bool BlockDownload = true;
+        public bool BlockArchive = true;
+        public Task Check(ReleaseAsset asset, string? archive, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (archive != null && (!File.Exists(archive) || new FileInfo(archive).Length != asset.Bytes || Path.GetFileName(archive) != asset.Sha256 + ".archive"))
+                throw new Exception("The storage check received the wrong archive");
+            if (archive == null ? BlockDownload : BlockArchive) throw new InvalidDataException(Message);
+            return Task.CompletedTask;
+        }
     }
     private sealed class TestClock : TimeProvider
     {
