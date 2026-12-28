@@ -13,7 +13,7 @@ $trunkSnapshot = $readiness['trunks'][$key];
 $diagnosticsToken = (new token)->create('/app/pbx_setup/trunk-diagnostics.php');
 ?>
 <link rel="stylesheet" href="/app/pbx_setup/trunk-diagnostics.css?v=1">
-<script src="/app/pbx_setup/trunk-diagnostics.js?v=1" defer></script>
+<script src="/app/pbx_setup/trunk-diagnostics.js?v=2" defer></script>
 <section id="trunk-diagnostics" class="trunk-diag" data-trunk-diagnostics aria-labelledby="trunk-diag-title">
     <div class="trunk-diag-head">
         <div>

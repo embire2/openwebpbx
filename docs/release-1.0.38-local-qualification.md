@@ -10,8 +10,8 @@ The private Debian 13 amd64 candidate updates the application, Core and updater 
 
 ## Checks on isolated data
 
-- PHP passed 130 gateway and log checks, 34 readiness checks and 62 provider DNS and address checks. Fixtures covered malformed responses, wrong gateway identities, failed proxies, registration challenges, retries, recovery and secret exclusion.
-- An isolated PostgreSQL 17 cluster passed 23 system health, 13 provider evidence and 10 history checks. Additional tests exercised the actual scoped administrator reader with synthetic departments, revoked staff roles, foreign gateways, disabled trunks and placeholder credentials.
+- PHP passed 133 gateway and log checks, 34 readiness checks and 62 provider DNS and address checks. Fixtures covered malformed responses, wrong gateway identities, failed proxies, registration challenges, retries, recovery and secret exclusion.
+- An isolated PostgreSQL 17 cluster passed 23 system health, 13 provider evidence and 13 history checks. Additional tests exercised the actual scoped administrator reader with synthetic departments, revoked staff roles, foreign gateways, disabled trunks and placeholder credentials.
 - The browser test used jsdom, the PHP panel and both editor scripts. It covered CSRF renewal, saved-only input, polling, pausing, hidden tabs, access loss and safe log rendering.
 - Native checks passed for the updater, installation grants and protocol. The local test harness used a cached dependency patch level with a restore warning. The release binaries use the normal build settings.
 

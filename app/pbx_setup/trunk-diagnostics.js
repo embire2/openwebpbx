@@ -118,6 +118,8 @@
                 redirect: 'manual', headers: {Accept: 'application/json'}, body, signal: controller.signal
             });
             if ([401, 403, 404, 409].includes(response.status) || response.type === 'opaqueredirect') return stop();
+            // An expired PBX session can return the sign-in page with HTTP 200.
+            if (response.headers?.get('Content-Type')?.includes('text/html')) return stop();
             const data = await response.json();
             if (data.token && /^[0-9a-f]{64}$/.test(data.token.name) && /^[0-9a-f]{64}$/.test(data.token.hash)) {
                 token.name = data.token.name;

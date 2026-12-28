@@ -33,13 +33,15 @@ final class pbx_provider_health_evidence {
                 where gateway_uuid=($owned) and resolved_at is null");
             $statement->execute([$gateway]);
         } else {
-            $code=$code!==null&&(($code>=300 && $code<=699) || $code===908)?$code:null;
+            $code=$code!==null&&(($code>=300 && $code<=699) || in_array($code,[904,908],true))?$code:null;
+            // Local Sofia 904 is meaningful for a retry but is outside the original
+            // System Health response_code contract. Keep it in the structured log only.
             $column=$schema?',registration_events':'';
             $initial=$schema?",jsonb_build_array(jsonb_build_object('at',$at,'state',e.state,'code',e.code))":'';
             $history=$schema?",registration_events=excluded.registration_events || $tail":'';
             $statement=$db->prepare("insert into v_pbx_phone_health_provider_failures as f
                 (gateway_uuid,failure_state,response_code $column)
-                select candidate.gateway_uuid,e.state,e.code $initial from ($owned) candidate
+                select candidate.gateway_uuid,e.state,nullif(e.code,904) $initial from ($owned) candidate
                 cross join (values (?::text,?::smallint)) e(state,code)
                 on conflict (gateway_uuid) do update set
                     failure_state=case when f.resolved_at is null then f.failure_state else excluded.failure_state end,

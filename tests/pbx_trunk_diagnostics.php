@@ -127,4 +127,10 @@ $assert($report($incident,'FAIL_WAIT',$probe)['status']==='DNS lookup failed','M
 $probe['at']-=20;
 $assert($report($incident,'REGED',$probe)['status']==='Registered','Earlier manual error cannot mask recovery');
 $assert(count($report(['events'=>array_fill(0,30,$incident['events'][0])]+$incident,'REGED',$probe)['events'])===30,'Bounded log including probes');
+$pair=[['at'=>$at,'state'=>'FAIL_WAIT','code'=>null],['at'=>$at-1,'state'=>'FAILED','code'=>904]];
+$r=$report(['events'=>$pair]+$incident);
+$assert($r['response_code']===904&&str_contains($r['message'],'PBX 904')&&!str_contains($r['message'],'SIP 904'),'Separate engine challenge error from carrier SIP codes');
+$assert(count($r['events'])===2&&str_contains($r['events'][0]['message'],'challenge'),'One failure per retry');
+$pair[1]['at']=$at-15;
+$assert($report(['events'=>$pair]+$incident)['response_code']===null,'Unrelated failure cannot override a later retry');
 echo "Passed $checks SIP diagnostics checks.\n";

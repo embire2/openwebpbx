@@ -57,7 +57,7 @@ final class pbx_trunk_diagnostics {
     }
 
     private static function code(mixed $code): ?int {
-        return (is_int($code) || is_string($code)) && preg_match('/^(?:[3-6][0-9]{2}|908)$/D',(string)$code) ? (int)$code : null;
+        return (is_int($code) || is_string($code)) && preg_match('/^(?:[3-6][0-9]{2}|904|908)$/D',(string)$code) ? (int)$code : null;
     }
 
     /** A recorded episode can outlive its original failure and must never override a new registration. */
@@ -91,6 +91,7 @@ final class pbx_trunk_diagnostics {
             400 => ['SIP 400 indicates an invalid registration request.', 'Confirm the account format, From domain and Contact user with your provider.'],
             403 => ['SIP 403 indicates that registration was refused.', 'Ask your provider to check account status, authentication ID, realm and permitted source IPs.'],
             404 => ['SIP 404 indicates that the account or registration address was not found.', 'Check the registrar, account ID and domain against the provider settings.'],
+            904 => ['PBX 904 means the call engine could not match the authentication challenge. Registration did not complete.', 'Confirm the authentication ID, realm and SIP domain with your provider. Ask them to trace the authenticated REGISTER and check the account and source IP.'],
             408,504,908 => [($code===908?'PBX timeout 908':"SIP $code").' indicates that registration timed out. A timeout can occur without a reply reaching the PBX.', 'Confirm the registrar and proxy. Ask your provider to trace REGISTER traffic from the PBX public IP and check the firewall return path.'],
             423 => ['SIP 423 indicates that the registration interval is too short.', 'Set the registration expiry to at least the minimum specified by the provider.'],
             480 => ['SIP 480 indicates temporary unavailability.', 'Let the next retry run and check whether the account is available.'],
@@ -197,8 +198,11 @@ final class pbx_trunk_diagnostics {
             $events[]=['at'=>gmdate('c',$time),'tone'=>$text['tone'],'message'=>$prefix.$text['message']];
         };
         if(!$incident)return [];
-        foreach(array_slice($incident['events']??[],0,30) as $row){
+        foreach(array_slice($incident['events']??[],0,30) as $index=>$row){
             if(!is_int($row['at']??null)||!is_string($row['state']??null))continue;
+            // Sofia often emits FAILED followed immediately by a code-less FAIL_WAIT.
+            // Show one actionable failure, with the retry countdown in the live details.
+            if(self::sameAttempt($row,$incident['events'][$index+1]??null))continue;
             $add($row['at'],$row['state'],self::code($row['code']??null));
         }
         if(count($events)<30){
@@ -213,6 +217,13 @@ final class pbx_trunk_diagnostics {
         return $events;
     }
 
+    private static function sameAttempt(array $wait,mixed $failure):bool {
+        return ($wait['state']??null)==='FAIL_WAIT' && ($failure['state']??null)==='FAILED'
+            && is_int($wait['at']??null) && is_int($failure['at']??null)
+            && $wait['at']>=$failure['at'] && $wait['at']-$failure['at']<=2
+            && (!isset($wait['code'])||$wait['code']===($failure['code']??null));
+    }
+
     public static function report(array $trunk,array $gateway,callable $engine,?array $incident,?array $probe): array {
         if(($incident['gateway_uuid']??null)!==$gateway['gateway_uuid'])$incident=null;
         $events=self::log($incident);
@@ -221,6 +232,7 @@ final class pbx_trunk_diagnostics {
             // System Health intentionally retains the first code, even after the cause changes.
             $latest=strtotime($incident['last_seen']??'');
             if($recent && ($recent['at']??null)===$latest && in_array($recent['state']??'',self::FAILURES,true)){
+                if(self::sameAttempt($recent,$incident['events'][1]??null))$recent=$incident['events'][1];
                 $incident['latest_code']=self::code($recent['code']??null);
                 $incident['response_code']=null;
             }elseif(($incident['last_seen']??null)!==($incident['first_seen']??null)){

@@ -88,7 +88,10 @@ check($accept()&&$read()['events']===[]&&$accept(['State'=>'REGED']),'Legacy sch
 $db->exec(str_replace('CREATE TABLE IF NOT EXISTS','CREATE TEMPORARY TABLE IF NOT EXISTS',
     file_get_contents(__DIR__.'/../app/pbx_setup/resources/phone_health.sql')));
 check($accept(['Status'=>'408'])&&$read()['events'][0]['code']===408,'Additive upgrade');
-echo "10 registration history checks passed.\n";
+check($accept(['Status'=>'904']) && $read()['events'][0]['code']===904 && (int)$read()['response_code']===408,'Local challenge failure stays separate');
+check($accept(['State'=>'REGED'])&&$accept(['Status'=>'904'])&&$read()['response_code']===null,'Preserve System Health contract on first 904');
+check($accept(['State'=>'REGED'])&&$accept(['Status'=>'408']),'Recovery after challenge failure');
+echo "13 registration history checks passed.\n";
 
 foreach(['admin','departments','staff_access','trunk_diagnostics'] as $class)
     require_once __DIR__.'/../resources/classes/pbx_'.$class.'.php';
