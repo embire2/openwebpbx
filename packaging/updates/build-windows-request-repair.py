@@ -56,9 +56,9 @@ def main():
     now = dt.datetime.now(dt.UTC).replace(microsecond=0)
     def stamp(t):
         return t.isoformat().replace("+00:00","Z")
-    guards = {f:digest((scripts/f).read_bytes()) for f in ("Restore-Gates.ps1","UpgradeRecovery.Common.ps1")}
+    guards = {f:digest((scripts/f).read_bytes()) for f in ("Restore-Gates.ps1","UpgradeRecovery.Common.ps1","File-Security.ps1")}
     manifest = dict(schema=1, kind="windows-updater-repair", product="openwebpbx",
-                    repair_id="windows-requests-35-2", script_sha256=digest(script.read_bytes()),
+                    repair_id="windows-requests-35-3", script_sha256=digest(script.read_bytes()),
                     published_at=stamp(now), expires_at=stamp(now+dt.timedelta(days=365)),
                     native_commit=inputs["source_commit"], guards=guards, versions={})
     files = {script.name:script.read_bytes()}
@@ -75,7 +75,7 @@ def main():
             if files.setdefault(payload, data) != data:
                 raise ValueError("Conflicting repair file")
             targets.append(dict(destination=dest.replace("/","\\"), payload=payload,
-                                original=old, sha256=digest(data)))
+                                original=old, preview=prior, sha256=digest(data)))
         for name in ["desktop/OpenWebPbx.Desktop.dll","desktop/MainPage.xbf",
                      "desktop/OpenWebPbx.Desktop.pri","updater/OpenWebPbx.Updater.dll"]:
             rel = ("legacy/" if version=="1.0.29" else "") + name
