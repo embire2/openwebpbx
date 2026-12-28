@@ -6,6 +6,11 @@ on:
         description: SHA-256 of the signed repair ZIP
         type: string
         required: true
+      permissions_only:
+        description: Check synthetic Windows file permissions without installing the PBX
+        type: boolean
+        required: false
+        default: false
       probe_only:
         type: boolean
         description: Exercise the exact embedded interpreter and fixture before installation
@@ -23,7 +28,28 @@ on:
         default: false
 permissions: {}
 jobs:
+  permissions-only:
+    if: inputs.permissions_only
+    name: Synthetic repair permissions on Windows Server 2025
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - name: Compare preview and current file replacement in a temporary directory
+        shell: powershell
+        env:
+          EXPECTED_REPAIR: ${{ inputs.sha256 }}
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:GITHUB_REPOSITORY -cne 'embire2/openwebpbx' -or $env:GITHUB_REF_NAME -cne 'windows-update-queue-qa-20261228' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted'){throw 'Unexpected qualification dispatch.'}
+          $dir=Join-Path $env:RUNNER_TEMP ('ow-acl-'+[Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          $probe=Join-Path $dir 'probe.ps1'
+          curl.exe --fail --silent --show-error --retry 3 --output $probe "https://raw.githubusercontent.com/embire2/openwebpbx/$env:GITHUB_SHA/tests/windows135-qualification/windows-repair-permissions.ps1"
+          if($LASTEXITCODE -or (Get-FileHash -LiteralPath $probe).Hash -ine 'f120d62aaeb3fed063e8e7c768c69c1ece891ca8d7d08d212e7ea886f1e7c91d'){throw 'Public probe checksum failed.'}
+          & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -Mta -ExecutionPolicy Bypass -File $probe
+          if($LASTEXITCODE){throw 'Synthetic permissions checks failed.'}
   public-request:
+    if: '!inputs.permissions_only'
     strategy:
       fail-fast: false
       matrix:
