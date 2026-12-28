@@ -162,7 +162,7 @@ try {
   if($queue -cin @('pending','running','failed','completed')){$receipt.command=$queue}
   return $queue
  }
- if(!$standalone){
+ if(!$standalone -and $env:OWPBX_QA_AUTOMATIC -ine 'true'){
  $receipt.phase='waiting for public automatic download';Save-Receipt
  $deadline=(Get-Date).AddMinutes(16)
  do{
@@ -288,6 +288,8 @@ try {
  $runAutomatic=$env:OWPBX_QA_AUTOMATIC -ieq 'true'
  $receipt.automatic=$runAutomatic
  if($runAutomatic){
+  . (Join-Path $payload 'Web-Readiness.ps1')
+  if(!(Test-OpenWebTrustedLogin $realm $port)){throw 'Local HTTPS login did not reach readiness.'}
   $receipt.phase='verify automatic installation requires explicit consent';Save-Receipt
   $policySql="select mode,windows_auto_consent,maintenance_hour,maintenance_duration from v_pbx_update_policies where scope_key='instance'"
   $previousPolicy=Query $policySql
@@ -345,6 +347,11 @@ try {
   if(!$receipt.finalized){Start-Sleep -Seconds 5}
  }until($receipt.finalized)
  if($txn.state -cne 'completed' -or $txn.previous_version -cne '1.0.29' -or $txn.version -cne '1.0.35' -or !(Test-Path (Join-Path $txn.backup_path 'complete.json'))){throw 'Sealed recovery point missing.'}
+ if($runAutomatic){
+  $archivePath=Join-Path $updates ('downloads\'+$env:RELEASE_SHA256+'.archive')
+  if((Get-Item $archivePath).Length -ne 645893814 -or (Get-FileHash $archivePath).Hash.ToLowerInvariant() -cne $env:RELEASE_SHA256){throw 'Public download mismatch.'}
+  $receipt.upgrade_sha256=$env:RELEASE_SHA256
+ }
  $receipt.completed_sealed_backup=$true
  $receipt.phase='waiting for service-selected updater';Save-Receipt
  $deadline=(Get-Date).AddSeconds(150)
@@ -425,6 +432,9 @@ try {
  $receipt.phase='passed';$receipt.completed=[DateTimeOffset]::UtcNow.ToString('o');Save-Receipt
 } catch {
  $failure=$_
+ if(Test-Path -LiteralPath (Join-Path $Evidence 'form.safe.json')){
+  $receipt.form=Read-Status (Join-Path $Evidence 'form.safe.json')
+ }
  $receipt.failure_type=$_.Exception.GetType().Name
  $receipt.failure_line=[int]$_.InvocationInfo.ScriptLineNumber
  $receipt.stack_lines=@([regex]::Matches([string]$failure.ScriptStackTrace,'(?i)windows-upgrade\.ps1: line (\d{1,5})')|ForEach-Object {[int]$_.Groups[1].Value}|Select-Object -Unique -First 10)

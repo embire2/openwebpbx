@@ -13,6 +13,21 @@ origin, file, *schedule_test = sys.argv[1:]
 parsed = urlsplit(origin)
 assert parsed.hostname == 'openwebpbx-qa135.invalid' and parsed.port == 18443
 
+def stage_failure(kind, value, trace):
+    # Keep customer-style inputs and server output out of the receipt.
+    lines=[]
+    while trace:
+        if trace.tb_frame.f_code.co_filename == __file__:
+            lines.append(trace.tb_lineno)
+        trace=trace.tb_next
+    failure={'lines':lines,'status':int(globals().get('status',0)),
+             'type':kind.__name__ if kind in (KeyError,AssertionError,ValueError,TypeError,TimeoutError,IndexError,PermissionError,ConnectionError,ssl.SSLError) else 'other'}
+    for key in ('page','reply'):
+        text=globals().get(key,'')
+        failure[key]=[word for word in ('Software Updates','Confirm automatic installation','Server update settings saved','form expired','Access denied','windows_auto_consent','save_instance','data-update-status','contact','not ready','Registration required') if word in text]
+    Path(file).with_name('form.safe.json').write_text(json.dumps(failure))
+sys.excepthook=stage_failure
+
 class LoginForm(HTMLParser):
     def __init__(self, html):
         super().__init__()
@@ -95,7 +110,8 @@ if schedule_test:
     fields.update(mode='automatic', maintenance_hour=hour, maintenance_duration='5')
     if step=='approve':
         fields['windows_auto_consent']='1'
-    status,reply=request('/app/pbx_updates/index.php',fields)
+    opener.addheaders=[('Referer', origin + '/app/pbx_updates/'), ('Origin', origin)]
+    status,reply=request('/app/pbx_updates/',fields)
     if step=='reject':
         assert status==400 and 'Confirm automatic installation for this Windows server.' in reply
     else:
