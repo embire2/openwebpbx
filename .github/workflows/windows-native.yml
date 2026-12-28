@@ -1,17 +1,23 @@
-name: Windows public update request qualification
+name: Windows updater repair qualification
 on:
   workflow_dispatch:
+    inputs:
+      sha256:
+        description: SHA-256 of the signed repair ZIP
+        type: string
+        required: true
 permissions:
   contents: read
 jobs:
   public-request:
-    name: Verify 1.0.29 desktop request with the public 1.0.35 worker path
+    name: Verify repair on 1.0.29 and 1.0.35 across the installed update path
     runs-on: windows-2025
     timeout-minutes: 75
     defaults:
       run:
         shell: pwsh
     env:
+      REPAIR_SHA256: ${{ inputs.sha256 }}
       PREVIOUS_SHA256: 'f3683b91832a1ff3d62c12174c0c1684979868313f97aa2850f9771c06bd2608'
       RELEASE_SHA256: 'e49310c65b1e114b32f21f710c57f3d76824068b6a102890d7f194f9d1bd3ebc'
     steps:
@@ -29,20 +35,33 @@ jobs:
           if($LASTEXITCODE -or (Get-Item $archive).Length -ne 643902920 -or (Get-FileHash $archive).Hash.ToLowerInvariant() -cne $env:PREVIOUS_SHA256){throw 'Public 1.0.29 release checksum failed.'}
           "OWPBX_QA_ARCHIVE=$archive" >> $env:GITHUB_ENV
           "OWPBX_QA_EVIDENCE=$evidence" >> $env:GITHUB_ENV
-      - name: Install on a clean server and request the update with the manager open
+      - name: Download only the pinned repair archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:REPAIR_SHA256 -notmatch '\A[a-fA-F0-9]{64}\z'){throw 'A SHA-256 digest is required.'}
+          $tag='windows-updater-repair-v1.0.35-1'
+          $name='openwebpbx-windows-updater-repair-1.0.35-1.zip'
+          $repair=Join-Path $env:RUNNER_TEMP $name
+          gh release download $tag --repo embire2/openwebpbx --pattern $name --dir $env:RUNNER_TEMP *> (Join-Path $env:RUNNER_TEMP 'download.private.log')
+          if($LASTEXITCODE -or !(Test-Path -LiteralPath $repair)){throw 'Repair archive unavailable to the read-only runner.'}
+          if((Get-FileHash -LiteralPath $repair -Algorithm SHA256).Hash -ine $env:REPAIR_SHA256){throw 'Repair archive checksum failed.'}
+          "OWPBX_QA_REPAIR=$repair" >> $env:GITHUB_ENV
+      - name: Install, repair, request the signed update with the manager open, and repair again
         run: |
           $ErrorActionPreference = 'Stop'
           $nativeLog=Join-Path $env:RUNNER_TEMP 'queue-test.private.log'
-          powershell.exe -NoProfile -NonInteractive -Mta -ExecutionPolicy Bypass -File tests/windows135-qualification/windows-upgrade.ps1 -Archive $env:OWPBX_QA_ARCHIVE -Evidence $env:OWPBX_QA_EVIDENCE -SHA256 $env:PREVIOUS_SHA256 *> $nativeLog
+          powershell.exe -NoProfile -NonInteractive -Mta -ExecutionPolicy Bypass -File tests/windows135-qualification/windows-upgrade.ps1 -Archive $env:OWPBX_QA_ARCHIVE -Evidence $env:OWPBX_QA_EVIDENCE -SHA256 $env:PREVIOUS_SHA256 -RepairArchive $env:OWPBX_QA_REPAIR *> $nativeLog
           $exit=$LASTEXITCODE
           $proof=Get-Content -LiteralPath "$env:OWPBX_QA_EVIDENCE/upgrade.safe.json" -Raw | ConvertFrom-Json
           $proof | ConvertTo-Json -Depth 5
-          if($exit -or $proof.phase -cne 'passed' -or !$proof.completed_sealed_backup -or !$proof.manager_running_at_request -or !$proof.ordinary_authenticated_updates -or $proof.upgrade_sha256 -cne $env:RELEASE_SHA256){throw 'The installed Windows request path failed. See the sanitized receipt.'}
+          if($exit -or $proof.phase -cne 'passed' -or !$proof.repair29_verified -or !$proof.repair35_verified -or !$proof.repair35_idempotent -or !$proof.completed_sealed_backup -or !$proof.manager_running_at_request -or !$proof.ordinary_authenticated_updates -or $proof.upgrade_sha256 -cne $env:RELEASE_SHA256){throw 'The installed Windows request path failed. See the sanitized receipt.'}
       - name: Retain the sanitized receipt
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: windows-1.0.29-public-queue
+          name: windows-updater-repair-1.0.35-1
           path: ${{ runner.temp }}/openweb-queue-receipts/upgrade.safe.json
           if-no-files-found: warn
           retention-days: 14

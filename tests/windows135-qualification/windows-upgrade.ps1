@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Archive,[Parameter(Mandatory)][string]$Evidence,[Parameter(Mandatory)][string]$SHA256)
+param([Parameter(Mandatory)][string]$Archive,[Parameter(Mandatory)][string]$Evidence,[Parameter(Mandatory)][string]$SHA256,[Parameter(Mandatory)][string]$RepairArchive)
 $ErrorActionPreference='Stop'
 if($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:GITHUB_REF_NAME -cne 'windows-update-queue-qa-20261228'){throw 'Disposable queue qualification runner required.'}
 $ProgressPreference='SilentlyContinue'
@@ -10,6 +10,9 @@ $started=[DateTimeOffset]::UtcNow
 $installerLog=Join-Path $Evidence 'install.private.log'
 $final=Join-Path $Evidence 'upgrade.safe.json'
 if($PSVersionTable.PSEdition -ne 'Desktop' -or [Threading.Thread]::CurrentThread.GetApartmentState() -ne 'MTA') {throw 'Use native Windows PowerShell in the documented MTA mode.'}
+$actor=[Security.Principal.WindowsIdentity]::GetCurrent()
+if(!([Security.Principal.WindowsPrincipal]::new($actor)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){throw 'An elevated runner is required.'}
+if($env:REPAIR_SHA256 -notmatch '\A[a-fA-F0-9]{64}\z' -or (Get-FileHash -LiteralPath $RepairArchive -Algorithm SHA256).Hash -ine $env:REPAIR_SHA256){throw 'Repair archive checksum failed.'}
 $os=Get-CimInstance Win32_OperatingSystem
 $edition=(Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -Name InstallationType).InstallationType
 if($os.ProductType -eq 1 -or $os.Caption -notmatch 'Windows Server 2025' -or $edition -cne 'Server' -or ![Environment]::Is64BitOperatingSystem){throw 'Actual supported Windows Server 2025 x64 Desktop Experience is required.'}
@@ -25,7 +28,7 @@ $vc=Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC
 $iisWasInstalled=(Get-WindowsFeature -Name Web-Server).Installed
 Assert-CleanPBX
 if((Get-FileHash -LiteralPath $Archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne $SHA256){throw 'Installer bytes differ from the frozen package.'}
-$receipt=[ordered]@{version=$version;phase='baseline';windows=$os.Caption;build=$os.BuildNumber;installation_type=$edition;system_drive_bytes_free=$free;windows_iis_preinstalled=[bool]$iisWasInstalled;vc_runtime_before=([string]$vc.Version);earlier_pbx_absent=$true;earlier_pbx_services_absent=$true;database_port_clear=$true;archive_sha256=$SHA256;scope='clean GitHub Windows Server 2025 runner; signed 1.0.29 to 1.0.35 installed helper and operator rollback on local certificates with synthetic data'}
+$receipt=[ordered]@{version=$version;phase='baseline';windows=$os.Caption;build=$os.BuildNumber;installation_type=$edition;system_drive_bytes_free=$free;windows_iis_preinstalled=[bool]$iisWasInstalled;vc_runtime_before=([string]$vc.Version);earlier_pbx_absent=$true;earlier_pbx_services_absent=$true;database_port_clear=$true;archive_sha256=$SHA256;scope='clean GitHub Windows Server 2025 runner; repair 1.0.29, installed public update to 1.0.35 and repeatable repair on local certificates with synthetic data'}
 function Save-Receipt {
  $receipt | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $final -Encoding UTF8
  Write-Host ('Windows signed upgrade qualification: '+$receipt.phase)
@@ -167,10 +170,52 @@ try {
  $asset=Join-Path "$updates\downloads" ($env:RELEASE_SHA256+'.archive')
  if((Get-Item $asset).Length -ne 645893814 -or (Get-FileHash $asset).Hash.ToLowerInvariant() -cne $env:RELEASE_SHA256){throw 'Unexpected public archive.'}
  $receipt.upgrade_sha256=$env:RELEASE_SHA256
+ $receipt.phase='verify repair payload';Save-Receipt
+ $receipt.repair_sha256=$env:REPAIR_SHA256.ToLowerInvariant()
+ $repairDir='C:\OW35QA\repair'
+ New-Item -ItemType Directory -Path $repairDir | Out-Null
+ & tar.exe -xf $RepairArchive -C $repairDir
+ if($LASTEXITCODE){throw 'Could not extract the verified repair package.'}
+ $entries=@(Get-ChildItem -LiteralPath $repairDir -Filter 'Repair-WindowsUpdates.ps1' -File -Recurse)
+ if($entries.Count -ne 1){throw 'Unexpected repair entry point.'}
+ $repairScript=$entries[0].FullName
+ $repairWorkingDirectory=$entries[0].DirectoryName
+ $repairSource=Join-Path $repairWorkingDirectory 'Request-ServerUpdate.ps1'
+ $request="$tools\Request-ServerUpdate.ps1"
+ $original=(Get-FileHash -LiteralPath "$payload\Request-ServerUpdate.ps1").Hash
+ if((Get-FileHash -LiteralPath $request).Hash -cne $original){throw 'Baseline request helper changed.'}
+ function Invoke-RepairCheck([string]$Label,[string]$ExpectedVersion,[switch]$Repeat) {
+  $receipt.phase=$Label
+  Save-Receipt
+  $meta=Read-Status "$state\installation.json"
+  if(!$meta.Completed -or $meta.Version -cne $ExpectedVersion -or $meta.DomainName -cne $realm){throw 'Wrong installation before repair.'}
+  $beforeHash=(Get-FileHash -LiteralPath $request).Hash
+  $exe="$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+  $arguments=@('-Mta','-NoProfile','-ExecutionPolicy','Bypass','-File',('"'+$repairScript+'"'))
+  $fix=Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory $repairWorkingDirectory -Wait -PassThru -WindowStyle Hidden -RedirectStandardOutput "$Evidence\$Label.private.log" -RedirectStandardError "$Evidence\$Label-error.private.log"
+  $receipt[$Label+'_exit']=$fix.ExitCode
+  if($fix.ExitCode -ne 0){throw 'Repair command failed.'}
+  $afterHash=(Get-FileHash -LiteralPath $request).Hash
+  if(Test-Path -LiteralPath $repairSource -PathType Leaf){
+   if($afterHash -cne (Get-FileHash -LiteralPath $repairSource).Hash){throw 'Installed request helper differs from the signed repair.'}
+  }elseif($Label -eq 'repair29' -and $afterHash -ceq $original){throw 'Request helper did not change.'}
+  if($Repeat -and $beforeHash -cne $afterHash){throw 'Repeat repair changed the helper.'}
+  if($Label -eq 'repair35' -and !(Test-Path -LiteralPath $repairSource) -and $afterHash -cne $receipt.repair29_sha256 -and $afterHash -ceq $beforeHash){throw 'Missing repair on the newer helper.'}
+  $receipt[$Label+'_sha256']=$afterHash
+  $receipt[$Label+'_changed']=($beforeHash -cne $afterHash)
+  $meta=Read-Status "$state\installation.json"
+  if(!$meta.Completed -or $meta.Version -cne $ExpectedVersion){throw 'Repair changed the installed version.'}
+  if(@(Get-Service -Name $serviceNames|Where-Object Status -ne 'Running').Count -or (Invoke-RestMethod 'http://127.0.0.1:8087/health' -TimeoutSec 10).version -cne $ExpectedVersion){throw 'Repair left a service unavailable.'}
+  Verify-Kept $Label
+  $receipt[$Label+'_verified']=$true
+  Save-Receipt
+ }
+ Invoke-RepairCheck 'repair29' '1.0.29'
  $priorProcess=(Get-CimInstance Win32_Service -Filter "Name='OpenWebPBXUpdater'").ProcessId
  if((Read-Queue)){throw 'An unexpected installation was already requested.'}
  $receipt.phase='starting installed manager';Save-Receipt
  $desktop="$root\desktop\OpenWebPbx.Desktop.exe"
+ $launchTime=[DateTime]::UtcNow
  $app=Start-Process -FilePath $desktop -WorkingDirectory "$root\desktop" -PassThru
  Start-Sleep -Seconds 12
  $app.Refresh()
@@ -178,8 +223,7 @@ try {
  $receipt.manager_window=[bool]$app.MainWindowHandle
  if(!$receipt.manager_running_at_request){throw 'Manager launch failed.'}
  $receipt.phase='elevated desktop request';Save-Receipt
- $request="$tools\Request-ServerUpdate.ps1"
- if((Get-FileHash $request).Hash -cne (Get-FileHash "$payload\Request-ServerUpdate.ps1").Hash){throw 'Request helper changed.'}
+ if((Get-FileHash -LiteralPath $request).Hash -cne $receipt.repair29_sha256){throw 'The repaired helper changed before the desktop request.'}
  # This GitHub-hosted test user already has the elevated token. Exercise the command after UAC approval.
  $proc=Start-Process -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',$request) -WorkingDirectory "$root\desktop" -Wait -PassThru -WindowStyle Hidden -RedirectStandardOutput "$Evidence\request.private.log" -RedirectStandardError "$Evidence\request-error.private.log"
  $receipt.request_exit=$proc.ExitCode
@@ -207,6 +251,29 @@ try {
  $receipt.phase='verify migration'
  Verify-Kept 'upgrade'
  $version='1.0.35'
+ $receipt.phase='check for restarted test manager';Save-Receipt
+ $receipt.test_manager_closed=0
+ foreach($candidate in @(Get-CimInstance Win32_Process -Filter "Name='OpenWebPbx.Desktop.exe'")){
+  if($candidate.ExecutablePath -ine $desktop){continue}
+  $owner=Invoke-CimMethod -InputObject $candidate -MethodName GetOwnerSid
+  $instance=Get-Process -Id $candidate.ProcessId -ErrorAction SilentlyContinue
+  if(!$instance){continue}
+  if($owner.ReturnValue -ne 0 -or $owner.Sid -cne $actor.User.Value -or $instance.Path -ine $desktop -or $instance.SessionId -ne [Diagnostics.Process]::GetCurrentProcess().SessionId -or $instance.StartTime.ToUniversalTime() -lt $launchTime){throw 'Refusing to close an unrelated manager.'}
+  if(!$instance.HasExited){
+   $null=$instance.CloseMainWindow()
+   if(!$instance.WaitForExit(5000)){Stop-Process -InputObject $instance -Force -ErrorAction Stop}
+   if(!$instance.WaitForExit(10000)){throw 'Test manager did not exit.'}
+   $receipt.test_manager_closed++
+  }
+ }
+ Invoke-RepairCheck 'repair35' '1.0.35'
+ Invoke-RepairCheck 'repeat35' '1.0.35' -Repeat
+ $receipt.repair35_idempotent=($receipt.repeat35_verified -and !$receipt.repeat35_changed)
+ if((Read-Queue) -cne 'completed'){throw 'Repair changed the completed command.'}
+ $sealed=Read-Status $journal
+ if($sealed.state -cne 'completed' -or $sealed.backup_path -cne $txn.backup_path -or !(Test-Path (Join-Path $sealed.backup_path 'complete.json'))){throw 'Repair changed the recovery point.'}
+ $receipt.sealed_backup_preserved=$true
+ $receipt.phase='verify repaired 1.0.35';Save-Receipt
  $metadata=Get-Content "$state\meet-proxy.json" -Raw|ConvertFrom-Json
  if(!$metadata.Complete -or $metadata.WebConfigHash -cne (Get-FileHash "$root\web\web.config").Hash){throw 'Meeting proxy ledger mismatch.'}
  if((Query "select to_regclass('v_pbx_vc_recording_deliveries') is not null") -cne 't'){throw 'Recording schema was not migrated.'}
@@ -257,16 +324,20 @@ try {
  if(!$webPassed){throw 'Authenticated HTTPS failed.'}
  $receipt.phase='passed';$receipt.completed=[DateTimeOffset]::UtcNow.ToString('o');Save-Receipt
 } catch {
+ $failure=$_
  $receipt.failure_type=$_.Exception.GetType().Name
  $receipt.failure_line=[int]$_.InvocationInfo.ScriptLineNumber
+ $receipt.stack_lines=@([regex]::Matches([string]$failure.ScriptStackTrace,'(?i)windows-upgrade\.ps1: line (\d{1,5})')|ForEach-Object {[int]$_.Groups[1].Value}|Select-Object -Unique -First 10)
  try{
   Update-Summary
   $recent=@(Get-ChildItem -LiteralPath "$updates\logs" -File -Filter 'install-*.log' | Sort-Object LastWriteTimeUtc -Descending|Select-Object -First 1)
-  $trace=''
-  if($recent.Count){$trace=[string](Get-Content -LiteralPath $recent[0].FullName -Raw)}
-  if(Test-Path "$Evidence\request-error.private.log"){$trace+=[string](Get-Content "$Evidence\request-error.private.log" -Raw)}
-  $receipt.markers=@('preflight','Using the verified release installer','Saving a private backup','Backup complete','not accepted','could not be queued','manager could not','manager did not','close it','sharing violation','space','execution policy','access is denied','prior version','failed','administrator access','updater executable','restore','timed out'|Where-Object {$trace -like "*$_*"})
-  $receipt.locations=@([regex]::Matches($trace,'(?i)(?:Request-ServerUpdate|Upgrade-OpenWebPBX|UpgradeRecovery.Common)\.ps1[: ]+(?:line )?\d{1,5}')|ForEach-Object {$_.Value}|Select-Object -Unique -First 8)
+  $trace=[string]$failure.ScriptStackTrace+[Environment]::NewLine+[string]$failure.Exception.Message
+  foreach($file in @(Get-ChildItem -LiteralPath $Evidence -File -Filter '*.private.log' | Where-Object {$_.Name -match '^(repair29|repair35|repeat35|request)(-error)?\.private\.log$'})){
+   $trace+=[Environment]::NewLine+[string](Get-Content -LiteralPath $file.FullName -Raw)
+  }
+  if($recent.Count){$trace+=[string](Get-Content -LiteralPath $recent[0].FullName -Raw)}
+  $receipt.markers=@('already','verification','verified','state','protected','trusted','signature check','mismatch','differ','directory','file','checksum failed','refused','operator','invalid metadata','install path','update command','already repaired','preflight','Using the verified release installer','Saving a private backup','Backup complete','not accepted','could not be queued','manager could not','manager did not','close it','sharing violation','space','execution policy','access is denied','prior version','failed','administrator access','updater executable','restore','timed out','in progress','in use','locked','pending','already installed','idempotent','signature','checksum','invalid','metadata','repair','manifest','hash','unsupported','unknown','reparse','permission','not running','cannot bind','not recognized','exception','cannot find','denied','parsererror'|Where-Object {$trace -like "*$_*"})
+  $receipt.locations=@([regex]::Matches($trace,'(?i)(?:Repair-WindowsUpdates|Request-ServerUpdate|Upgrade-OpenWebPBX|UpgradeRecovery\.Common|windows-upgrade)\.ps1[: ]+(?:line )?\d{1,5}')|ForEach-Object {$_.Value}|Select-Object -Unique -First 8)
  }catch{}
  Save-Receipt
  throw 'Queue qualification failed. Review sanitized status.'
