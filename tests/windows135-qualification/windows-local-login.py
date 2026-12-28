@@ -17,7 +17,7 @@ def stage_failure(kind, value, trace):
     # Keep customer-style inputs and server output out of the receipt.
     lines=[]
     while trace:
-        if trace.tb_frame.f_code.co_filename == __file__:
+        if trace.tb_frame.f_code.co_filename == stage_failure.__code__.co_filename:
             lines.append(trace.tb_lineno)
         trace=trace.tb_next
     failure={'lines':lines,'status':int(globals().get('status',0)),
