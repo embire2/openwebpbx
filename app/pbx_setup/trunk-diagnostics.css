@@ -1,0 +1,91 @@
+.trunk-diag {
+    --diag-border: var(--openweb-line, #dce5f2);
+    --diag-fill: var(--openweb-hover, #f5f8fc);
+    --diag-alert: #ac273d;
+    --diag-good: #19684e;
+    --diag-warn: #815614;
+    margin: 0 0 24px;
+    padding: 18px;
+    border: 1px solid var(--diag-border);
+    border-radius: 10px;
+    overflow-wrap: anywhere;
+}
+html[data-theme="dark"] .trunk-diag {
+    --diag-alert: #ff92a8;
+    --diag-good: #6bd5af;
+    --diag-warn: #f3c984;
+}
+.trunk-diag-head, .trunk-diag-line, .trunk-diag form {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.trunk-diag-head, .trunk-diag-line { justify-content: space-between; }
+.trunk-diag-head h3 { margin: 0; font-size: 13px; color: var(--setup-muted); }
+.trunk-diag-name { display: block; font-size: 18px; margin-top: 3px; }
+.trunk-diag form { margin: 0; }
+.trunk-diag .setup-button { min-height: 36px; padding: 8px 12px; }
+.trunk-diag-result {
+    background: var(--diag-fill);
+    border-radius: 7px;
+    padding: 14px;
+    margin-top: 14px;
+}
+.trunk-diag [data-trunk-sync], .trunk-diag summary span, .trunk-diag time {
+    color: var(--setup-muted);
+    font-size: 12px;
+    font-weight: normal;
+    font-variant-numeric: tabular-nums;
+}
+.trunk-diag [data-trunk-sync].live::before {
+    display: inline-block;
+    margin-right: 6px;
+    width: 7px;
+    height: 7px;
+    background: #2699e4;
+    border-radius: 50%;
+    content: "";
+}
+.trunk-diag .trunk-status.error {
+    color: var(--diag-alert);
+    background: #d9315210;
+    border-color: #d931523d;
+}
+.trunk-diag .trunk-diag-result p { color: inherit; margin: 9px 0 0; }
+.trunk-diag .trunk-diag-result p strong { margin-right: 5px; }
+.trunk-diag [data-trunk-notice] { color: var(--diag-warn); }
+.trunk-diag dl {
+    display: grid;
+    gap: 12px 18px;
+    grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+    border-top: 1px solid var(--diag-border);
+    margin: 13px 0 0;
+    padding-top: 12px;
+}
+.trunk-diag dt { font-size: 12px; font-weight: normal; color: var(--setup-muted); }
+.trunk-diag dd { margin: 4px 0 0; font-size: 13px; font-weight: 600; }
+.trunk-diag summary { margin-top: 16px; font-weight: 600; cursor: pointer; }
+.trunk-diag summary span { margin-left: 8px; }
+.trunk-diag ol { list-style: none; margin: 10px 0 0; padding: 0; overflow-y: auto; max-height: 185px; }
+.trunk-diag li {
+    display: grid;
+    grid-template-columns: 145px 60px 1fr;
+    gap: 8px 12px;
+    align-items: baseline;
+    font-size: 13px;
+    line-height: 1.5;
+    padding: 9px 0;
+    border-top: 1px solid var(--diag-border);
+}
+.trunk-diag li .error { color: var(--diag-alert); }
+.trunk-diag .trunk-status.warning, .trunk-diag li .warning { color: var(--diag-warn); }
+.trunk-diag .trunk-status.success, .trunk-diag li .success { color: var(--diag-good); }
+@media (max-width: 700px) {
+    .trunk-diag { padding: 12px; }
+    .trunk-diag form { width: 100%; }
+    .trunk-diag .setup-button { flex: 1 1 auto; }
+    .trunk-diag summary span { display: block; margin: 4px 0; }
+    .trunk-diag li { grid-template-columns: 1fr auto; }
+    .trunk-diag li span { grid-column: 1 / -1; }
+}

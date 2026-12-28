@@ -77,9 +77,11 @@ off also turns its incoming numbers off. Recheck both lists after a change.
 
 ## Understand readiness results
 
-**Check provider** checks DNS and, for TCP/TLS, the connection or certificate.
-It sends no SIP registration or call; UDP results explain that signalling has
-not been tested. The provider status reads the running PBX separately.
+On private Debian 1.0.38, open [SIP trunk diagnostics](trunk-diagnostics.md)
+in the saved Voice & Chat editor for the current registration status and event log.
+Use **Check now** (**Check provider** on earlier versions) for DNS and eligible
+TCP or TLS checks. The check sends no SIP registration or call. For UDP, follow
+the running PBX’s status.
 
 - **Off** means the provider is intentionally disabled.
 - **Registered** means REGISTER succeeded. Calls and audio still need tests.

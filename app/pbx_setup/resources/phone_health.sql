@@ -43,3 +43,6 @@ CREATE TABLE IF NOT EXISTS v_pbx_phone_health_provider_failures (
  last_seen timestamptz NOT NULL DEFAULT now(),
  resolved_at timestamptz
 );
+-- The original incident retains its first cause. Keep recent retries and recoveries separately.
+ALTER TABLE v_pbx_phone_health_provider_failures
+ ADD COLUMN IF NOT EXISTS registration_events jsonb NOT NULL DEFAULT '[]'::jsonb;

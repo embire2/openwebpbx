@@ -2,6 +2,12 @@
 
 The [Windows updater repair](windows-updater-repair-1.0.35.md) applies to the Windows 1.0.29 and 1.0.35 manager, service, upgrade helper and Software Updates page. It leaves the Windows application version and the Debian feature backlog below unchanged.
 
+## Private Debian 1.0.38 · Admin 1.0.24
+
+| ID | Private Debian workflow | Windows acceptance still needed |
+| --- | --- | --- |
+| D38-01 | [Voice & Chat trunk diagnostics](trunk-diagnostics.md) show live registration, suggested actions and redacted events for the saved trunk. A separate manual check verifies DNS and eligible TCP or TLS connections. | Verify scoped access and PBX changes in IIS, Windows gateway status and event capture, redaction, network checks and preservation of unsaved edits. Confirm actual carrier calls and two-way audio separately. |
+
 ## Debian 1.0.37 · Admin 1.0.24
 
 The [complete Debian installer](release-1.0.37-qualification.md) includes the 1.0.36 work below and the following changes. Windows Server 1.0.35 retains its separate package and signed path. Verify Windows update recovery independently of Debian feature tests.

@@ -52,10 +52,20 @@ $ready=new provider_dns_readiness_fixture;$ready->dns=new provider_dns_fixture;
 foreach(['tcp'=>'_sip._tcp.','tls'=>'_sips._tcp.'] as $transport=>$prefix){
     $service=$prefix.'service.invalid';$ready->dns->records=[$service.':'.DNS_SRV=>[$srv($service,'edge.invalid',5075)],'edge.invalid:'.$type=>[$a('edge.invalid','8.8.8.8')]];
     $result=$ready->checkProvider(['host'=>'service.invalid','port'=>$transport==='tls'?5061:5060,'provider_port_auto'=>true,'transport'=>$transport]);
-    $check($result['dns']==='Found'&&$result['connection']==='Not checked'&&$ready->attempts===[]&&str_contains($result['message'],'two-way audio'),'SRV service was probed at a guessed port or reported connected');
+    $check($result['dns']==='Found'&&$result['connection']==='Live gateway'&&$ready->attempts===[]&&str_contains($result['message'],'two-way audio'),'SRV service was probed at a guessed port or reported connected');
 }
 $ready->dns->records=['server.invalid:'.$type=>[$a('server.invalid','8.8.8.8')],'out.invalid:'.$type=>[$a('out.invalid','1.1.1.1')]];
-foreach(['register_proxy','outbound_proxy'] as $proxy){$result=$ready->checkProvider(['host'=>'server.invalid','port'=>5061,'transport'=>'tls',$proxy=>'out.invalid:5075']);$check($result['dns']==='Found'&&$result['connection']==='Not checked'&&$ready->attempts===[],'Proxy address was probed with the primary server port or TLS name');}
+foreach(['register_proxy','outbound_proxy'] as $proxy){$result=$ready->checkProvider(['host'=>'server.invalid','port'=>5061,'transport'=>'tls',$proxy=>'out.invalid:5075']);$check($result['dns']==='Found'&&$result['connection']==='Live gateway'&&$ready->attempts===[],'Proxy address was probed with the primary server port or TLS name');}
+$targets=['host'=>'server.invalid','port'=>5061,'transport'=>'tls','register_proxy'=>'out.invalid:5075','outbound_proxy'=>'out.invalid:5075'];
+$result=$ready->checkProvider($targets);
+$check($result['target_count']===3 && $result['resolved_count']===3 && $result['address_count']===2 && $result['attempt_count']===0,'Proxy counts include duplicate IPs or an active probe');
+foreach (['host'=>'Provider server','register_proxy'=>'Registration proxy','outbound_proxy'=>'Outbound proxy'] as $field=>$label) {
+    $result=$ready->checkProvider([$field=>'missing.invalid']+$targets);
+    $check($result['dns']==='Failed' && $result['failed_target']===$label && $result['connection']==='Blocked by DNS' && $result['resolved_count']===2 && $ready->attempts===[], 'A missing provider endpoint was masked by another DNS result');
+    $check(!str_contains(json_encode($result),'.invalid') && !str_contains(json_encode($result),'8.8.8.8'),'Provider identity leaked');
+}
+$result=$ready->checkProvider(['register_proxy'=>'malformed@secret.invalid']+$targets);
+$check($result['failed_target']==='Registration proxy' && !str_contains(json_encode($result),'secret') && $ready->attempts===[],'Invalid saved proxy hidden or exposed');
 $result=$ready->checkProvider(['host'=>'server.invalid','port'=>5090,'transport'=>'tls']);
 $check($result['connection']==='TLS verified'&&$ready->attempts===[['8.8.8.8',5090,'tls','server.invalid']],'Legacy explicit primary endpoint check changed');
 $ready->attempts=[];$ready->dns->records=[];$result=$ready->checkProvider(['host'=>'service.invalid','port'=>5061,'transport'=>'tls','provider_port_auto'=>true]);

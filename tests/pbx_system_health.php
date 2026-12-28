@@ -70,3 +70,68 @@ $next=pbx_provider_health_evidence::forDomain($db,$one)[$gateway];
 check((int)$next['response_code']===908 && $next['resolved_at']===null,'New episode state');
 check(!isset($next['Phrase']) && !isset($next['phrase']),'Provider text excluded');
 echo "13 provider evidence checks passed in private PostgreSQL.\n";
+
+$read=static fn()=>pbx_provider_health_evidence::forGateway($db,$one,$gateway);
+$history=$read();
+check(pbx_provider_health_evidence::forGateway($db,$two,$gateway)===null,'Foreign diagnostic gateway');
+check(array_column($history['events'],'state')===['FAILED','REGED','FAIL_WAIT','FAILED'],'Event order and recovery');
+check(array_column($history['events'],'code')===[908,408,503],'Separate original and retry codes');
+check(!str_contains(json_encode($history),'not retained'),'No remote phrase');
+for($i=0;$i<34;$i++)$accept(['Status'=>($i===33?'401':'503')]);
+$history=$read();
+check(count($history['events'])===30 && $history['events'][0]['code']===401,'Newest thirty reports only');
+check((int)$history['response_code']===908,'First cause unchanged during retry');
+check($accept(['Status'=>'999'])&&$read()['events'][0]['code']===null,'Unsafe status rejected');
+check($accept(['State'=>'REGED'])&&count($read()['events'])===30,'Recovery included in bound');
+$db->exec("alter table v_pbx_phone_health_provider_failures drop column registration_events");
+check($accept()&&$read()['events']===[]&&$accept(['State'=>'REGED']),'Legacy schema during upgrade');
+$db->exec(str_replace('CREATE TABLE IF NOT EXISTS','CREATE TEMPORARY TABLE IF NOT EXISTS',
+    file_get_contents(__DIR__.'/../app/pbx_setup/resources/phone_health.sql')));
+check($accept(['Status'=>'408'])&&$read()['events'][0]['code']===408,'Additive upgrade');
+echo "10 registration history checks passed.\n";
+
+foreach(['admin','departments','staff_access','trunk_diagnostics'] as $class)
+    require_once __DIR__.'/../resources/classes/pbx_'.$class.'.php';
+class DiagnosticStaffFixture extends pbx_staff_access {
+    public function owner():bool {return false;}
+}
+class DiagnosticAdminFixture extends pbx_admin {
+    public array $reads=[];
+    protected function engine(string $command):string {
+        $this->reads[]=$command;
+        $id=substr($command,-36);
+        return "<gateway><name>$id</name><state>FAIL_WAIT</state><status>DOWN</status><retry>7s</retry></gateway>";
+    }
+}
+$actor='00000000-0000-0000-0000-000000000301';
+$ext='00000000-0000-0000-0000-000000000401';
+$_SESSION=['authorized'=>true,'user_uuid'=>$actor,'domain_uuid'=>$one];
+$db->exec("alter table v_gateways add column register boolean default true,add column auth_username text,
+    add column username text default 'private-user',add column password text default 'private-value';
+    alter table v_extensions add column domain_uuid uuid,add column enabled boolean,add column number_alias text;
+    create temporary table v_users(user_uuid uuid,domain_uuid uuid,user_enabled boolean);
+    create temporary table v_pbx_staff_roles(domain_uuid uuid,user_uuid uuid,extension_uuid uuid,department_id text,role text,enabled boolean);
+    create temporary table v_pbx_restore(domain_uuid uuid,config jsonb);
+    insert into v_users values ('$actor','$one',true);
+    insert into v_extensions values ('$ext','$one',true,'100');
+    insert into v_pbx_staff_roles values ('$one','$actor','$ext','A','department_admin',true)");
+$config=['users'=>[100=>['enabled'=>true,'extension_uuid'=>$ext]],'trunks'=>[
+    'mine'=>['gateway_uuid'=>$gateway,'host'=>'fixture.invalid'],'shared'=>['gateway_uuid'=>$gateway],
+    'foreign'=>['gateway_uuid'=>$other]],'departments'=>[
+        ['number'=>'A','members'=>[['number'=>'100'],['number'=>'mine'],['number'=>'foreign'],['number'=>'shared']]],
+        ['number'=>'B','members'=>[['number'=>'shared']]]]];
+$db->prepare('insert into v_pbx_restore values(?,?::jsonb)')->execute([$one,json_encode($config)]);
+$admin=new DiagnosticAdminFixture($db,new DiagnosticStaffFixture($db));
+$r=$admin->trunkDiagnostics('mine',$gateway);
+check($r['response_code']===408 && $r['retry_seconds']===7 && !str_contains(json_encode($r),'private-'),'Scoped gateway status');
+foreach([['mine',$other],['foreign',$other],['shared',$gateway]] as [$k,$g]){
+    try{$admin->trunkDiagnostics($k,$g);throw new RuntimeException('Foreign or shared gateway accepted');}
+    catch(InvalidArgumentException|pbx_staff_denied){}
+}
+$db->exec("update v_gateways set enabled='false' where gateway_uuid='$gateway'");
+check($admin->trunkDiagnostics('mine',$gateway,true)['status']==='Disabled','Disabled probe');
+$db->exec("update v_pbx_staff_roles set enabled=false");
+try{$admin->trunkDiagnostics('mine',$gateway);throw new RuntimeException('Revoked role accepted');}
+catch(pbx_staff_denied){}
+check($admin->reads===['sofia xmlstatus gateway '.$gateway],'Only one authorized engine query');
+echo "Scoped trunk, credential redaction, shared department, stale gateway, foreign PBX, disabled trunk and revocation checks passed.\n";

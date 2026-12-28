@@ -35,8 +35,12 @@ $gateway=$key==='new'?[]:($database->select("select username,auth_username,realm
 $authentication=($row['auth_mode']??((!empty($row['register'])||!empty($gateway['username']))?'credentials':'ip'))==='credentials'?'password':'ip';
 $advanced=static fn($field,$native=null)=>$row[$field]??$gateway[$native??$field]??'';
 if($key!=='new'&&isset($readiness['trunks'][$key])):$state=$readiness['trunks'][$key]; ?>
-<div class="trunk-readiness"><h3><?= $trunkStatus($state) ?></h3><p><?= $e($state['next_step']) ?></p><?php if($state['issues']): ?><ul><?php foreach($state['issues'] as $issue): ?><li><?= $e($issue) ?></li><?php endforeach; ?></ul><?php endif; ?><p><?= (int)$state['incoming_off'] ?> of <?= (int)$state['incoming_total'] ?> incoming numbers are off. <?= (int)$state['outbound_routes'] ?> outgoing routes use this trunk.</p>
-<?php if(permission_exists('gateway_edit')||(isset($access)&&$access->permits('providers',$key,$full,true))): ?><button class="setup-button" type="submit" name="action" value="check_provider" formnovalidate data-provider-check>Check saved provider</button><p class="setup-hint">Checks the saved server address and TCP/TLS connection. It sends no registration, SIP message or call and does not apply unsaved changes.</p><?php endif; ?></div>
+<div class="trunk-readiness">
+<?php if(empty($trunkDiagnosticsShown)): ?><h3><?= $trunkStatus($state) ?></h3><p><?= $e($state['next_step']) ?></p>
+<?php else: ?><h3>Provider settings</h3><a class="admin-link" href="#trunk-diagnostics">View live diagnostics</a><?php endif; ?>
+<?php if($state['issues']): ?><ul><?php foreach($state['issues'] as $issue): ?><li><?= $e($issue) ?></li><?php endforeach; ?></ul><?php endif; ?>
+<p><?= (int)$state['incoming_off'] ?> of <?= (int)$state['incoming_total'] ?> incoming numbers are off. <?= (int)$state['outbound_routes'] ?> outgoing routes use this trunk.</p>
+</div>
 <?php endif; ?>
 <div class="setup-fields"><?php
 $input('name','Name',$row['name']??'','text','required');$select('department','Department',[''=>'None']+array_map($departmentName,array_column($c['departments'],'name','number')),$department($key)['number']);$input('host','Registrar/Server',$row['host']??'','text','required');

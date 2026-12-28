@@ -44,14 +44,60 @@ class pbx_admin {
         foreach($config['inbound_rules'] as $rule)if(empty($rule['enabled']))$counts['incoming_off']++;
         return ['trunks'=>$trunks,'counts'=>$counts,'calls_verified'=>false];
     }
+    /** Retain the existing provider-check API contract. */
     public function checkTrunkProvider(string $key): array {
-        if(!permission_exists('gateway_edit')&&!($this->scope&&$this->scope->permits('providers',$key??'',null,true)))throw new RuntimeException('Provider administration permission is required.');
+        if($this->scope?!$this->scope->permits('providers',$key,null,true):!permission_exists('gateway_edit'))throw new RuntimeException('Provider administration permission is required.');
         $config=$this->config();$trunk=$config['trunks'][$key]??null;
         if(!$trunk||!is_uuid($trunk['gateway_uuid']??'')||!$this->query('select 1 from v_gateways where domain_uuid=:d and gateway_uuid=:id',['d'=>$this->domain,'id'=>$trunk['gateway_uuid']])->fetchColumn())throw new InvalidArgumentException('This trunk is not in your PBX.');
         $checkKey=$this->domain.':'.$key;$last=$_SESSION['pbx_provider_checks'][$checkKey]??0;
         if(time()-$last<15)throw new RuntimeException('Wait a few seconds before checking this provider again.');
         $_SESSION['pbx_provider_checks'][$checkKey]=time();
         return (new pbx_trunk_readiness)->checkProvider($trunk);
+    }
+    /** Authorize the saved trunk and its exact native identity on every read. */
+    public function trunkDiagnostics(string $key,string $id,bool $manual=false): array {
+        $access=$this->scope??new pbx_staff_access($this->db);
+        $config=$access->config();
+        if($this->scope)$access->requireNumber('providers',$key,$config,true);
+        elseif(!$access->owner()||!permission_exists('gateway_edit'))throw new pbx_staff_denied('Provider access required.');
+        $trunk=$config['trunks'][$key]??null;
+        if(!is_uuid($id)||($trunk['gateway_uuid']??null)!==$id)throw new InvalidArgumentException('Trunk changed.');
+        $gateway=$this->query("select gateway_uuid,enabled,register,coalesce(nullif(auth_username,''),username,'')<>'' has_username,
+            coalesce(password,'')<>'' has_password from v_gateways where domain_uuid=:d and gateway_uuid=:id",
+            ['d'=>$this->domain,'id'=>$id])->fetch(PDO::FETCH_ASSOC);
+        if(!$gateway)throw new InvalidArgumentException('Trunk unavailable.');
+        $trunk['enabled']=filter_var($gateway['enabled'],FILTER_VALIDATE_BOOLEAN);
+        $now=time();
+        $reads=array_filter($_SESSION['pbx_trunk_reads']??[],static fn($t)=>$t>$now-60);
+        if(count($reads)>=60)throw new OverflowException();
+        $reads[]=$now;
+        $_SESSION['pbx_trunk_reads']=$reads;
+
+        // Retain only the last manual network result for this saved endpoint, never the editor fields.
+        $slot=$this->domain.':'.$id;
+        $cache=array_filter($_SESSION['pbx_trunk_probes']??[],static fn($item)=>$item['at']>$now-90);
+        $probe=null;
+        if($trunk['enabled']&&empty($trunk['paused'])){
+            $signature=hash('sha256',json_encode(array_intersect_key($trunk,array_flip([
+                'host','transport','port','provider_port_auto','register_proxy','outbound_proxy'
+            ])),JSON_THROW_ON_ERROR));
+            if($manual){
+                if(($cache[$slot]['at']??0)>$now-15)throw new OverflowException();
+                try{$check=(new pbx_trunk_readiness)->checkProvider($trunk);}
+                catch(InvalidArgumentException){
+                    $check=['dns'=>'Invalid settings','connection'=>'Skipped','tone'=>'warning',
+                        'message'=>'Save a valid provider server, port and transport before checking.'];
+                }
+                $cache[$slot]=['signature'=>$signature,'at'=>time(),'check'=>$check];
+            }
+            if(($cache[$slot]['signature']??null)===$signature)$probe=$cache[$slot];
+        }else unset($cache[$slot]);
+        $_SESSION['pbx_trunk_probes']=array_slice($cache,-20,null,true);
+        $incident=pbx_provider_health_evidence::forGateway($this->db,$this->domain,$id);
+        $deadline=microtime(true)+2;
+        $read=fn(string $command)=>PHP_OS_FAMILY==='Windows'
+            ?pbx_windows_health_stream::api($command,$deadline):$this->engine($command);
+        return pbx_trunk_diagnostics::report($trunk,$gateway,$read,$incident,$probe);
     }
     public function providerAddress(): string {
         $port=$this->query("select x.sip_profile_setting_value from v_sip_profile_settings x join v_sip_profiles p using(sip_profile_uuid) where p.sip_profile_name='external' and p.sip_profile_enabled=true and x.sip_profile_setting_name='sip-port' and x.sip_profile_setting_enabled=true limit 1")->fetchColumn();

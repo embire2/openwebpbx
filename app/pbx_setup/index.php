@@ -15,7 +15,7 @@ if(isset($_GET['audio'])){
 }
 if(in_array($view,['wizard','review','import','import_preview'],true)||!$admin->restored()){$openweb_guided=true;require __DIR__.'/guided.php';exit;}
 $operations=new pbx_operations;
-$key=is_string($_GET['edit']??null)?$_GET['edit']:'';$error='';$credentials=null;$providerCheck=null;$networkChecks=null;$callPlan=null;
+$key=is_string($_GET['edit']??null)?$_GET['edit']:'';$error='';$credentials=null;$networkChecks=null;$callPlan=null;
 $types=['users'=>'user','voice'=>'trunk','departments'=>'department','hours'=>'hours','queues'=>'queue','ring_groups'=>'ring_group','receptionists'=>'receptionist','outbound'=>'outbound','incoming'=>'incoming','scripts'=>'script'];
 if($_SERVER['REQUEST_METHOD']==='POST'){
     try{
@@ -51,7 +51,6 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         elseif(($_POST['action']??'')==='save_did'&&$view==='incoming'){$created=(new pbx_did_routes)->save($key?:'new',$_POST);$continueCallback=($_POST['destination']??'')==='CallMeBack:setup'||($_POST['setup_callback_next']??'')==='1';$_SESSION['pbx_setup_notice']=$continueCallback?'Incoming number saved. Call Me Back setup is next; it is not active yet.':'Incoming number saved. New calls use its selected destination.';if($continueCallback){header('Location: /app/pbx_setup/?view=call_me_back&service=new&incoming='.rawurlencode($created).'#cmb-service');}else header('Location: /app/pbx_setup/?view=incoming&saved='.rawurlencode($created));exit;}
         elseif(in_array($_POST['action']??'',['add_trunk_number','save_trunk_incoming'],true)){throw new InvalidArgumentException('Open DID Numbers to add or edit an incoming number in the new wizard.');}
         elseif(($_POST['action']??'')==='save'&&$view==='incoming'){throw new InvalidArgumentException('Use the DID number wizard to save this route.');}
-        elseif(($_POST['action']??'')==='check_provider'&&$view==='voice')$providerCheck=$admin->checkTrunkProvider($key);
         elseif(($_POST['action']??'')==='add_provider'){$created=$admin->addProvider($_POST);$_SESSION['pbx_setup_notice']='Provider, main number and outside-call rule saved. The connection is off until you enable it.';header('Location: /app/pbx_setup/?view=first_calls&trunk='.rawurlencode($created['trunk']));exit;}
         elseif(($_POST['action']??'')==='connect_provider'){$trunk=(string)($_POST['trunk']??'');$count=$admin->connectProvider($trunk,$_POST);$_SESSION['pbx_setup_notice']='Provider and '.$count.' incoming-number routes enabled. Complete the call checks below.';header('Location: /app/pbx_setup/?view=first_calls&trunk='.rawurlencode($trunk));exit;}
         elseif(($_POST['action']??'')==='record_check'){(new pbx_core)->recordCheck($_POST);$_SESSION['pbx_setup_notice']='Phone test result recorded.';header('Location: /app/pbx_setup/?view=first_calls&trunk='.rawurlencode((string)$_POST['trunk']));exit;}
@@ -103,7 +102,7 @@ $trunkStatus=static function(array $status)use($e){return '<span class="trunk-st
 $department=static fn(string $number): array=>pbx_schedule::department($c,$number)??['number'=>'','name'=>''];
 $document['title']=$labels[$view].' · Admin';require_once PROJECT_ROOT.'/resources/header.php';
 ?>
-<link rel="stylesheet" href="/app/pbx_setup/setup.css?v=5"><link rel="stylesheet" href="/app/pbx_setup/core.css?v=1"><script src="/app/pbx_setup/admin.js?v=7" defer></script><?php if(in_array(PHP_OS_FAMILY,['Linux','Windows'],true)): ?><script src="/app/pbx_phone_health/admin-alerts.js?v=2" defer></script><?php endif; ?>
+<link rel="stylesheet" href="/app/pbx_setup/setup.css?v=5"><link rel="stylesheet" href="/app/pbx_setup/core.css?v=1"><script src="/app/pbx_setup/admin.js?v=8" defer></script><?php if(in_array(PHP_OS_FAMILY,['Linux','Windows'],true)): ?><script src="/app/pbx_phone_health/admin-alerts.js?v=2" defer></script><?php endif; ?>
 <main class="pbx-setup"><header class="setup-heading"><div><span class="setup-eyebrow">OPENWEB PBX · <?= $e(pbx_updates::version().' · Admin '.pbx_trunk_routes::VERSION) ?></span><h1>Admin</h1></div><form method="post" class="setup-form admin-switch"><?php $csrf(); ?><input type="hidden" name="action" value="switch"><select name="domain" aria-label="PBX"><?php foreach($services as $s): ?><option value="<?= $e($s['domain_uuid']) ?>" <?= $s['domain_uuid']===$_SESSION['domain_uuid']?'selected':'' ?>><?= $e($s['tenant_name'].' · '.$s['service_name']) ?></option><?php endforeach; ?></select><button class="setup-button" type="submit">Open</button></form></header>
 <div class="setup-shell"><nav class="setup-nav" aria-label="Admin pages">
 <?php foreach(['overview'=>'fa-chart-simple','users'=>'fa-users','phones'=>'fa-phone','voice'=>'fa-phone-volume','outbound'=>'fa-arrow-up-right-from-square','departments'=>'fa-building','hours'=>'fa-business-time','handling'=>'fa-diagram-project','call_me_back'=>'fa-phone-flip','switchboard'=>'fa-table-cells','wallboard'=>'fa-chart-simple','routing'=>'fa-route','contacts'=>'fa-address-book','reports'=>'fa-chart-column','recordings'=>'fa-microphone','voicemails'=>'fa-voicemail','import'=>'fa-hard-drive','hotel'=>'fa-hotel','settings'=>'fa-gear'] as $v=>$icon):$active=$view===$v||($v==='handling'&&in_array($view,['queues','ring_groups','receptionists','scripts','callbacks'],true))||($v==='voice'&&in_array($view,['incoming','provider_setup','first_calls'],true)); ?><a class="<?= $active?'selected':'' ?>" href="?view=<?= $v ?>"><i class="fa-solid <?= $icon ?>" aria-hidden="true"></i><?= $e($labels[$v]??'Import 3CX Backup') ?></a><?php endforeach; ?><a href="/app/pbx_greetings/"><i class="fa-solid fa-microphone-lines" aria-hidden="true"></i>Greetings</a><?php if(in_array(PHP_OS_FAMILY,['Linux','Windows'],true)): ?><a href="/app/pbx_phone_health/"><i class="fa-solid fa-heart-pulse" aria-hidden="true"></i>Phone Health</a><?php endif; ?><?php if(in_array(PHP_OS_FAMILY,['Linux','Windows'],true)): ?><a href="/app/pbx_protection/"><i class="fa-solid fa-hard-drive" aria-hidden="true"></i>Backup &amp; Restore</a><a href="/app/pbx_reseller/"><i class="fa-solid fa-box" aria-hidden="true"></i>Packages &amp; Resources</a><?php endif; ?><?php if((new pbx_access_keys)->grant((string)($_SESSION['user_uuid']??''),'pbx_api_key_manage')): ?>
@@ -112,7 +111,6 @@ $document['title']=$labels[$view].' · Admin';require_once PROJECT_ROOT.'/resour
 <?php endif; ?>
 </nav><div class="setup-content" data-health-domain="<?= $e($_SESSION['domain_uuid']) ?>">
 <?php if($error): ?><div class="setup-message error" role="alert"><?= $e($error) ?></div><?php endif; ?><?php if($notice): ?><div class="setup-message" role="status"><?= $e($notice) ?></div><?php endif; ?>
-<?php if($providerCheck): ?><div class="setup-message <?= $providerCheck['tone']==='warning'?'warning':'' ?>" role="status"><strong>Saved provider check</strong><p><?= $e($providerCheck['message']) ?></p><p>Provider address: <?= $e($providerCheck['dns']) ?> · Connection: <?= $e($providerCheck['connection']) ?></p></div><?php endif; ?>
 <section class="setup-card"><div class="admin-card-title"><h2><?= $e($labels[$view]) ?></h2><?php if($key): ?><a class="setup-button" href="?view=<?= $e($view) ?>">Back</a><?php endif; ?></div>
 <?php if($view==='overview' && in_array(PHP_OS_FAMILY,['Linux','Windows'],true) && (new pbx_access_keys)->grant((string)($_SESSION['user_uuid']??''),'pbx_api_key_manage')): ?>
 <div class="admin-toolbar">
@@ -130,7 +128,10 @@ elseif($key&&isset($types[$view])):
         $row['number']=is_string($_POST['number']??null)?$_POST['number']:$suggestedExtension;
     }
     if($row===null): ?><p>This item is not in your PBX.</p><?php else: ?>
-    <?php if($view==='voice'&&$key!=='new')require __DIR__.'/trunk-routes.php'; ?>
+    <?php if($view==='voice'&&$key!=='new'){
+        require __DIR__.'/trunk-diagnostics-panel.php';
+        require __DIR__.'/trunk-routes.php';
+    } ?>
     <form method="post" class="setup-form admin-form-tabs"><?php $csrf(); ?><input type="hidden" name="action" value="save">
     <?php require __DIR__.'/edit.php'; ?>
     <div class="setup-actions"><button data-edit-only class="setup-button primary" type="submit">Save</button><a class="setup-button" href="?view=<?= $e($view) ?>">Cancel</a></div></form>

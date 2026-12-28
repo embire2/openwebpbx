@@ -68,10 +68,5 @@
   document.querySelectorAll('form').forEach(form => form.addEventListener('submit', event => {
     const hours = form.querySelector('[data-group-hours-action],[data-hours-action]');
     if (hours?.value === 'delete' && !window.confirm('Delete this company’s office hours, breaks, holidays and temporary opening override? The group will remain open at all times.')) { event.preventDefault(); return; }
-    const button = event.submitter;
-    if (button?.dataset.providerCheck === undefined) return;
-    // Keep the submitter enabled so its check action is included in the form data.
-    button.textContent = 'Checking saved provider…';
-    button.setAttribute('aria-busy', 'true');
   }));
 })();
