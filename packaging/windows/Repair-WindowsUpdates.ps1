@@ -32,7 +32,7 @@ function ReadRepair {
   if($outer.key_id -cne 'release-2026-a' -or !$rsa.VerifyData($bytes,'SHA256',$signature)){throw 'The Windows repair signature is invalid.'}
  }finally{$rsa.Dispose()}
  $m=[Text.Encoding]::UTF8.GetString($bytes)|ConvertFrom-Json
- if($m.kind -cne 'windows-updater-repair' -or $m.schema -ne 1 -or $m.product -cne 'openwebpbx' -or $m.repair_id -cne 'windows-requests-35-1' -or [DateTimeOffset]$m.published_at -gt [DateTimeOffset]::UtcNow.AddMinutes(5) -or [DateTimeOffset]$m.expires_at -le [DateTimeOffset]::UtcNow){throw 'Expired or unsupported Windows repair.'}
+ if($m.kind -cne 'windows-updater-repair' -or $m.schema -ne 1 -or $m.product -cne 'openwebpbx' -or $m.repair_id -cne 'windows-requests-35-2' -or [DateTimeOffset]$m.published_at -gt [DateTimeOffset]::UtcNow.AddMinutes(5) -or [DateTimeOffset]$m.expires_at -le [DateTimeOffset]::UtcNow){throw 'Expired or unsupported Windows repair.'}
  $null=CheckedBytes $PSCommandPath $m.script_sha256
  return $m
 }
@@ -97,7 +97,7 @@ try{
  }
  if(!$changes.Count){CheckQueue -Migrate;Write-Host "OpenWeb PBX $v already has the verified repair.";return}
  if((Get-Process -Name OpenWebPbx.Desktop -ErrorAction SilentlyContinue)){throw 'Close the Windows PBX manager in every session and retry. Leave PBX services running.'}
- if((Get-PSDrive C).Free -lt 128MB){throw 'Free at least 128 MB for the repair. Preserve all PBX recovery copies.'}
+ if((Get-PSDrive C).Free -lt 128MB){throw 'The drive is too full to repair the updater. Expand storage and preserve all recovery copies.'}
  CheckQueue
  $backup=Join-Path $stateRoot ('updates\before-repair-'+$v+'-'+[Guid]::NewGuid().ToString('N'))
  New-Item -ItemType Directory -Path $backup -ErrorAction Stop|Out-Null
@@ -136,6 +136,6 @@ try{
 }
 Write-Host "Windows update repair installed on $v. Reopen the manager or Admin > Software Updates."
 if($v -ceq '1.0.29'){
- Write-Host 'Choose Update now when ready. Allow space for two expanded copies, your PBX and a database backup.'
+ Write-Host 'Choose Update now when ready. Allow at least 10 GiB free and check Software Updates for the calculated space requirement.'
  Write-Host 'After the signed 1.0.35 upgrade completes, run this repair again to update the new manager and service.'
 }
