@@ -143,7 +143,20 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: openwebpbx-windows-native-${{ steps.source.outputs.version }}-${{ github.run_id }}
-          path: ${{ runner.temp }}/openwebpbx-native/
+          path: |
+            ${{ runner.temp }}/openwebpbx-native/verification.json
+            ${{ runner.temp }}/openwebpbx-native/source-inputs.json
+            ${{ runner.temp }}/openwebpbx-native/SHA256SUMS
+            ${{ runner.temp }}/openwebpbx-native/server-update-notice.json
+            ${{ runner.temp }}/openwebpbx-native/server-update-worker.log
+            ${{ runner.temp }}/openwebpbx-native/desktop/OpenWebPbx.Desktop.dll
+            ${{ runner.temp }}/openwebpbx-native/desktop/MainPage.xbf
+            ${{ runner.temp }}/openwebpbx-native/desktop/OpenWebPbx.Desktop.pri
+            ${{ runner.temp }}/openwebpbx-native/updater/OpenWebPbx.Updater.dll
+            ${{ runner.temp }}/openwebpbx-native/legacy/desktop/OpenWebPbx.Desktop.dll
+            ${{ runner.temp }}/openwebpbx-native/legacy/desktop/MainPage.xbf
+            ${{ runner.temp }}/openwebpbx-native/legacy/desktop/OpenWebPbx.Desktop.pri
+            ${{ runner.temp }}/openwebpbx-native/legacy/updater/OpenWebPbx.Updater.dll
           if-no-files-found: error
           retention-days: 14
           compression-level: 6
