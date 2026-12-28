@@ -435,6 +435,19 @@ try {
  if(Test-Path -LiteralPath (Join-Path $Evidence 'form.safe.json')){
   $receipt.form=Read-Status (Join-Path $Evidence 'form.safe.json')
  }
+ try{
+  $phpTrace=Join-Path $state 'logs\php.log'
+  if(Test-Path -LiteralPath $phpTrace){
+   $log=(Get-Content -LiteralPath $phpTrace -Tail 50 -ErrorAction Stop) -join ' '
+   $receipt.web_markers=@('uncaught','syntax error','pbx_updates','failed to open stream','permission denied','fatal error','failed opening','access denied','undefined','deprecated','warning','exception','invalid','could not','database','not found','sqlstate' | Where-Object {$log -like "*$_*"})
+   $receipt.web_lines=@([regex]::Matches($log,'(?i)(?:pbx_updates|check_auth|index|status|authentication)\.php(?:\:| on line |\()\d{1,5}')|ForEach-Object {$_.Value}|Select-Object -Unique -First 10)
+  }
+  $poolSid=([Security.Principal.NTAccount]'IIS AppPool\OpenWebPBX').Translate([Security.Principal.SecurityIdentifier]).Value
+  $receipt.web_pool_readable=@(foreach($f in @('app\pbx_updates\index.php','resources\classes\pbx_updates.php','app\pbx_updates\status.php')){
+   $acl=Get-Acl -LiteralPath (Join-Path "$root\web" $f)
+   [bool]@($acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])|Where-Object {$_.IdentityReference.Value -eq $poolSid -and ($_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::ReadData)})
+  })
+ }catch{}
  $receipt.failure_type=$_.Exception.GetType().Name
  $receipt.failure_line=[int]$_.InvocationInfo.ScriptLineNumber
  $receipt.stack_lines=@([regex]::Matches([string]$failure.ScriptStackTrace,'(?i)windows-upgrade\.ps1: line (\d{1,5})')|ForEach-Object {[int]$_.Groups[1].Value}|Select-Object -Unique -First 10)

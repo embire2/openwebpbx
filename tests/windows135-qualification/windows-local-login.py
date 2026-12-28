@@ -22,9 +22,12 @@ def stage_failure(kind, value, trace):
         trace=trace.tb_next
     failure={'lines':lines,'status':int(globals().get('status',0)),
              'type':kind.__name__ if kind in (KeyError,AssertionError,ValueError,TypeError,TimeoutError,IndexError,PermissionError,ConnectionError,ssl.SSLError) else 'other'}
-    for key in ('page','reply'):
+    for key in ('page','reply','body','login'):
         text=globals().get(key,'')
-        failure[key]=[word for word in ('Software Updates','Confirm automatic installation','Server update settings saved','form expired','Access denied','windows_auto_consent','save_instance','data-update-status','contact','not ready','Registration required') if word in text]
+        failure[key]=[word for word in ('Software Updates','Confirm automatic installation','Server update settings saved','form expired','Access denied','windows_auto_consent','save_instance','data-update-status','contact','not ready','Registration required','HTTP Error','HTTP Error 401.3','HTTP Error 500','IIS','username','OpenWeb PBX','windows_schedule_available','Install the Windows updater repair','download','up_to_date','ready','server_controls') if word in text]
+    if 'result' in globals() and isinstance(result,dict):
+        failure['installed_matches']=result.get('installed_version') in ('1.0.29','1.0.35')
+    failure['path_ok']=parsed.hostname == 'openwebpbx-qa135.invalid'
     Path(file).with_name('form.safe.json').write_text(json.dumps(failure))
 sys.excepthook=stage_failure
 
