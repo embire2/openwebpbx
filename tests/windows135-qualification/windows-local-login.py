@@ -110,7 +110,7 @@ if schedule_test:
     fields.update(mode='automatic', maintenance_hour=hour, maintenance_duration='5')
     if step=='approve':
         fields['windows_auto_consent']='1'
-    opener.addheaders=[('Referer', origin + '/app/pbx_updates/'), ('Origin', origin)]
+    opener.addheaders.extend([('Referer', origin + '/app/pbx_updates/'), ('Origin', origin)])
     status,reply=request('/app/pbx_updates/',fields)
     if step=='reject':
         assert status==400 and 'Confirm automatic installation for this Windows server.' in reply
