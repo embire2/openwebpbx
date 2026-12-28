@@ -57,6 +57,14 @@ try {
  Assert ($manager.Responding -and !$manager.HasExited) 'Postponing the modal closed the manager.'
  WaitUntil {$null -ne (FindName $message)} 'The persistent native notice disappeared after Later.'
  Assert ($null -ne (FindName 'Update now')) 'The native banner has no installation action.'
+ # No helper exists in this synthetic install. Do not invoke UAC on a build runner.
+ if(Test-Path -LiteralPath (Join-Path $installedRoot 'tools\Request-ServerUpdate.ps1')){throw 'A real update helper must not be invoked.'}
+ $button=FindName 'Update now'
+ $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+ $failureMessage='The local updater is unavailable. Open update details to install from the signed-in Admin page.'
+ WaitUntil {$null -ne (FindName $failureMessage)} 'The manager hid the rejected request.'
+ Start-Sleep -Seconds 6
+ Assert ($null -ne (FindName $failureMessage)) 'A stale ready status replaced the request error.'
  # A successful installed status removes the notice. It must not remain stale forever.
  WriteStatus $false $false
  WaitUntil {$null -eq (FindName $message)} 'A completed update did not clear the native requirement.'

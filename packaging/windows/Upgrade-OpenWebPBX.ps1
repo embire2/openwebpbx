@@ -504,11 +504,11 @@ function ResumeEngine {
  try{& "$root\php\php.exe" $file|Out-Null}finally{Pop-Location;Remove-Item $file -Force -ErrorAction SilentlyContinue;$script:enginePaused=$false}
 }
 function CheckWindow {
- $probe = '<?php require "C:/OpenWebPBX/web/resources/require.php"; $r=$database->db->query("select mode,maintenance_hour,maintenance_duration from v_pbx_update_policies where scope_key=''instance''")->fetch(PDO::FETCH_ASSOC);if(!$r || $r["mode"]!=="automatic" || ((int)gmdate("G")-(int)$r["maintenance_hour"]+24)%24 >= (int)$r["maintenance_duration"])exit(75);'
+ $probe = '<?php require "C:/OpenWebPBX/web/resources/require.php"; $r=$database->db->query("select mode,maintenance_hour,maintenance_duration from v_pbx_update_policies p where scope_key=''instance'' and to_jsonb(p)->''windows_auto_consent''=''true''::jsonb")->fetch(PDO::FETCH_ASSOC);if(!$r || $r["mode"]!=="automatic" || ((int)gmdate("G")-(int)$r["maintenance_hour"]+24)%24 >= (int)$r["maintenance_duration"])exit(75);'
  $file=Join-Path $private ('update-window-'+[Guid]::NewGuid().ToString('N')+'.php')
  [IO.File]::WriteAllText($file,$probe,(New-Object Text.UTF8Encoding($false)))
  Push-Location "$root\web"
- try{& "$root\php\php.exe" $file;if($LASTEXITCODE -ne 0){$script:deferred=$true;throw 'The automatic update is outside the allowed maintenance window.'}}finally{Pop-Location;Remove-Item $file -Force -ErrorAction SilentlyContinue}
+ try{& "$root\php\php.exe" $file;if($LASTEXITCODE -ne 0){$script:deferred=$true;throw 'Automatic installation needs current approval and an open maintenance window.'}}finally{Pop-Location;Remove-Item $file -Force -ErrorAction SilentlyContinue}
 }
 function CheckIdle {
  $probe = '<?php require "C:/OpenWebPBX/web/resources/require.php"; $v=json_decode(event_socket::api("show channels as json"),true); if(!is_array($v)||!isset($v["row_count"])) {fwrite(STDERR,"The call engine is unavailable.\n");exit(1);} if((int)$v["row_count"]!==0) {fwrite(STDERR,"Finish active calls before updating.\n");exit(1);} echo "Call engine is idle.\n";'
@@ -765,6 +765,7 @@ try {
   $delegationContext=New-OpenWebUpgradeDelegationContext -PackageRoot $payload -CallerPath $PSCommandPath
   $delegationPlan=Get-OpenWebUpgradeDelegationPlan -Context $delegationContext
   if($delegationPlan){
+   if($Automatic -and !$Check){CheckWindow}
    $delegationExit=Invoke-OpenWebUpgradeDelegation -Plan $delegationPlan -MaintenanceLock $lock -StateRoot $private
    exit $delegationExit
   }

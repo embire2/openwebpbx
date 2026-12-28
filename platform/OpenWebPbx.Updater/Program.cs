@@ -11,12 +11,23 @@ if (requestInstallation && (args.Length != 1 || !OperatingSystem.IsWindows() ||
     Console.Error.WriteLine("Windows administrator access is required to request a server update."); return 1;
 }
 
+if (requestInstallation)
+{
+    // Do not start a service host, read the interactive working directory's
+    // appsettings files or honour environment overrides for an elevated queue operation.
+    var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "OpenWebPBX");
+    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+    var result = await UpdateRepository.RequestFromRuntime(root, deadline.Token);
+    if (result != 0) Console.Error.WriteLine("The update request was not confirmed. Check the signed-in Updates page.");
+    return result;
+}
+
 var builder = Host.CreateApplicationBuilder(Array.Empty<string>());
-var configurationPath = (requestInstallation ? null : Environment.GetEnvironmentVariable("OPENWEBPBX_CONFIG")) ?? (OperatingSystem.IsWindows()
+var configurationPath = Environment.GetEnvironmentVariable("OPENWEBPBX_CONFIG") ?? (OperatingSystem.IsWindows()
     ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "OpenWebPBX", "runtime.json")
     : "/etc/openwebpbx/runtime.json");
 builder.Configuration.AddJsonFile(configurationPath, optional: false, reloadOnChange: false);
-if (!requestInstallation && (Environment.GetEnvironmentVariable("OPENWEBPBX_UPGRADE_CATALOGUE") is not null || Environment.GetEnvironmentVariable("OPENWEBPBX_UPGRADE_LATEST") is not null))
+if (Environment.GetEnvironmentVariable("OPENWEBPBX_UPGRADE_CATALOGUE") is not null || Environment.GetEnvironmentVariable("OPENWEBPBX_UPGRADE_LATEST") is not null)
     builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> {
         ["Updater:WindowsUpgradePathContext:CataloguePath"] = Environment.GetEnvironmentVariable("OPENWEBPBX_UPGRADE_CATALOGUE"),
         ["Updater:WindowsUpgradePathContext:LatestFeedPath"] = Environment.GetEnvironmentVariable("OPENWEBPBX_UPGRADE_LATEST")
@@ -112,13 +123,6 @@ var once = args.Contains("--run-once", StringComparer.Ordinal) || args.Contains(
 builder.Services.AddSingleton<Worker>();
 if (!once) builder.Services.AddHostedService(services => services.GetRequiredService<Worker>());
 using var host = builder.Build();
-if (requestInstallation)
-{
-    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-    try { await host.Services.GetRequiredService<UpdateRepository>().RequestInstallation(deadline.Token); return 0; }
-    catch (Exception e) when (e is NpgsqlException or OperationCanceledException or InvalidOperationException)
-    { Console.Error.WriteLine("The update request could not be queued. Check the signed-in Updates page."); return 1; }
-}
 if (once)
 {
     paths.Prepare(); using var single = new FileStream(Path.Combine(paths.Data, "worker.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);

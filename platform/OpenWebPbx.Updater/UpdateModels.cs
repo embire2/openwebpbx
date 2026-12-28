@@ -9,7 +9,7 @@ public sealed record ReleaseAsset(string Platform, string Name, string Url, long
 public sealed record VerifiedRelease(string Version, long Sequence, string PayloadSha256, DateTimeOffset PublishedAt, DateTimeOffset ExpiresAt, ReleaseAsset Asset);
 public sealed record TrustState(long Sequence, string PayloadSha256);
 public sealed record FailedInstall(string Version, string AssetSha256);
-public sealed record UpdatePolicy(string Mode, int MaintenanceHour, int MaintenanceDuration);
+public sealed record UpdatePolicy(string Mode, int MaintenanceHour, int MaintenanceDuration, bool WindowsAutoConsent = false);
 public sealed record UpdateCommand(Guid Id, string Action, DateTimeOffset CreatedAt = default);
 public sealed record WorkerJournal(Guid? CommandId, string? Action, string? TargetVersion, string State, DateTimeOffset UpdatedAt, string? AssetSha256 = null);
 public sealed record WindowsUpgradeJourney(Guid CommandId, string FromVersion, string TargetVersion,
