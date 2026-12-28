@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# Hosted disposable runner only. No customer data or production credentials.
+set -euo pipefail
+umask 077
+. /etc/os-release
+[[ "$ID" == ubuntu && "$VERSION_ID" == 24.04 && "$EUID" == 0 && -z "${GH_TOKEN:-}${GITHUB_TOKEN:-}" ]]
+fixture=$(dirname "$(realpath "$0")")
+lab=$(realpath "$2")
+[[ "$lab" == /home/runner/work/_temp/debian-137-qualification ]]
+digest=$3
+[[ "$digest" == c7a66381bb2f399a7088b80f0d40f7252bcd8cf8d383805cfacb79ccfc1d4e9b ]]
+cd "$lab"
+name=openwebpbx-1.0.37-debian13-amd64
+archive="$name.tar.gz"
+echo "$digest  $archive" | sha256sum --check
+guest="$lab/debian"
+host=owpbx-qa-deb137r
+unit="$host-guest.service"
+case "$1" in
+prepare)
+    [[ ! -e "$guest" && $(df --output=avail -k . | tail -1) -gt 6200000 ]]
+    mkdir -m 0755 "$guest"
+    tar -xOf "$archive" "$name/engine-dependencies.txt" > engine-dependencies.txt
+    # A stock userspace prepares apt's signed dependency closure. No PBX
+    # configuration or application files are present during network access.
+    docker run -i --name pbx-base-137 --pull always \
+      --mount "type=bind,source=$lab/engine-dependencies.txt,target=/root/engine-dependencies.txt,readonly" \
+      debian:13 bash -s < "$fixture/offline-cache.sh" > "$lab/cache.log" || {
+        echo 'Debian dependency preparation failed'
+        exit 1
+    }
+    docker export pbx-base-137 | tar --numeric-owner --same-permissions -xf - -C "$guest"
+    [[ -x "$guest/sbin/init" && -s "$guest/var/cache/openweb-lab-apt/Packages" ]]
+    echo "127.0.0.1 localhost $host" > "$guest/etc/hosts"
+    echo '::1 localhost' >> "$guest/etc/hosts"
+    install -d -m 0700 "$guest/root/artifacts" "$guest/root/check"
+    install -m 0600 "$archive" "$guest/root/artifacts/"
+    install -m 0700 "$fixture/install-guest.sh" "$fixture/check-guest.py" "$guest/root/check/"
+    echo 'Debian 13 base with offline dependency cache prepared.'
+    ;;
+install)
+    [[ -x "$guest/sbin/init" && -f "$guest/root/artifacts/$archive" ]]
+    [[ "$(systemctl show "$unit" -p MainPID --value)" == 0 ]]
+    systemd-run --quiet --unit="$unit" --property=Type=exec --property=Delegate=yes \
+        --property=KillMode=mixed --property=RuntimeMaxSec=5100 --property=TasksMax=1200 \
+        --property=StandardOutput="append:$lab/nspawn.log" --property=StandardError="append:$lab/nspawn.log" \
+        /usr/bin/systemd-nspawn --settings=no --directory="$guest" --hostname="$host" --machine="$host" \
+        --boot --private-network --resolv-conf=off --link-journal=no --console=pipe --register=no --keep-unit
+    in_guest() {
+        local main pid
+        main=$(systemctl show "$unit" -p MainPID --value)
+        [[ "$main" =~ ^[0-9]+$ && "$main" -gt 1 ]] || return 1
+        for pid in $(ps --ppid "$main" -o pid=); do
+            [[ -r /proc/$pid/ns/net && "$(readlink /proc/$pid/ns/net)" != "$(readlink /proc/self/ns/net)" ]] || continue
+            [[ /proc/$pid/root -ef "$guest" && "$(cat /proc/$pid/root/etc/hostname)" == "$host" ]] || continue
+            nsenter --target "$pid" --mount --uts --ipc --net --pid --root --wd -- "$@"
+            return $?
+        done
+        return 1
+    }
+    for i in {1..90}; do
+        if in_guest /usr/bin/systemctl is-active --quiet multi-user.target 2>/dev/null; then break; fi
+        sleep 1
+    done
+    if ! in_guest /usr/bin/systemctl is-active --quiet multi-user.target; then
+        systemctl show "$unit" -p ActiveState,SubState,Result,ExecMainStatus
+        grep -Eo 'Failed to [a-zA-Z ]{1,80}|Operation not permitted|Permission denied' "$lab/nspawn.log" | tail -6 || true
+        exit 1
+    fi
+    in_guest /usr/sbin/ip link set lo up
+    echo 'Guest booted. Starting fresh install with private network namespace.'
+    if ! in_guest /bin/bash /root/check/install-guest.sh "$digest" > "$lab/installer.private.log" 2>&1; then
+        # Keep generated passwords, setup URLs and all raw worker details private.
+        grep -E '^QA stage [A-Za-z0-9 ._-]+$' "$lab/installer.private.log" | tail -1 || true
+        grep -Eo '([A-Za-z]+Error|[A-Za-z]+Exception|E: Unable to locate package [a-zA-Z0-9.-]+)' "$lab/installer.private.log" | tail -6 || true
+        exit 1
+    fi
+    echo 'Installer completed. Checking verified HTTPS, sign-in, schema, services, API and files.'
+    if ! in_guest /usr/bin/python3 -B /root/check/check-guest.py > "$lab/result.json" 2> "$lab/check.private.log"; then
+        grep -Eo '(check-guest.py", line [0-9]+|[A-Za-z]+Error|[A-Za-z]+Exception)' "$lab/check.private.log" | tail -6 || true
+        exit 1
+    fi
+    jq -e '.voice_file_sha256_matches==4915 and .candidate_version=="1.0.37" and .api_version=="2.7.0" and .user_setup_wizard==true' "$lab/result.json"
+    cat "$lab/result.json"
+    in_guest /usr/bin/systemctl poweroff --no-block
+    for i in {1..120}; do
+        if [[ "$(systemctl show "$unit" -p MainPID --value)" == 0 ]]; then
+            [[ "$(systemctl show "$unit" -p Result --value)" == success ]]
+            echo 'Exact fresh 1.0.37 installation passed. Guest shut down cleanly.'
+            exit 0
+        fi
+        sleep 1
+    done
+    exit 1
+    ;;
+*) exit 2 ;;
+esac
