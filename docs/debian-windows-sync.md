@@ -1,6 +1,10 @@
 # Debian changes to carry into Windows
 
+The [Windows updater repair](windows-updater-repair-1.0.35.md) applies to the Windows 1.0.29 and 1.0.35 manager, service, upgrade helper and Software Updates page. It leaves the Windows application version and the Debian feature backlog below unchanged.
+
 ## Debian 1.0.37 · Admin 1.0.24
+
+The [complete Debian installer](release-1.0.37-qualification.md) includes the 1.0.36 work below and the following changes. Windows Server 1.0.35 retains its separate package and signed path. Verify Windows update recovery independently of Debian feature tests.
 
 | ID | Debian scope | Windows acceptance still needed |
 | --- | --- | --- |
@@ -21,7 +25,7 @@
 | D36-06 | [Porta Primary](porta-primary.md) and API 2.6.0 in hosted Debian source. The privileged reserve worker belongs only on the designated operator instance. | Carry the schema, scoped APIs and inbound route checks to Windows. Keep the shared billing identity and ordering job off customer installations. Verify that a normal PBX operates without supplier configuration. |
 | D36-07 | [Eleven v4 narration](greetings.md) with a speech-only key for built-in Keoma and managed narration across classic forms. | Verify restricted-key voicemail, call handling and callback scripts in the Windows service. Confirm invalid keys and unverified overrides fail without changing existing audio. Keep customer keys outside the installer. |
 
-Windows 1.0.35 keeps its existing public payload. The new shared code is in the local Debian source at `f7849b459`.
+The initial Debian 1.0.36 source was `f7849b459`. The Debian 1.0.37 package uses `d5c6c1712`, including the later API and provider changes.
 
 ## Windows Server 1.0.35
 
@@ -45,7 +49,7 @@ Windows includes destination recording, administrator playback, emailed links an
 [VC Recordings](vc-recordings.md)
 
 
-Updated **20 December 2026**. This is the change ledger for Windows catch-up,
+Updated **28 December 2026**. This is the change ledger for Windows catch-up,
 alongside the [release process](independent-platform-releases.md). Add a row
 for every Debian feature, calling fix, migration or deployment change. Keep
 the originating version and source commit even when Windows ships it later.
@@ -55,8 +59,8 @@ Update the Windows result only after checking the actual Windows package.
 
 | Component | Current status |
 |---|---|
-| Hosted Debian at call.openweb.co.za | **1.0.36** application, native Core and updater. [Rollout](release-1.0.36-local-qualification.md) |
-| Public Debian installer | **1.0.35** standalone for Debian 13 amd64. The signed Debian channel offers 1.0.31 from 1.0.27. [Installation](installing-1.0.35.md) · [Qualification](release-1.0.35-qualification.md) |
+| Hosted Debian at call.openweb.co.za | **1.0.37** application, native Core and updater, Admin **1.0.24** and API **2.7.0**. [Rollout](release-1.0.37-qualification.md#hosted-deployment) |
+| Public Debian installer | **1.0.37** standalone for Debian 13 amd64. The signed Debian channel offers 1.0.31 from 1.0.27. [Installation](installing-1.0.37.md) · [Qualification](release-1.0.37-qualification.md) |
 | Public Windows installer | **1.0.35**, complete standalone Windows Server 2025 x64 Desktop Experience installer. The signed channel offers 1.0.35 from 1.0.29. The previous 1.0.27 → 1.0.29 step remains available. [Qualification](release-windows-1.0.35-qualification.md). |
 | Android | **1.0.19**. Server fixes do not imply an Android release. |
 
@@ -99,7 +103,7 @@ Debian 1.0.28 received a hosted deployment and isolated qualification. Debian
 | ID | Local Debian change | Windows follow-up |
 | --- | --- | --- |
 | D28-01 | Shared version checks support the inspected V20 Update 10 build `20.0.10.1801` and retain `20.0.9.995`. The restore report covers unmapped service numbers and missing indexed voicemail audio. | Qualify preview, restore, preservation, software calling and media from the exact two archives on an isolated Windows installation. Repeat the unknown-build and tenant-isolation checks. |
-| D28-02 | Updates shows the installed version, compatible offer, download verification and **Update Now**. The existing automatic mode shows the saved UTC schedule in browser time. | Carry over the status and request controls, account for ordered intermediate releases and add explicit Windows opt-in. Prove unattended signed progression, active-call deferral, consent withdrawal and rollback, while preserving existing manual behavior. |
+| D28-02 | Updates shows the installed version, compatible offer, download verification and **Update Now**. The existing automatic mode shows the saved UTC schedule in browser time. | [Repair 1.0.35-3](windows-updater-repair-1.0.35.md#verification) verified explicit restart consent and separate manual and scheduled 1.0.29 → 1.0.35 upgrades. Reapply it after the original signed step. Verify unattended multi-step progression, active-call deferral, live withdrawal of consent and interrupted recovery with existing data. |
 
 The hosted 1.0.28 overlay and test-host fresh installation passed. The
 dedicated Debian signed test verified automatic recovery from a planned

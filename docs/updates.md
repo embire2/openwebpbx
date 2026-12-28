@@ -6,7 +6,7 @@
 system. A clean installation requires no earlier OpenWeb PBX version. The
 complete package supplies the application, calling engine, database setup,
 registration, background services, system prompts and updater together.
-[Debian installation](installing-1.0.35.md) ·
+[Debian installation](installing-1.0.37.md) ·
 [Windows installation](installing-windows-1.0.35.md).
 
 **Existing server:** use its Updates page to preserve the current configuration
@@ -17,7 +17,7 @@ clear trust to skip them.
 
 | Component | Complete new installation | Updating an existing installation |
 | --- | --- | --- |
-| Debian 13 amd64 | Public **1.0.35**, complete standalone installer. [Install](installing-1.0.35.md) | The signed channel offers **1.0.31** from **1.0.27**. Use **Update Now** on a compatible server. [Qualification](release-1.0.31-local-qualification.md#signed-upgrade) |
+| Debian 13 amd64 | Public **1.0.37**, complete standalone installer. [Install](installing-1.0.37.md) | The signed channel offers **1.0.31** from **1.0.27**. Use **Update Now** on a compatible server. [Qualification](release-1.0.31-local-qualification.md#signed-upgrade) |
 | Windows Server 2025 x64 Desktop Experience | Public **1.0.35**, complete standalone installer. [Install](installing-windows-1.0.35.md). | Signed **1.0.35** is available from **1.0.29**. Windows 1.0.27 uses 1.0.29 first. [Signed qualification](release-windows-1.0.35-qualification.md#signed-update-and-recovery) · [Earlier releases](windows-upgrade-path-repair.md) |
 | Android | Public **1.0.19** native app | Its own server/API compatibility and app update policy. |
 
@@ -29,6 +29,8 @@ patches and earlier qualified transitions remain available for existing users.
 
 ## Debian
 
+[Debian 1.0.37](release-1.0.37-qualification.md) is available for clean installations. The signed updater still offers 1.0.31 from 1.0.27. An existing server can correctly report **Up to date** while a newer standalone installer is available. Keep the current installation and its backups until a signed offer supports your version.
+
 Open **Admin → System → Updates** as an instance administrator. **Installed
 version** identifies the running server. **Available release** shows a newer,
 compatible signed offer reported by the updater. The page shows download
@@ -39,7 +41,7 @@ prepares the download if needed, waits for active calls to finish, backs up the
 installation and verifies recovery if installation fails. This manual request
 can run outside the automatic window. **Install automatically** remains an
 explicit policy choice. Save a daily UTC window and use the displayed browser
-time to confirm the next start. [Debian installer](installing-1.0.35.md)
+time to confirm the next start. [Debian installer](installing-1.0.37.md)
 
 ## Windows Server 1.0.35
 
@@ -49,8 +51,9 @@ Sign in as an instance administrator and choose **Update Now** on the
 Dashboard banner or in **Admin → System → Updates**. The Windows worker
 checks every five minutes and downloads a compatible signed release.
 Installation waits for approval and active calls to end. The installer uses
-its recovery backup if the health check fails. Choosing **Later** keeps the
-phone system available. [Windows update instructions](windows-server-updates.md)
+its recovery backup if the health check fails. Choosing **Later** dismisses the prompt. A scheduled installation still runs during its approved window. [Windows update instructions](windows-server-updates.md)
+
+If you approve the PowerShell prompt and the version stays unchanged, check **Admin → System → Updates** for the current status. Confirm there is space for the download, staging and recovery copy. Keep recovery files and signed metadata intact. The [Windows repair](windows-updater-repair-1.0.35.md) checks storage before starting work and reports how much free space is needed. If a previous installation is still running, leave its files and services in place while expanding storage. Follow the [Windows update guide](windows-server-updates.md) for your installed version.
 
 The dated records below retain their original versions and acceptance scope.
 
@@ -70,7 +73,7 @@ Debian 1.0.22 and Android 1.0.19 retain their own artifacts and feeds.
 [Independent Linux/Windows/Android releases](independent-platform-releases.md).
 <!-- WINDOWS22-CURRENT-STATUS-END -->
 
-**Windows Server:** five-minute checks, automatic verified downloads, a native required-update modal and a red web-console banner leave services available when installation is postponed. Installation starts only after an administrator requests it. The Windows 1.0.22 record above describes an earlier signed release. See [Windows Server updates](windows-server-updates.md). The policy options below describe Debian.
+**Windows Server:** five-minute checks, automatic verified downloads, a native required-update modal and a red web-console banner leave services available when installation is postponed. The original packages require administrator approval for each installation. The [Windows updater repair](windows-updater-repair-1.0.35.md) adds an optional daily window with explicit administrator consent for PBX restarts. The Windows 1.0.22 record above describes an earlier signed release. See [Windows Server updates](windows-server-updates.md). The policy options below describe Debian.
 
 Historical 4 November 2026 release table:
 
@@ -132,9 +135,9 @@ A completed update is not automatically reverted after users have resumed work; 
 Windows Server 2025 x64 with Desktop Experience uses the independent C#
 updater and signed **windows-update-manifest.json**. The signed
 **windows-upgrade-path.json** retains the supported ordered history for
-earlier Windows releases. The Debian 1.0.29 and Android 1.0.19 feeds each
+earlier Windows releases. The Debian 1.0.31 and Android 1.0.19 feeds each
 have their own publisher metadata. [Windows Server updates](windows-server-updates.md) ·
-[Debian installation](installing-1.0.35.md)
+[Debian installation](installing-1.0.37.md)
 
 ## Android phones
 

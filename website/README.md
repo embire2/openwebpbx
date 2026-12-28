@@ -1,5 +1,7 @@
 # OpenWeb PBX homepage
 
+Project by **Keoma Wright (OpenWeb.Software)**.
+
 ## Hosted PBX signup
 
 The homepage compares the Free, Starter, Pro and four Unlimited plans. The
@@ -27,17 +29,19 @@ uses synthetic account and payment data and intercepts each browser request.
 
 ## Standalone server downloads
 
-Debian 1.0.35 supports clean Debian 13 amd64 servers. Windows Server 1.0.35
+Debian 1.0.37 supports clean Debian 13 amd64 servers. Windows Server 1.0.35
 supports clean Windows Server 2025 x64 installations with Desktop Experience.
 Both downloads set up PostgreSQL on the PBX server and include the updater.
 Each release has its own source archive, checksum and installation guide.
+Debian 1.0.37 includes the [User Setup Wizard](../docs/installing-1.0.37.md#add-a-user),
+scheduled incoming routes, monthly calling limits and [API 2.7.0](../docs/tenant-admin-api.md#user-setup-wizard).
 The signed Debian channel offers 1.0.31 from 1.0.27.
 The Windows update channel offers signed 1.0.35 from 1.0.29.
 Windows 1.0.27 takes the 1.0.29 step first. An administrator can choose **Update Now** from the Dashboard or
 **Admin → System → Updates**. Earlier eligible releases use the ordered path.
-[Windows updates](../docs/windows-server-updates.md)
+[Windows updates](../docs/windows-server-updates.md) · [Updater repair](../docs/windows-updater-repair-1.0.35.md)
 
-[Debian installation](../docs/installing-1.0.35.md) ·
+[Debian installation](../docs/installing-1.0.37.md) ·
 [Windows installation](../docs/installing-windows-1.0.35.md) ·
 [Public download catalogue](https://openwebpbx.com/releases.json)
 

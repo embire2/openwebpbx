@@ -2,6 +2,8 @@
 
 ## Windows 1.0.35
 
+If the version stays the same after accepting PowerShell elevation, open **Admin → System → Updates** and check the most recent request. Use the [signed updater repair for 1.0.29 and 1.0.35](windows-updater-repair-1.0.35.md) for clearer feedback and optional daily installation. Apply it again after the original signed upgrade installs 1.0.35.
+
 | Installed version | What to do |
 | --- | --- |
 | No PBX | Use the [standalone installer](installing-windows-1.0.35.md) for Windows Server 2025 x64 with Desktop Experience. |
@@ -38,7 +40,7 @@ When an update is available, the Windows manager displays:
 
 > Your Windows Server PBX system has a new update {newupdateversion} - you must update in order to continue using the service.
 
-The same message appears in a bright red banner with white text at the top of the web console. **Later** dismisses the Windows modal; the banner remains. Calls, registrations, administration and other services continue. There is no forced sign-out, service expiry or shutdown for postponing. Previously saved automatic-install policies also wait for an explicit installation request on Windows.
+The same message appears in a bright red banner with white text at the top of the web console. **Later** dismisses the Windows modal; the banner remains. Calls, registrations, administration and other services continue. There is no forced sign-out, service expiry or shutdown for postponing. Existing policy rows cannot authorize scheduled restarts. After repair, an instance administrator can explicitly enable them in Software Updates. **Later** leaves existing approvals in effect.
 
 ## Install from either interface
 

@@ -1,5 +1,11 @@
 # OpenWeb PBX feature coverage
 
+## Debian 1.0.37 · Admin 1.0.24 · API 2.7.0
+
+The [User Setup Wizard](installing-1.0.37.md#add-a-user) and [scoped API](tenant-admin-api.md#user-setup-wizard) create an extension with voicemail and return phone provisioning instructions. The PBX that owns [Porta Primary](porta-primary.md) can assign a verified inbound-only 087 number without changing outgoing rules. Other installations can use the wizard without a DID. Private QR retrieval requires separate permission.
+
+[Incoming numbers](did-scheduled-destinations.md) support up to 20 non-overlapping date ranges, next-day copies and previews in the PBX time zone. The installer includes [monthly calling allowances](user-calling-minutes.md) and extension [Call Log](installing-1.0.37.md#review-a-call). [Verification and limits](release-1.0.37-qualification.md) · [Windows follow-up](debian-windows-sync.md)
+
 ## Hosted and private Debian 1.0.36 · 22 December 2026
 
 [API 2.5.0](tenant-admin-api.md#calling-minutes-and-call-log) adds per-extension Call Log reports, the two allowance fields in user schemas and a tenant reference at `/api-docs`. Hosted verification covered read-only access on the configured API and public documentation on both active aliases.
@@ -7,6 +13,8 @@
 [Monthly calling minutes](user-calling-minutes.md) adds separate national and international allowances in Users and API 2.4.0. Connected time, forwarded calls, threshold messages and a first-of-month reset use the PBX's own clock and extension identity. Existing users remain unlimited. The [verification record](release-1.0.36-local-qualification.md) covers the clean installation, software calls, recovery and the six SMTP messages captured locally.
 
 ## Windows Server 1.0.35
+
+The separate [Windows updater repair](windows-updater-repair-1.0.35.md) covers installed 1.0.29 and 1.0.35. It keeps administrator request results visible, checks storage for the installation and backup, and adds explicit consent for scheduled installation. A manual request still waits for idle calls.
 
 The [Windows package](installing-windows-1.0.35.md) includes extension Call Log, scheduled DID routing, VC Recordings with seven-day cleanup, Hotel Services, system health and tenant API 2.3.1. The [signed 1.0.29 → 1.0.35 update](release-windows-1.0.35-qualification.md#signed-update-and-recovery) and operator rollback passed on Windows Server 2025. Public activation, carrier and device tests have separate acceptance criteria.
 
@@ -57,7 +65,7 @@ retain their original scope.
 [Installation](installing-1.0.26.md) · [API scope](api-1.0.26.md).
 
 
-## Current hosted Debian 1.0.25
+## Hosted Debian 1.0.25
 
 Dashboard and Tenant Admin offer encrypted instance/tenant backup and recovery, scoped revocable API keys, reseller workspaces, PBX templates, extension and simultaneous-call allowances, and priced resource requests. API v2 has140documented paths and75named PBX actions. Current app/QR revocations, callback usage, history and billing survive tenant recovery; whole-instance recovery is a separate privileged operation. Payment collection and aggregate reseller fleet quotas are not implemented. [Current scope and verification](reseller-1.0.25.md).
 
@@ -65,7 +73,7 @@ Public complete installers are Debian1.0.23 and Windows Server1.0.23; Android re
 
 
 <!-- WINDOWS22-CURRENT-STATUS-BEGIN -->
-## Latest Windows 1.0.22
+## Windows 1.0.22
 
 Windows Server 1.0.22 is frozen at product source
 `8f4256e4e3cbce092791eea60d1c053e10810bb6` for **Windows Server 2025 x64

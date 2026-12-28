@@ -2,6 +2,8 @@
 
 [Installation](installing-1.0.37.md) · [DID scheduling](did-scheduled-destinations.md)
 
+This record describes the 27 December hosted deployment and original private builds. See [Debian 1.0.37 release verification](release-1.0.37-qualification.md) for the published wizard revision and clean installation.
+
 ## Scheduled DID destinations
 
 The Debian 1.0.37 local branch carries the dated routing changes tested on Debian 1.0.36 source based on `19eff00c6`. The DID and provider screens show the next change. Call Routing uses the saved windows and respects active Call Me Back services. The first build retained API 2.6.0.

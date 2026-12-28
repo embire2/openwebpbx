@@ -1,7 +1,110 @@
 {
-  "reviewed_on": "2026-12-21",
+  "reviewed_on": "2026-12-28",
   "repository": "embire2/openwebpbx",
   "releases": [
+    {
+      "version": "1.0.37",
+      "component": "Debian server",
+      "url": "https://github.com/embire2/openwebpbx/releases/tag/debian-v1.0.37",
+      "published_at": "2026-12-28T14:15:26Z",
+      "publication_status": "published",
+      "prerelease": false,
+      "build_source_commit": "d5c6c1712d51ee290e2e4a3dca83915af0e5d61e",
+      "build_sources": {
+        "debian": "d5c6c1712d51ee290e2e4a3dca83915af0e5d61e"
+      },
+      "public_source_commit": "d5c6c1712d51ee290e2e4a3dca83915af0e5d61e",
+      "source_tags": {
+        "debian": "debian-v1.0.37"
+      },
+      "fresh_install": {
+        "package_type": "full",
+        "previous_installation_required": false,
+        "minimum_existing_version": null,
+        "separate_pbx_patches_required": false,
+        "operating_system": "Debian 13 amd64",
+        "entrypoint": "install.sh",
+        "local_postgresql_setup_included": true
+      },
+      "update_compatibility": {
+        "minimum_installed_version": "1.0.27",
+        "actual_qualified_starting_versions": [
+          "1.0.27"
+        ],
+        "qualification": "docs/release-1.0.31-local-qualification.md#signed-upgrade",
+        "purpose": "Existing Debian servers use the signed 1.0.31 update. Use the 1.0.37 standalone installer on a clean Debian 13 server.",
+        "latest_signed_version": "1.0.31",
+        "signed_channel_release": "https://github.com/embire2/openwebpbx/releases/tag/debian-update-v1.0.31"
+      },
+      "qualification": "docs/release-1.0.37-qualification.md",
+      "canonical_tar_mirror": "https://github.com/embire2/openwebpbx/releases/download/v1.0.37/openwebpbx-1.0.37-debian13-amd64.tar.gz",
+      "scope": "Complete installer for clean Debian 13 amd64. Includes the User Setup Wizard, scheduled incoming destinations, monthly calling limits and API 2.7.0.",
+      "assets": [
+        {
+          "name": "SHA256SUMS",
+          "bytes": 411,
+          "sha256": "5f42ef094eb3fd747054ca0d6e3bdb259820097dc775eee4da8455f40706235e",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/debian-v1.0.37/SHA256SUMS"
+        },
+        {
+          "name": "installing-1.0.37.md",
+          "bytes": 5903,
+          "sha256": "a27b76996b8f4f2288f2294bd0f96fc9983cc867261a8c5f91a0f4d3a62dc853",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/debian-v1.0.37/installing-1.0.37.md"
+        },
+        {
+          "name": "openwebpbx-1.0.37-debian-source.tar.gz",
+          "bytes": 52834644,
+          "sha256": "0d3297bb91cdddfa277234131c04223b42d953fa2919eaf3d87a7804d74a8b71",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/debian-v1.0.37/openwebpbx-1.0.37-debian-source.tar.gz"
+        },
+        {
+          "name": "openwebpbx-1.0.37-debian13-amd64.tar.gz",
+          "bytes": 490887837,
+          "sha256": "c7a66381bb2f399a7088b80f0d40f7252bcd8cf8d383805cfacb79ccfc1d4e9b",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/debian-v1.0.37/openwebpbx-1.0.37-debian13-amd64.tar.gz"
+        },
+        {
+          "name": "openwebpbx-1.0.37-debian13-amd64.tar.gz.sha256",
+          "bytes": 106,
+          "sha256": "4d5b26e66bb9ad4a4a4e20ea406d4651be1f093f156753df091687c8725e1588",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/debian-v1.0.37/openwebpbx-1.0.37-debian13-amd64.tar.gz.sha256"
+        }
+      ],
+      "project_credit": "Keoma Wright (OpenWeb.Software)"
+    },
+    {
+      "component": "Windows updater repair",
+      "version": "1.0.35-3",
+      "url": "https://github.com/embire2/openwebpbx/releases/tag/windows-updater-repair-v1.0.35-3",
+      "published_at": "2026-12-28T13:18:58Z",
+      "publication_status": "published",
+      "prerelease": false,
+      "scope": "Signed component repair for installed Windows 1.0.29 and 1.0.35. Adds administrator request feedback and approved automatic installation windows.",
+      "build_source_commit": "8b058a9318fc3d178f68f2ad23ab5a64a66cfdce",
+      "qualification": "docs/windows-updater-repair-1.0.35.md",
+      "project_credit": "Keoma Wright (OpenWeb.Software)",
+      "assets": [
+        {
+          "name": "openwebpbx-windows-updater-repair-1.0.35-3.zip",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/windows-updater-repair-v1.0.35-3/openwebpbx-windows-updater-repair-1.0.35-3.zip",
+          "bytes": 1402015,
+          "sha256": "61fa4e327d94f069fe4f27799565891807169ff11ca8ea415f2bfb4dee07373c"
+        },
+        {
+          "name": "SHA256SUMS",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/windows-updater-repair-v1.0.35-3/SHA256SUMS",
+          "bytes": 113,
+          "sha256": "150ce46c271498ecbeafa7353fbed6fd5b5e719b51ec4272b1f6ea125e0542af"
+        },
+        {
+          "name": "windows-updater-repair-1.0.35.md",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/windows-updater-repair-v1.0.35-3/windows-updater-repair-1.0.35.md",
+          "bytes": 9883,
+          "sha256": "7c68d6f598cd46aac7c73f0d51ef99aed0f13751303311dd85aa4ec37ba41f25"
+        }
+      ]
+    },
     {
       "version": "1.0.35",
       "component": "Debian server",
@@ -1927,7 +2030,7 @@
       "name": "Debian 13",
       "architecture": "amd64",
       "status": "published complete standalone installer; no previous PBX required",
-      "version": "1.0.35",
+      "version": "1.0.37",
       "fresh_install": {
         "package_type": "full",
         "previous_installation_required": false,
@@ -1943,7 +2046,7 @@
           "1.0.27"
         ],
         "qualification": "docs/release-1.0.31-local-qualification.md#signed-upgrade",
-        "purpose": "Existing Debian servers use the signed 1.0.31 update. Use the 1.0.35 standalone installer on a clean Debian 13 server.",
+        "purpose": "Existing Debian servers use the signed 1.0.31 update. Use the 1.0.37 standalone installer on a clean Debian 13 server.",
         "latest_signed_version": "1.0.31",
         "signed_channel_release": "https://github.com/embire2/openwebpbx/releases/tag/debian-update-v1.0.31"
       }
@@ -2013,9 +2116,9 @@
     "package": "https://github.com/embire2/openwebpbx/releases/download/v1.0.19/openwebpbx-1.0.19-admin-update.tar.gz"
   },
   "hosted_core": {
-    "version": "1.0.35",
-    "source_commit": "899bacd62336c00944503f1c74c6609587edbe7e",
-    "status": "The last public hosted release record covers the 1.0.35 application, Core and updater. The extension Call Log and voicemail classification passed authenticated HTTPS checks.",
+    "version": "1.0.37",
+    "source_commit": "d5c6c1712d51ee290e2e4a3dca83915af0e5d61e",
+    "status": "Hosted Main runs OpenWeb PBX 1.0.37 with Admin 1.0.24 and API 2.7.0. The User Setup Wizard and scheduled incoming routing passed authenticated HTTPS checks.",
     "calling_fix_commit": "06f139229881aa7ce87219583fb5c7caef859084"
   },
   "installer_policy": {

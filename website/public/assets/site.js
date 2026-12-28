@@ -157,7 +157,7 @@
         "title": "Your team, connected",
         "icon": "i-phone",
         "color": "blue",
-        "description": "Create extensions, voicemail, ring groups and incoming routes. Dial 121 from an authenticated extension for its mailbox. Keoma provides default prompts and the GMT+2 clock on 1026; custom recordings stay intact. Use Greetings to record from a phone or type text for narration. In Debian 1.0.35, open a user’s Call Log to see the caller, destination and talk time. The DID wizard lets you direct calls to an internal or external number for specific dates and times. The usual destination applies outside those periods. Debian 1.0.35 and Windows Server 1.0.35 provide a callback-only trunk choice, nine linked-account speed dials and nine editable Keoma stages with Reset Default Scripts.",
+        "description": "Create extensions, voicemail, ring groups and incoming routes. Dial 121 from an authenticated extension for its mailbox. Keoma provides default prompts and the GMT+2 clock on 1026; custom recordings stay intact. Use Greetings to record from a phone or type text for narration. On Debian 1.0.37, the User Setup Wizard configures voicemail, optional incoming numbers and phone setup. Set monthly calling limits and open a user’s Call Log to see the caller, destination and talk time. You can schedule up to 20 dated destinations per incoming number. The usual destination applies outside those periods. Debian 1.0.37 and Windows Server 1.0.35 provide a callback-only trunk choice, nine linked-account speed dials and nine editable Keoma stages with Reset Default Scripts.",
         "limits": "New providers and numbers start off. Native internal and fixture-provider calls have passed audio checks; qualify your own provider and numbers before a cutover. Text-to-speech requires a configured ElevenLabs account with Keoma access. OpenWebPBX adds no generation fee; provider usage and charges apply. Existing custom recordings remain available.",
         "guide": "docs/core-calling.md"
     },
@@ -181,7 +181,7 @@
         "title": "Room for every business",
         "icon": "i-building",
         "color": "teal",
-        "description": "Invite companies to separate workspaces and publish shared or company-owned PBX templates. One local PostgreSQL database serves an installation and the global relay handles system mail. Debian 1.0.35 and Windows Server 1.0.35 include reseller client workspaces, private provider presets, extension and simultaneous-call packages, priced resource requests, tenant recovery and scoped API keys. Debian API 2.3.1 lets you issue keys from the dashboard and revoke them when access ends. Existing PBXs retain their service levels until a package is assigned.",
+        "description": "Invite companies to separate workspaces and publish shared or company-owned PBX templates. One local PostgreSQL database serves an installation and the global relay handles system mail. Debian 1.0.37 and Windows Server 1.0.35 include reseller client workspaces, private provider presets, extension and simultaneous-call packages, priced resource requests, tenant recovery and scoped API keys. Debian API 2.7.0 includes user setup, call reports and calling limits. Issue scoped keys from the dashboard and revoke them when access ends. Existing PBXs retain their service levels until a package is assigned.",
         "limits": "Resource changes use quotes and approval; payment collection and aggregate reseller fleet quotas remain separate. The two server platforms retain independent packages, signed feeds and qualification; Android remains 1.0.19.",
         "guide": "docs/reseller-1.0.25.md"
     },
@@ -222,7 +222,7 @@
         "icon": "i-download",
         "color": "violet",
         "description": "For a new server, use the complete standalone installer: no earlier OpenWeb PBX or separate PBX patch is required. For an existing server, choose its update policy. Complete signed downloads are checked, active calls are respected and recovery snapshots are retained. Windows Server includes the ordered updater, checks every five minutes and shows a native notice plus red web banner; services remain available until installation is requested. Hosted Android policies remain separate.",
-        "limits": "On Windows Server 1.0.29, choose Update Now on the Dashboard or under Admin → System → Updates for signed 1.0.35. Version 1.0.27 takes the 1.0.29 step first. Older Windows releases can need the ordered updater repair. Clean installations use the full ZIP. Android can require a tap to install or reopen the app. Google Play manages its own updates.",
+        "limits": "On Windows Server 1.0.29, choose Update Now on the Dashboard or under Admin → System → Updates for signed 1.0.35. The Windows updater repair adds scheduled restarts with administrator consent on 1.0.29 and 1.0.35. Version 1.0.27 takes the 1.0.29 step first. Older Windows releases can need the ordered updater repair. Clean installations use the full ZIP. Android can require a tap to install or reopen the app. Google Play manages its own updates.",
         "guide": "docs/updates.md"
     },
     "hours": {
@@ -245,7 +245,7 @@
         "title": "Keep a way back",
         "icon": "i-restore",
         "color": "rose",
-        "description": "Schedule encrypted instance backups, keep the chosen number and include voicemail and recordings. Download verified archives and follow the platform restore and activation guide. Debian 1.0.35 and Windows Server 1.0.35 provide PBX-dashboard and tenant upload, verification and confirmed recovery, preserving current tenant access, used callback minutes, call history and resource allowances.",
+        "description": "Schedule encrypted instance backups, keep the chosen number and include voicemail and recordings. Download verified archives and follow the platform restore and activation guide. Debian 1.0.37 and Windows Server 1.0.35 provide PBX-dashboard and tenant upload, verification and confirmed recovery, preserving current tenant access, used callback minutes, call history and resource allowances.",
         "limits": "Instance administration controls backups. Preserve the recovery password separately. Follow the platform’s restore and activation guide; cross-platform instance backups are unsupported. Off-site storage requires your own destination.",
         "guide": "docs/backups.md"
     },

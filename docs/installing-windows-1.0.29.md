@@ -1,5 +1,7 @@
 # Install OpenWeb PBX 1.0.29 on Windows Server
 
+Already running 1.0.29? See the [Windows updater repair](windows-updater-repair-1.0.35.md) before installing the signed 1.0.35 upgrade. Keep existing recovery copies and check disk capacity first.
+
 **Use one complete installer on a clean Windows Server 2025 x64 machine with
 Desktop Experience.** The full ZIP includes the PBX, native server manager,
 call engine, database setup, web administration, system prompts, background

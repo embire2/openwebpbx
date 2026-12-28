@@ -1,17 +1,19 @@
 # OpenWeb PBX working guide
 
-Updated **27 December 2026**. Start with this guide, then read the part of the [roadmap](3CX.md) that covers your task. The roadmap tracks delivered workflows and open acceptance criteria. [Feature coverage](docs/feature-coverage.md)
+Updated **28 December 2026**. Start with this guide, then read the part of the [roadmap](3CX.md) that covers your task. The roadmap tracks delivered workflows and open acceptance criteria. [Feature coverage](docs/feature-coverage.md)
 
 ## Current Debian release
 
-**Debian 1.0.35** is the public standalone installer for clean Debian 13 amd64. Hosted Main runs **1.0.37** with Admin **1.0.24** and API **2.7.0**. The signed Debian channel offers 1.0.31 from 1.0.27. [Installation](docs/installing-1.0.35.md) · [Verification](docs/release-1.0.35-qualification.md)
+**Debian 1.0.37** is the public standalone installer for clean Debian 13 amd64. Hosted Main runs **1.0.37** with Admin **1.0.24** and API **2.7.0**. The signed Debian channel offers 1.0.31 from 1.0.27. [Installation](docs/installing-1.0.37.md) · [Verification](docs/release-1.0.37-qualification.md)
 
-- The exact standalone archive passed an isolated Debian 13.7 installation with local TLS, a new database and administrator sign-in. Keep external activation, carrier calls and signed upgrade tests separate.
+- The exact 1.0.37 archive passed an isolated Debian 13 installation with local TLS, a new database and administrator sign-in. Keep external activation, carrier calls and signed upgrade tests separate.
 - Use customer archives only for authorized local inspection and isolated restore qualification. Keep unknown builds gated, imported trunks disabled and unsupported objects visible in Restore Report. Compare credentials and media privately.
 - The owner confirmed calling works on the live test PBX on 21 November. Record that pilot substep independently from carrier failover, an independently guided signup and the physical-device matrix. Use the existing caller and tenant boundaries when recording first-call results. [Roadmap](3CX.md)
 - The goal is functional 3CX-level workflows in an independent OpenWeb implementation. Proprietary 3CX clients and hosted services require OpenWeb equivalents. Keep each platform's delivered status separate from the broader parity goal.
 
 ## Windows Server 1.0.35
+
+The [signed updater repair](docs/windows-updater-repair-1.0.35.md) supports 1.0.29 and 1.0.35. Preserve the original installers, signed manifests and ordered catalogue. The new worker requires explicit Windows restart consent. Reapply the repair after the original 1.0.35 upgrade has finalized.
 
 The complete Windows Server 2025 x64 installer is tagged `windows-v1.0.35` at `fb51617d171d6bc85852866a9975f301248dc9c1`. [Install](docs/installing-windows-1.0.35.md) · [Qualification](docs/release-windows-1.0.35-qualification.md)
 
@@ -19,23 +21,23 @@ The [signed Windows update](https://github.com/embire2/openwebpbx/releases/tag/w
 
 The first operator rollback check refused an unverifiable process chain before making changes. The independent administrator test restored the sealed 1.0.29 baseline on Windows Server 2025. Preserve the ancestry check and the distinction between a controlled operator rollback and automatic recovery from an interrupted upgrade.
 
-The dedicated 1.0.29 test server detected 1.0.35 on the public five-minute check. The downloaded ZIP and both signed manifests matched. The Windows manager opened the prompt on RDP sign-in. **Later** kept the red banner and all four services running. The machine has under 5 GB free after download. Keep the recovery copies and expand storage before installing there. Two disposable Windows Server 2025 systems passed the complete upgrade and operator rollback.
+The earlier 1.0.29 test confirmed feed detection, the signed download, the Windows manager prompt at sign-in and the **Later** option. Keep recovery copies and expand storage before retrying on a full drive. Two disposable Windows Server 2025 systems passed the complete upgrade and operator rollback.
 
-## Hosted and private Debian 1.0.37
+## Hosted and public Debian 1.0.37
 
-The [User Setup Wizard](docs/installing-1.0.37.md#add-a-user) and [API 2.7.0](docs/tenant-admin-api.md#user-setup-wizard) are live. The revised private installer is from `d5c6c1712`. Use `/srv/openwebpbx/state/active-user-wizard-local-path.txt` for the revised archive, checkpoint and deployment receipts. Preserve the original 1.0.37 archive. User creation uses the shared Porta Primary SIP identity and verified inbound-only aliases. Leave outgoing calls on the configured outbound rules. The private worker supports verified TLS for the hosted database. Keep its credentials and operator configuration private.
+The [User Setup Wizard](docs/installing-1.0.37.md#add-a-user) and [API 2.7.0](docs/tenant-admin-api.md#user-setup-wizard) are live. The published standalone installer is from `d5c6c1712`. Preserve the original 1.0.37 archive. User creation uses the shared Porta Primary SIP identity and verified inbound-only aliases. Leave outgoing calls on the configured outbound rules. The private worker supports verified TLS for the hosted database. Keep its credentials and operator configuration private.
 
-The [DID schedule](docs/did-scheduled-destinations.md) is live on Hosted Main. Use the local `debian-1.0.37-local` worktree in `/srv/openwebpbx/state/debian137-local-20261227-oF3AUDzx/source` for Debian development. The private operation pointer is `/srv/openwebpbx/state/active-debian137-local-path.txt`. Keep the archive and source local until publication is authorized. The [qualification record](docs/release-1.0.37-local-qualification.md) distinguishes hosted verification and archive integrity from clean installation, signed upgrade and carrier calling. Preserve the hosted wizard’s number-format and recording controls.
+The [DID schedule](docs/did-scheduled-destinations.md) is live on Hosted Main. Start new Debian work from the published release or its successors. Keep the public tags and installer bytes unchanged. The [qualification record](docs/release-1.0.37-local-qualification.md) distinguishes hosted verification and archive integrity from clean installation, signed upgrade and carrier calling. Preserve the hosted wizard’s number-format and recording controls.
 
 ## Previous hosted and private Debian 1.0.36
 
-[Hosted speech update](docs/release-1.0.36-local-qualification.md#hosted-speech-update-on-24-december) on 24 December. The restricted ElevenLabs key works with the pinned Keoma voice and eight UK voices. Keep secrets in private configuration. Preserve custom voice verification and all existing recordings. The checked assembly and five PHP files are live. Rebuild and qualify the private installer before publication. Private operation pointer `/srv/openwebpbx/state/active-voice-config-local-path.txt`.
+[Hosted speech update](docs/release-1.0.36-local-qualification.md#hosted-speech-update-on-24-december) on 24 December. The restricted ElevenLabs key works with the pinned Keoma voice and eight UK voices. Keep secrets in private configuration. Preserve custom voice verification and all existing recordings. The checked assembly and five PHP files are live. Rebuild and qualify the private installer before publication.
 
-[Porta Primary](docs/porta-primary.md) was introduced in API 2.6.0. The previous 1.0.36 installer carries 2.5.0. The original 1.0.37 installer carries 2.6.0. The owner approved the existing reseller account. Replenishment is active with ten verified 087 aliases. Public sales remain paused. Never duplicate the reseller login or publish the operator files. Private verification pointer `/srv/openwebpbx/state/active-porta-primary-local-path.txt`.
+[Porta Primary](docs/porta-primary.md) was introduced in API 2.6.0. The previous 1.0.36 installer carries 2.5.0. The original 1.0.37 installer carries 2.6.0. The owner approved the existing reseller account. Replenishment is active with ten verified 087 aliases. Public sales remain paused. Never duplicate the reseller login or publish the operator files.
 
 [API 2.5.0](docs/tenant-admin-api.md#calling-minutes-and-call-log) adds extension call reports and typed calling limits. Keep /api-docs on every tenant origin. Verify the configured API host, scoped keys and session-free documentation. The first 1.0.36 archive and its clean-install evidence cover API 2.4.0. Revised private build `c5a9f7fad` passed archive and route checks. Requalify a clean installation before release. See the [revision record](docs/release-1.0.36-local-qualification.md#api-250-revision-on-22-december).
 
-[Calling Minutes](docs/user-calling-minutes.md) is live on Hosted Main and part of the private Debian installer. Existing users keep unlimited minutes. The two policies reset monthly in the PBX time zone. +27 and 0027 are national. Test saves on isolated systems. The encrypted recovery check preserved usage and alert IDs. The installed mail worker delivered six alerts to a loopback inbox. Physical calls, external inboxes and a Windows rollout remain separate. [Debian qualification](docs/release-1.0.36-local-qualification.md)
+[Calling Minutes](docs/user-calling-minutes.md) is live on Hosted Main and part of the 1.0.37 Debian installer. Existing users keep unlimited minutes. The two policies reset monthly in the PBX time zone. +27 and 0027 are national. Test saves on isolated systems. The encrypted recovery check preserved usage and alert IDs. The installed mail worker delivered six alerts to a loopback inbox. Physical calls, external inboxes and a Windows rollout remain separate. [Debian qualification](docs/release-1.0.36-local-qualification.md)
 
 ## Hosted Debian 1.0.35
 
@@ -56,7 +58,7 @@ BizVoIP's Porta connector is on Hosted Main with carrier provisioning paused. Th
 | Component | Current state | Reference |
 | --- | --- | --- |
 | Hosted PBX at `call.openweb.co.za` | Application, native Core and updater **1.0.37**. Admin **1.0.24**. Eight existing registrations and 27 protected configuration comparisons passed. | [Verification](docs/release-1.0.37-local-qualification.md) |
-| Debian PBX server | Public **1.0.35** standalone installer for Debian 13 amd64. Signed offer **1.0.31** from 1.0.27. | [Install](docs/installing-1.0.35.md) · [Qualification](docs/release-1.0.35-qualification.md) |
+| Debian PBX server | Public **1.0.37** standalone installer for Debian 13 amd64. Signed offer **1.0.31** from 1.0.27. | [Install](docs/installing-1.0.37.md) · [Qualification](docs/release-1.0.37-qualification.md) |
 | Windows PBX server | Public **1.0.35** standalone for Windows Server 2025 x64 with Desktop Experience. Software Updates offers 1.0.35 from 1.0.29. Older eligible releases follow the ordered path. | [Install](docs/installing-windows-1.0.35.md), [qualification](docs/release-windows-1.0.35-qualification.md) |
 | Android Free Phone | Public **1.0.19** APK. Google Play publication is pending. | [Android setup](docs/android.md), [tenant addresses](docs/android-tenant-addresses-1.0.18.md) |
 | Windows Free Phone | In development on its own branch. Separate from the working Windows server manager. | [Client plan](docs/windows-client-plan.md) |

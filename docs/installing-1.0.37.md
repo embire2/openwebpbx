@@ -1,5 +1,9 @@
 # Install OpenWeb PBX 1.0.37 on Debian 13
 
+**Created by Keoma Wright (OpenWeb.Software)**
+
+[Download the full installer](https://github.com/embire2/openwebpbx/releases/download/debian-v1.0.37/openwebpbx-1.0.37-debian13-amd64.tar.gz) · [SHA256SUMS](https://github.com/embire2/openwebpbx/releases/download/debian-v1.0.37/SHA256SUMS) · [Release checks](https://github.com/embire2/openwebpbx/blob/customization/docs/release-1.0.37-qualification.md)
+
 Use a clean Debian 13 amd64 server, a root shell and a reachable public IP address.
 The complete archive includes local PostgreSQL setup, FreeSWITCH, the PBX web
 console and API, prompts, background services and Software Updates. Debian
@@ -7,10 +11,15 @@ package installation and managed PBX registration require internet access.
 
 ## Verify the download
 
-Place the complete installer and its companion checksum file in an empty private directory. Stop if the checksum fails. The optional preflight needs Python 3. The full installer installs Python if needed.
+Place the installer and `SHA256SUMS` in an empty private directory. Check that the installer reports **OK** before extracting it. The command skips the source archive and other optional files you did not download. The optional preflight needs Python 3. The full installer installs Python if needed.
 
 ```sh
-sha256sum -c openwebpbx-1.0.37-debian13-amd64.tar.gz.sha256
+test -s openwebpbx-1.0.37-debian13-amd64.tar.gz && sha256sum --check --ignore-missing SHA256SUMS
+```
+
+After the check succeeds, extract the archive and run the preflight.
+
+```sh
 tar -xzf openwebpbx-1.0.37-debian13-amd64.tar.gz
 cd openwebpbx-1.0.37-debian13-amd64
 ./install.sh --check
@@ -30,13 +39,13 @@ incoming and outgoing calls.
 
 The standalone setup is for clean servers. Existing installations use
 **Admin → System → Updates** for compatible signed releases.
-The signed Debian channel currently offers 1.0.31. Keep the existing PBX and its recovery copy until a qualified upgrade is available. [Software Updates and recovery](https://github.com/embire2/openwebpbx/blob/customization/docs/updates.md)
+The signed Debian channel currently offers 1.0.31 from 1.0.27. Keep the existing PBX and its recovery copy until a qualified upgrade is available. [Software Updates and recovery](https://github.com/embire2/openwebpbx/blob/customization/docs/updates.md)
 
 ## Add a user
 
 Open **Admin → Users → Add User**. Enter a name, leave the extension blank for automatic assignment or enter a free number. Select a department if needed. Only select a welcome email if the user should receive their private setup file and reusable QR code.
 
-The **Incoming DID** step offers verified incoming numbers on the PBX that owns [Porta Primary](porta-primary.md). Choose a number, take the next one or continue without a DID. Outgoing calls follow the existing outbound rules.
+The **Incoming DID** step offers verified incoming numbers on the PBX that owns [Porta Primary](porta-primary.md). Choose a verified 087 number, take the next one or continue without a DID. On other PBXs, create the user without a DID and configure your own provider under **Voice & Chat**. Outgoing calls follow the existing outbound rules.
 
 Choose a ring time and voicemail settings. Email notifications and attachments require the user’s email address. **Attach and delete voicemail** removes the local copy. Review the choices and create the user. Follow the **OpenWebPBX provisioning** instructions to connect Free Phone or view desk phone details. Test inbound and outbound calls separately.
 
@@ -62,4 +71,4 @@ Open **Admin → Users**, choose a saved extension and select **Call Log**. The 
 
 Open **Admin → Voice & Chat → DID Numbers → Schedule routes**. Plan up to 20 [dated destinations](did-scheduled-destinations.md) in the displayed PBX time zone. Review the ranges and save. Use **Call Routing** to preview the first destination for a date and time. Select **Record All Calls** only where authorized. **VC Recordings** manages playback and email delivery. The recording and shared playback link expire after seven days.
 
-[API reference](https://openwebpbx.com/api-docs)
+[Hosted API reference](https://call.openweb.co.za/api-docs#user-wizard)

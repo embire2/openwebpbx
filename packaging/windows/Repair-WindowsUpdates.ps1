@@ -32,7 +32,7 @@ function ReadRepair {
   if($outer.key_id -cne 'release-2026-a' -or !$rsa.VerifyData($bytes,'SHA256',$signature)){throw 'The Windows repair signature is invalid.'}
  }finally{$rsa.Dispose()}
  $m=[Text.Encoding]::UTF8.GetString($bytes)|ConvertFrom-Json
- if($m.kind -cne 'windows-updater-repair' -or $m.schema -ne 1 -or $m.product -cne 'openwebpbx' -or $m.repair_id -cne 'windows-requests-35-2' -or [DateTimeOffset]$m.published_at -gt [DateTimeOffset]::UtcNow.AddMinutes(5) -or [DateTimeOffset]$m.expires_at -le [DateTimeOffset]::UtcNow){throw 'Expired or unsupported Windows repair.'}
+ if($m.kind -cne 'windows-updater-repair' -or $m.schema -ne 1 -or $m.product -cne 'openwebpbx' -or $m.repair_id -cne 'windows-requests-35-3' -or [DateTimeOffset]$m.published_at -gt [DateTimeOffset]::UtcNow.AddMinutes(5) -or [DateTimeOffset]$m.expires_at -le [DateTimeOffset]::UtcNow){throw 'Expired or unsupported Windows repair.'}
  $null=CheckedBytes $PSCommandPath $m.script_sha256
  return $m
 }
@@ -49,16 +49,50 @@ function CheckQueue([switch]$Migrate) {
   if(!$Migrate -and $result -cne '0'){throw 'An update is already queued. Let it finish and check Software Updates before retrying.'}
  }finally{$env:PGPASSWORD=$oldPassword;$env:PGOPTIONS=$oldOptions}
 }
-function ReplaceFile([string]$Path,[byte[]]$Data) {
+function RepairSddl([string]$Path,[string]$Destination,$Acl) {
+ # Preserve explicit grants, denials and protected files. Only a file with
+ # the inherited-only private staging ACL can need its parent policy back.
+ if($Destination -notmatch '^(web|desktop|tools)\\' -or $Acl.AreAccessRulesProtected){return $Acl.Sddl}
+ $rules=@($Acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]))
+ $sids=@($rules|ForEach-Object {$_.IdentityReference.Value}|Sort-Object)
+ if(($sids -join ',') -cne 'S-1-5-18,S-1-5-32-544'){return $Acl.Sddl}
+ foreach($r in $rules){
+  if(!$r.IsInherited -or $r.AccessControlType -ne 'Allow' -or $r.FileSystemRights -ne [Security.AccessControl.FileSystemRights]::FullControl){return $Acl.Sddl}
+ }
+ # Ask Windows for the normal file inheritance in this exact directory.
+ # Only the empty probe is created there. Payloads stay in private staging.
+ $probe=Join-Path ([IO.Path]::GetDirectoryName($Path)) ('.repair-'+[Guid]::NewGuid().ToString('N')+'.config')
+ $empty=[IO.File]::Open($probe,'CreateNew','Write','None')
+ try{
+  $empty.Dispose()
+  $null=Assert-OpenWebRecoveryProtected $probe
+  $inherited=Get-Acl -LiteralPath $probe
+  $readSid=if($Destination -match '^web\\'){([Security.Principal.NTAccount]'IIS AppPool\OpenWebPBX').Translate([Security.Principal.SecurityIdentifier]).Value}else{'S-1-5-32-545'}
+  $readable=@($inherited.GetAccessRules($false,$true,[Security.Principal.SecurityIdentifier])|Where-Object {$_.IdentityReference.Value -ceq $readSid -and $_.AccessControlType -eq 'Allow' -and ($_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::ReadData)})
+  if(!$readable.Count){throw 'The installed directory does not provide its expected read access. Review its permissions before retrying.'}
+  $Acl.SetSecurityDescriptorSddlForm($inherited.Sddl,[Security.AccessControl.AccessControlSections]::Access)
+  return $Acl.Sddl
+ }finally{Remove-Item -LiteralPath $probe -Force}
+}
+function ReplaceFile([string]$Path,[byte[]]$Data,[string]$Sddl,[int]$Attributes) {
  $temp=Join-Path $backup ([Guid]::NewGuid().ToString('N')+'.new')
  try{
   $file=[IO.File]::Open($temp,'CreateNew','Write','None')
   try{$file.Write($Data,0,$Data.Length);$file.Flush($true)}finally{$file.Dispose()}
-  $previous=Join-Path $backup ([Guid]::NewGuid().ToString('N')+'.previous')
-  [IO.File]::Replace($temp,$Path,$previous)
+  # Match the installed recovery writer. Carry the target's security
+  # descriptor with the file during the same-volume atomic rename.
+  Set-OpenWebFileSddl -LiteralPath $temp -Sddl $Sddl
+  [IO.File]::SetAttributes($temp,[IO.FileAttributes]$Attributes)
+  Initialize-OpenWebUpgradeRecoveryNative
+  [OpenWebPbx.UpgradeRecoveryNativeV1]::Commit($temp,$Path)
  }finally{if(Test-Path -LiteralPath $temp){Remove-Item -LiteralPath $temp -Force}}
 }
+function VerifyFile([string]$Path,[string]$Hash,[string]$Sddl,[int]$Attributes) {
+ $null=CheckedBytes $Path $Hash
+ if((Get-Acl -LiteralPath $Path).Sddl -cne $Sddl -or [int](Get-Item -LiteralPath $Path -Force).Attributes -ne $Attributes){throw 'The original file permissions or attributes could not be preserved.'}
+}
 $repair=ReadRepair
+if(!$repair.guards.'File-Security.ps1'){throw 'Missing file security guard.'}
 # Use only the authenticated, installed service and recovery guards.
 foreach($helper in $repair.guards.PSObject.Properties){
  $path=Join-Path "$root\tools" $helper.Name
@@ -91,9 +125,17 @@ try{
   $old=[IO.File]::ReadAllBytes($path)
   $oldHash=Digest $old
   $new=CheckedBytes (Join-Path $PSScriptRoot $item.payload) $item.sha256
-  if($oldHash -ceq $item.sha256){continue}
-  if($oldHash -cnotin $item.original){throw "The installed $($item.destination) has local changes. Preserve them and review before updating."}
-  $changes+=@{Path=$path;Old=$old;New=$new;Hash=$item.sha256;Original=$oldHash}
+  if($oldHash -cne $item.sha256 -and $oldHash -cnotin $item.original){throw "The installed $($item.destination) has local changes. Preserve them and review before updating."}
+  $acl=Get-Acl -LiteralPath $path
+  $beforeSddl=$acl.Sddl
+  $sddl=$beforeSddl
+  # Only the two exact preview payloads can have inherited staging permissions.
+  if($oldHash -ceq $item.sha256 -or $oldHash -ceq $item.preview){
+   $sddl=RepairSddl $path $item.destination $acl
+  }
+  if($oldHash -ceq $item.sha256 -and $beforeSddl -ceq $sddl){continue}
+  $attributes=[int](Get-Item -LiteralPath $path -Force).Attributes
+  $changes+=@{Path=$path;Old=$old;New=$new;Hash=$item.sha256;Original=$oldHash;BeforeSddl=$beforeSddl;Sddl=$sddl;Attributes=$attributes}
  }
  if(!$changes.Count){CheckQueue -Migrate;Write-Host "OpenWeb PBX $v already has the verified repair.";return}
  if((Get-Process -Name OpenWebPbx.Desktop -ErrorAction SilentlyContinue)){throw 'Close the Windows PBX manager in every session and retry. Leave PBX services running.'}
@@ -105,6 +147,7 @@ try{
   $name=$change.Path.Substring($root.Length+1).Replace('\','_')
   [IO.File]::WriteAllBytes((Join-Path $backup $name),$change.Old)
   $null=CheckedBytes (Join-Path $backup $name) $change.Original
+  [IO.File]::WriteAllText((Join-Path $backup ($name+'.sddl')),$change.BeforeSddl)
  }
  Write-Host "Previous files saved under $backup"
  $restart=$true
@@ -113,10 +156,10 @@ try{
  # An additive column defaults to false. Existing policy rows never grant consent.
  CheckQueue -Migrate
  foreach($change in $changes){
-  $null=CheckedBytes $change.Path $change.Original
-  ReplaceFile $change.Path $change.New
+  VerifyFile $change.Path $change.Original $change.BeforeSddl $change.Attributes
+  ReplaceFile $change.Path $change.New $change.Sddl $change.Attributes
   $written+=$change
-  $null=CheckedBytes $change.Path $change.Hash
+  VerifyFile $change.Path $change.Hash $change.Sddl $change.Attributes
  }
  Start-Service -Name OpenWebPBXUpdater
  (Get-Service OpenWebPBXUpdater).WaitForStatus('Running',[TimeSpan]::FromSeconds(45))
@@ -125,8 +168,8 @@ try{
  $failure=$_
  if($written.Count -and (Get-Service OpenWebPBXUpdater).Status -eq 'Stopped'){
   foreach($entry in $written){
-   ReplaceFile $entry.Path $entry.Old
-   $null=CheckedBytes $entry.Path $entry.Original
+   ReplaceFile $entry.Path $entry.Old $entry.BeforeSddl $entry.Attributes
+   VerifyFile $entry.Path $entry.Original $entry.BeforeSddl $entry.Attributes
   }
  }
  throw $failure
