@@ -6,6 +6,11 @@ on:
         description: SHA-256 of the signed repair ZIP
         type: string
         required: true
+      probe_only:
+        type: boolean
+        description: Exercise the exact embedded interpreter and fixture before installation
+        required: false
+        default: false
       standalone:
         type: boolean
         description: Verify the repair twice on both clean installers without upgrading
@@ -57,7 +62,27 @@ jobs:
           if($LASTEXITCODE -or (Get-Item $archive).Length -ne $size -or (Get-FileHash $archive).Hash.ToLowerInvariant() -cne $env:PREVIOUS_SHA256){throw 'Public release checksum failed.'}
           "OWPBX_QA_ARCHIVE=$archive" >> $env:GITHUB_ENV
           "OWPBX_QA_EVIDENCE=$evidence" >> $env:GITHUB_ENV
+      - name: Test the packaged interpreter and login parser offline
+        if: inputs.probe_only
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $source=Join-Path $env:RUNNER_TEMP 'interpreter'
+          New-Item -ItemType Directory -Path $source | Out-Null
+          tar.exe -xf $env:OWPBX_QA_ARCHIVE -C $source openwebpbx-1.0.29-windows-x64/backup-runtime
+          if($LASTEXITCODE){throw 'Expected the verified Python runtime.'}
+          $python=Join-Path $source 'openwebpbx-1.0.29-windows-x64\backup-runtime\python.exe'
+          $probe=(Get-Item 'tests/windows135-qualification/windows-local-login.py').FullName
+          # Stop at an intentional unknown file, before any HTTP request.
+          $empty=Join-Path $source 'absent.json'
+          $expected=Join-Path $source 'form.safe.json'
+          $log=Join-Path $source 'probe.log'
+          $child=Start-Process -FilePath $python -ArgumentList @('-I','-B',('"'+$probe+'"'),'https://openwebpbx-qa135.invalid:18443',('"'+$empty+'"'),'reject','14') -PassThru -Wait -NoNewWindow -RedirectStandardError $log
+          Get-Content -LiteralPath $log |Select-Object -First 12
+          if($child.ExitCode -eq 0 -or !(Test-Path -LiteralPath $expected)){throw 'The offline probe failed before its input guard.'}
+          Get-Content -LiteralPath $expected
       - name: Download only the pinned repair archive
+        if: '!inputs.probe_only'
         run: |
           $ErrorActionPreference='Stop'
           if($env:REPAIR_SHA256 -notmatch '\A[a-fA-F0-9]{64}\z'){throw 'A SHA-256 digest is required.'}
@@ -69,6 +94,7 @@ jobs:
           if((Get-FileHash -LiteralPath $repair -Algorithm SHA256).Hash -ine $env:REPAIR_SHA256){throw 'Repair archive checksum failed.'}
           "OWPBX_QA_REPAIR=$repair" >> $env:GITHUB_ENV
       - name: Install, repair, verify the selected update path, and repair again
+        if: '!inputs.probe_only'
         run: |
           $ErrorActionPreference = 'Stop'
           $nativeLog=Join-Path $env:RUNNER_TEMP 'queue-test.private.log'
@@ -85,7 +111,7 @@ jobs:
           }elseif(!$proof.manager_running_at_request -or $proof.automatic){throw 'Expected the elevated desktop request.'}
           if($exit -or $proof.phase -cne 'passed' -or !$proof.repair29_verified -or !$proof.repair35_verified -or !$proof.repair35_idempotent -or !$proof.completed_sealed_backup -or !$proof.finalized -or !$proof.sealed_backup_preserved -or !$proof.ordinary_authenticated_updates -or $proof.upgrade_sha256 -cne $env:RELEASE_SHA256){throw 'The installed Windows request path failed. See the sanitized receipt.'}
       - name: Retain the sanitized receipt
-        if: always()
+        if: always() && !inputs.probe_only
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: windows-updater-repair-1.0.35-2-${{ matrix.version }}-${{ inputs.standalone && 'clean' || inputs.automatic && 'automatic' || 'desktop' }}
