@@ -9,7 +9,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode,urljoin,urlsplit
 import urllib.request
 
-origin, file = sys.argv[1:]
+origin, file, *schedule_test = sys.argv[1:]
 parsed = urlsplit(origin)
 assert parsed.hostname == 'openwebpbx-qa135.invalid' and parsed.port == 18443
 
@@ -73,6 +73,29 @@ status,page=request('/app/pbx_updates/')
 assert status == 200 and 'Software Updates' in page and 'data-update-status' in page
 status,body=request('/app/pbx_updates/status.php')
 result=json.loads(body)
+if schedule_test:
+    step,hour=schedule_test
+    assert step in {'reject','approve'} and hour.isdecimal() and 0 <= int(hour) <= 23
+    assert status == 200 and result['installed_version'] == '1.0.29' and 'server_controls' in result
+    assert 'data-update-schedule' in page and 'name="windows_auto_consent"' in page
+    def schedule_form(html):
+        forms=[fields for _,fields in LoginForm(html).forms if fields.get('action')=='save_instance']
+        assert len(forms)==1
+        return forms[0]
+    fields=schedule_form(page)
+    assert fields['mode']=='download' and 'windows_auto_consent' not in fields
+    fields.update(mode='automatic', maintenance_hour=hour, maintenance_duration='5')
+    if step=='approve':
+        fields['windows_auto_consent']='1'
+    status,reply=request('/app/pbx_updates/index.php',fields)
+    if step=='reject':
+        assert status==400 and 'Confirm automatic installation for this Windows server.' in reply
+    else:
+        assert status==200 and 'Server update settings saved.' in reply
+        saved=schedule_form(reply)
+        assert saved['mode']=='automatic' and saved['windows_auto_consent']=='1'
+    sys.exit(0)
+
 print('Software Updates',status,result.get('installed_version')=='1.0.35','server_controls' in result)
 assert status == 200 and result['installed_version'] == '1.0.35' and 'server_controls' in result
 print('Trusted HTTPS admission, ordinary authenticated Software Updates and installed release verified.')

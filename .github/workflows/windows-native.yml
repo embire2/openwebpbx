@@ -6,6 +6,11 @@ on:
         description: SHA-256 of the signed repair ZIP
         type: string
         required: true
+      automatic:
+        type: boolean
+        description: Test the scheduled install through Software Updates instead of the desktop request
+        required: false
+        default: false
 permissions:
   contents: read
 jobs:
@@ -17,6 +22,7 @@ jobs:
       run:
         shell: pwsh
     env:
+      OWPBX_QA_AUTOMATIC: ${{ inputs.automatic }}
       REPAIR_SHA256: ${{ inputs.sha256 }}
       PREVIOUS_SHA256: 'f3683b91832a1ff3d62c12174c0c1684979868313f97aa2850f9771c06bd2608'
       RELEASE_SHA256: 'e49310c65b1e114b32f21f710c57f3d76824068b6a102890d7f194f9d1bd3ebc'
@@ -48,7 +54,7 @@ jobs:
           if($LASTEXITCODE -or !(Test-Path -LiteralPath $repair)){throw 'Repair archive unavailable to the read-only runner.'}
           if((Get-FileHash -LiteralPath $repair -Algorithm SHA256).Hash -ine $env:REPAIR_SHA256){throw 'Repair archive checksum failed.'}
           "OWPBX_QA_REPAIR=$repair" >> $env:GITHUB_ENV
-      - name: Install, repair, request the signed update with the manager open, and repair again
+      - name: Install, repair, verify the selected update path, and repair again
         run: |
           $ErrorActionPreference = 'Stop'
           $nativeLog=Join-Path $env:RUNNER_TEMP 'queue-test.private.log'
@@ -56,12 +62,15 @@ jobs:
           $exit=$LASTEXITCODE
           $proof=Get-Content -LiteralPath "$env:OWPBX_QA_EVIDENCE/upgrade.safe.json" -Raw | ConvertFrom-Json
           $proof | ConvertTo-Json -Depth 5
-          if($exit -or $proof.phase -cne 'passed' -or !$proof.repair29_verified -or !$proof.repair35_verified -or !$proof.repair35_idempotent -or !$proof.completed_sealed_backup -or !$proof.manager_running_at_request -or !$proof.ordinary_authenticated_updates -or $proof.upgrade_sha256 -cne $env:RELEASE_SHA256){throw 'The installed Windows request path failed. See the sanitized receipt.'}
+          if($env:OWPBX_QA_AUTOMATIC -ieq 'true'){
+            if(!$proof.automatic -or !$proof.consent_required -or !$proof.policy_confirmed -or !$proof.no_install_command -or !$proof.policy_preserved){throw 'Scheduled installation was not verified.'}
+          }elseif(!$proof.manager_running_at_request -or $proof.automatic){throw 'Expected the elevated desktop request.'}
+          if($exit -or $proof.phase -cne 'passed' -or !$proof.repair29_verified -or !$proof.repair35_verified -or !$proof.repair35_idempotent -or !$proof.completed_sealed_backup -or !$proof.finalized -or !$proof.sealed_backup_preserved -or !$proof.ordinary_authenticated_updates -or $proof.upgrade_sha256 -cne $env:RELEASE_SHA256){throw 'The installed Windows request path failed. See the sanitized receipt.'}
       - name: Retain the sanitized receipt
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: windows-updater-repair-1.0.35-1
+          name: windows-updater-repair-1.0.35-1-${{ inputs.automatic && 'automatic' || 'desktop' }}
           path: ${{ runner.temp }}/openweb-queue-receipts/upgrade.safe.json
           if-no-files-found: warn
           retention-days: 14

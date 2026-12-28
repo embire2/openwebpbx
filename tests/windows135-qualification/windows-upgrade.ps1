@@ -213,31 +213,65 @@ try {
  Invoke-RepairCheck 'repair29' '1.0.29'
  $priorProcess=(Get-CimInstance Win32_Service -Filter "Name='OpenWebPBXUpdater'").ProcessId
  if((Read-Queue)){throw 'An unexpected installation was already requested.'}
- $receipt.phase='starting installed manager';Save-Receipt
- $desktop="$root\desktop\OpenWebPbx.Desktop.exe"
- $launchTime=[DateTime]::UtcNow
- $app=Start-Process -FilePath $desktop -WorkingDirectory "$root\desktop" -PassThru
- Start-Sleep -Seconds 12
- $app.Refresh()
- $receipt.manager_running_at_request=(!$app.HasExited -and $app.Path -ieq $desktop)
- $receipt.manager_window=[bool]$app.MainWindowHandle
- if(!$receipt.manager_running_at_request){throw 'Manager launch failed.'}
- $receipt.phase='elevated desktop request';Save-Receipt
- if((Get-FileHash -LiteralPath $request).Hash -cne $receipt.repair29_sha256){throw 'The repaired helper changed before the desktop request.'}
- # This GitHub-hosted test user already has the elevated token. Exercise the command after UAC approval.
- $proc=Start-Process -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',$request) -WorkingDirectory "$root\desktop" -Wait -PassThru -WindowStyle Hidden -RedirectStandardOutput "$Evidence\request.private.log" -RedirectStandardError "$Evidence\request-error.private.log"
- $receipt.request_exit=$proc.ExitCode
- $receipt.phase='waiting for upgrade command';Save-Receipt
+ $runAutomatic=$env:OWPBX_QA_AUTOMATIC -ieq 'true'
+ $receipt.automatic=$runAutomatic
+ if($runAutomatic){
+  $receipt.phase='verify automatic installation requires explicit consent';Save-Receipt
+  $policySql="select mode,windows_auto_consent,maintenance_hour,maintenance_duration from v_pbx_update_policies where scope_key='instance'"
+  $previousPolicy=Query $policySql
+  if($previousPolicy -cnotmatch '^[a-z]+\|f\|[0-9]+\|[0-9]+$'){throw 'The original Windows policy already had consent.'}
+  $hour=[DateTime]::UtcNow.Hour
+  $probe=Join-Path $PSScriptRoot 'windows-local-login.py'
+  & "$payload\backup-runtime\python.exe" -I -B $probe "https://${realm}:$port" $qaFile 'reject' $hour *> (Join-Path $Evidence 'reject.private.log')
+  if($LASTEXITCODE -or (Query $policySql) -cne $previousPolicy -or (Read-Queue)){throw 'Consent refusal failed.'}
+  $receipt.consent_required=$true
+  $receipt.phase='approve the active UTC window through Software Updates';Save-Receipt
+  $hour=[DateTime]::UtcNow.Hour
+  & "$payload\backup-runtime\python.exe" -I -B $probe "https://${realm}:$port" $qaFile 'approve' $hour *> (Join-Path $Evidence 'approve.private.log')
+  $expectedPolicy="automatic|t|$hour|5"
+  if($LASTEXITCODE -or (Query $policySql) -cne $expectedPolicy -or (Read-Queue)){throw 'The authenticated schedule was not saved.'}
+  $receipt.window_utc_hour=$hour
+  $receipt.window_duration=5
+  $receipt.policy_confirmed=$true
+  $receipt.phase='waiting for unattended installation';Save-Receipt
+ }else{
+  $receipt.phase='starting installed manager';Save-Receipt
+  $desktop="$root\desktop\OpenWebPbx.Desktop.exe"
+  $launchTime=[DateTime]::UtcNow
+  $app=Start-Process -FilePath $desktop -WorkingDirectory "$root\desktop" -PassThru
+  Start-Sleep -Seconds 12
+  $app.Refresh()
+  $receipt.manager_running_at_request=(!$app.HasExited -and $app.Path -ieq $desktop)
+  $receipt.manager_window=[bool]$app.MainWindowHandle
+  if(!$receipt.manager_running_at_request){throw 'Manager launch failed.'}
+  $receipt.phase='elevated desktop request';Save-Receipt
+  if((Get-FileHash -LiteralPath $request).Hash -cne $receipt.repair29_sha256){throw 'The repaired helper changed before the desktop request.'}
+  # This GitHub-hosted test user already has the elevated token. Exercise the command after UAC approval.
+  $proc=Start-Process -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',$request) -WorkingDirectory "$root\desktop" -Wait -PassThru -WindowStyle Hidden -RedirectStandardOutput "$Evidence\request.private.log" -RedirectStandardError "$Evidence\request-error.private.log"
+  $receipt.request_exit=$proc.ExitCode
+  $receipt.phase='waiting for upgrade command';Save-Receipt
+  $deadline=(Get-Date).AddMinutes(35)
+  do{
+   $queue=Read-Queue
+   Update-Summary
+   Save-Receipt
+   if($proc.ExitCode -ne 0 -or $queue -ceq 'failed' -or !$queue){throw 'Request or worker failed.'}
+   if((Get-Date) -gt $deadline){throw 'Install command did not finish.'}
+   if($queue -cne 'completed'){Start-Sleep -Seconds 5}
+  }until($queue -ceq 'completed')
+ }
+ # A committed update may still have manager and recovery work to finish.
+ $receipt.phase='waiting for the completed journal and finalization';Save-Receipt
  $deadline=(Get-Date).AddMinutes(35)
  do{
-  $queue=Read-Queue
+  $txn=Read-Status $journal
   Update-Summary
+  $receipt.finalized=($txn.state -ceq 'completed' -and $txn.finalization.phase -ceq 'complete' -and $txn.finalization.failed -is [bool] -and !$txn.finalization.failed)
   Save-Receipt
-  if($proc.ExitCode -ne 0 -or $queue -ceq 'failed' -or !$queue){throw 'Request or worker failed.'}
-  if((Get-Date) -gt $deadline){throw 'Install command did not finish.'}
-  if($queue -cne 'completed'){Start-Sleep -Seconds 5}
- }until($queue -ceq 'completed')
- $txn=Read-Status $journal
+  if($txn.state -cin 'rolled_back','recovery_required' -or $txn.finalization.failed -or $receipt.service_status -cin 'rolled_back','recovery_required'){throw 'Automatic recovery or finalization needs attention.'}
+  if((Get-Date) -gt $deadline){throw 'The installed updater did not finish finalization.'}
+  if(!$receipt.finalized){Start-Sleep -Seconds 5}
+ }until($receipt.finalized)
  if($txn.state -cne 'completed' -or $txn.previous_version -cne '1.0.29' -or $txn.version -cne '1.0.35' -or !(Test-Path (Join-Path $txn.backup_path 'complete.json'))){throw 'Sealed recovery point missing.'}
  $receipt.completed_sealed_backup=$true
  $receipt.phase='waiting for service-selected updater';Save-Receipt
@@ -251,25 +285,32 @@ try {
  $receipt.phase='verify migration'
  Verify-Kept 'upgrade'
  $version='1.0.35'
- $receipt.phase='check for restarted test manager';Save-Receipt
- $receipt.test_manager_closed=0
- foreach($candidate in @(Get-CimInstance Win32_Process -Filter "Name='OpenWebPbx.Desktop.exe'")){
-  if($candidate.ExecutablePath -ine $desktop){continue}
-  $owner=Invoke-CimMethod -InputObject $candidate -MethodName GetOwnerSid
-  $instance=Get-Process -Id $candidate.ProcessId -ErrorAction SilentlyContinue
-  if(!$instance){continue}
-  if($owner.ReturnValue -ne 0 -or $owner.Sid -cne $actor.User.Value -or $instance.Path -ine $desktop -or $instance.SessionId -ne [Diagnostics.Process]::GetCurrentProcess().SessionId -or $instance.StartTime.ToUniversalTime() -lt $launchTime){throw 'Refusing to close an unrelated manager.'}
-  if(!$instance.HasExited){
-   $null=$instance.CloseMainWindow()
-   if(!$instance.WaitForExit(5000)){Stop-Process -InputObject $instance -Force -ErrorAction Stop}
-   if(!$instance.WaitForExit(10000)){throw 'Test manager did not exit.'}
-   $receipt.test_manager_closed++
+ if(!$runAutomatic){
+  $receipt.phase='check for restarted test manager';Save-Receipt
+  $receipt.test_manager_closed=0
+  foreach($candidate in @(Get-CimInstance Win32_Process -Filter "Name='OpenWebPbx.Desktop.exe'")){
+   if($candidate.ExecutablePath -ine $desktop){continue}
+   $owner=Invoke-CimMethod -InputObject $candidate -MethodName GetOwnerSid
+   $instance=Get-Process -Id $candidate.ProcessId -ErrorAction SilentlyContinue
+   if(!$instance){continue}
+   if($owner.ReturnValue -ne 0 -or $owner.Sid -cne $actor.User.Value -or $instance.Path -ine $desktop -or $instance.SessionId -ne [Diagnostics.Process]::GetCurrentProcess().SessionId -or $instance.StartTime.ToUniversalTime() -lt $launchTime){throw 'Refusing to close an unrelated manager.'}
+   if(!$instance.HasExited){
+    $null=$instance.CloseMainWindow()
+    if(!$instance.WaitForExit(5000)){Stop-Process -InputObject $instance -Force -ErrorAction Stop}
+    if(!$instance.WaitForExit(10000)){throw 'Test manager did not exit.'}
+    $receipt.test_manager_closed++
+   }
   }
  }
  Invoke-RepairCheck 'repair35' '1.0.35'
  Invoke-RepairCheck 'repeat35' '1.0.35' -Repeat
  $receipt.repair35_idempotent=($receipt.repeat35_verified -and !$receipt.repeat35_changed)
- if((Read-Queue) -cne 'completed'){throw 'Repair changed the completed command.'}
+ if($runAutomatic){
+  if((Read-Queue)){throw 'Unexpected manual installation command on the scheduled path.'}
+  $receipt.no_install_command=$true
+  if((Query $policySql) -cne $expectedPolicy){throw 'The upgrade did not preserve the approved policy.'}
+  $receipt.policy_preserved=$true
+ }elseif((Read-Queue) -cne 'completed'){throw 'Repair changed the completed command.'}
  $sealed=Read-Status $journal
  if($sealed.state -cne 'completed' -or $sealed.backup_path -cne $txn.backup_path -or !(Test-Path (Join-Path $sealed.backup_path 'complete.json'))){throw 'Repair changed the recovery point.'}
  $receipt.sealed_backup_preserved=$true
