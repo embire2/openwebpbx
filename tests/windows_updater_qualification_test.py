@@ -344,6 +344,7 @@ class TaskNormalizationChecks(unittest.TestCase):
         script = r'''
 param([string]$Source,[string]$Work,[string]$SupportSource)
 $ErrorActionPreference='Stop';$work=$Work
+. (Join-Path (Split-Path -Parent $Source) 'windows-task-preservation-diagnostics.ps1')
 function Check([bool]$Value,[string]$Message){if(!$Value){throw $Message}}
 function WriteJson([string]$Path,$Value){[IO.File]::WriteAllText($Path,($Value|ConvertTo-Json -Depth 32))}
 function Equal($Before,$After,[string]$Label){
