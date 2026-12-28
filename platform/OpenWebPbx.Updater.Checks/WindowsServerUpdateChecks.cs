@@ -50,7 +50,7 @@ static class WindowsServerUpdateChecks
             void ResetVersion() => File.WriteAllText(installed, "{\"Version\":\"1.0.3\"}");
             ResetVersion();
             static string Quote(string text) => "'" + text.Replace("'", "''") + "'";
-            await File.WriteAllTextAsync(helper, "param($Archive,$FeedEnvelope,$TargetVersion,[switch]$Check,[switch]$Recover,[switch]$Automatic)\n$ErrorActionPreference='Stop'\nif([Threading.Thread]::CurrentThread.GetApartmentState() -ne [Threading.ApartmentState]::MTA){throw 'Maintenance helper must use MTA'}\nif($Check -or $Recover){exit 0}\nif($Automatic){throw 'Unrequested automatic install'}\n" +
+            await File.WriteAllTextAsync(helper, "param($Archive,$FeedEnvelope,$TargetVersion,[switch]$Check,[switch]$Recover,[switch]$Automatic)\n$ErrorActionPreference='Stop'\nif([Threading.Thread]::CurrentThread.GetApartmentState() -ne [Threading.ApartmentState]::MTA){throw 'Maintenance helper must use MTA'}\nif($Check -or $Recover){exit 0}\nif($Automatic){Add-Content -LiteralPath " + Quote(marker) + " -Value automatic}\n" +
                 "Add-Content -LiteralPath " + Quote(marker) + " -Value installed\n" +
                 "[IO.File]::WriteAllText(" + Quote(installed) + ",('{\"Version\":\"'+$TargetVersion+'\"}'))\n" +
                 "[IO.File]::WriteAllText(" + Quote(Path.Combine(updates,"install-journal.json")) + ",' {\"state\":\"completed\"}')\n");
@@ -88,12 +88,19 @@ static class WindowsServerUpdateChecks
             await new NpgsqlCommand("update v_pbx_update_policies set mode='automatic' where scope_key='instance'", db).ExecuteNonQueryAsync();
             clock.Advance(TimeSpan.FromMinutes(5)); await worker.Tick(default);
             Check(feeds==3 && !File.Exists(marker) && paths.InstalledVersion()=="1.0.3", "A previous automatic policy ignored postponement");
+            var hour=clock.GetUtcNow().Hour;
+            Task SetSchedule(bool approved, int start) => new NpgsqlCommand(
+                $"update v_pbx_update_policies set mode='automatic',windows_auto_consent={approved},maintenance_hour={start},maintenance_duration=1 where scope_key='instance'",db).ExecuteNonQueryAsync();
+            await SetSchedule(true,(hour+1)%24); await worker.Tick(default);
+            Check(Status() is { State:"waiting_window", DownloadReady:true } && !File.Exists(marker), "Scheduled installation did not wait for the saved UTC window");
             await Task.WhenAll(repository.RequestInstallation(default),repository.RequestInstallation(default));
             Check((long)(await new NpgsqlCommand("select count(*) from v_pbx_update_commands where action='install'",db).ExecuteScalarAsync())! == 1, "Desktop installation request was duplicated");
             active=true; await worker.Tick(default);
             Check(Status().State=="waiting_calls" && !File.Exists(marker), "Installation did not wait for the active call");
             active=false; await worker.Tick(default);
             Check(Status() is {State:"completed",UpdateRequired:false,DownloadReady:false} && paths.InstalledVersion()=="1.0.4" && File.Exists(marker), "Unattended explicit installation did not complete");
+            Check(File.ReadAllLines(marker).SequenceEqual(new[]{"installed"}), "Manual Update Now outside the window was treated as automatic");
+            await SetSchedule(false,hour);
             Check(File.ReadAllBytes(paths.Status).SequenceEqual(File.ReadAllBytes(paths.PublicStatus)), "Desktop and database worker status diverged");
             ResetVersion(); File.Delete(marker); corrupt=true;
             worker=Fresh(); await worker.Initialize(default); await worker.Tick(default);
@@ -105,6 +112,15 @@ static class WindowsServerUpdateChecks
             await new NpgsqlCommand("insert into v_pbx_update_commands(command_uuid,action) values(gen_random_uuid(),'check')",db).ExecuteNonQueryAsync();
             try { await repository.RequestInstallation(default); throw new Exception("Conflicting command accepted"); }
             catch (InvalidOperationException) { Check((long)(await new NpgsqlCommand("select count(*) from v_pbx_update_commands where status='pending'",db).ExecuteScalarAsync())! == 1, "Local request changed the conflicting queue"); }
+            hour=clock.GetUtcNow().Hour;
+            await SetSchedule(true,hour); await worker.Tick(default);
+            Check(Status().State=="ready" && !File.Exists(marker), "A queued check installed a Windows update");
+            active=true; await worker.Tick(default);
+            Check(Status().State=="waiting_calls" && !File.Exists(marker), "Scheduled Windows installation interrupted active calls");
+            await SetSchedule(false,hour); active=false; await worker.Tick(default);
+            Check(Status().State=="ready" && !File.Exists(marker), "Withdrawing Windows approval did not cancel a deferred installation");
+            await SetSchedule(true,hour); await worker.Tick(default);
+            Check(Status().State=="completed" && File.ReadAllLines(marker).SequenceEqual(new[]{"automatic","installed"}), "An approved idle Windows update did not run once with the automatic guard");
         } finally {
             stop.Cancel(); listener.Stop(); await engine;
             await new NpgsqlCommand($"set search_path to public;drop schema if exists {schema} cascade", db).ExecuteNonQueryAsync();

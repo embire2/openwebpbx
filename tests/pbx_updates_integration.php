@@ -3,6 +3,8 @@
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 require dirname(__DIR__).'/resources/require.php';
 class update_fixture extends pbx_updates {
+    public bool $windows = false;
+    protected function windowsServer(): bool { return $this->windows; }
     public bool $manage = true;
     public bool $instance = true;
     protected function allowed(string $name): bool { return $name === 'pbx_update_manage' ? $this->manage : $this->instance; }
@@ -30,6 +32,28 @@ try {
     $_SESSION=['authorized'=>true,'user_uuid'=>$admin];$updates=new update_fixture($db);
     $check($updates->canView()&&count($updates->tenants())===2,'Instance admin sees tenants');
     $check($updates->instancePolicy()['mode']==='notify','Server defaults to optional');
+    $updates->windows=true;
+    $window=['maintenance_hour'=>'23','maintenance_duration'=>'3'];
+    $automatic=['mode'=>'automatic']+$window;
+    $approved=['windows_auto_consent'=>'1']+$automatic;
+    $check($updates->instancePolicy()['mode']==='download','Windows defaults to manual approval');
+    $db->exec("alter table v_pbx_update_policies drop column windows_auto_consent; update v_pbx_update_policies set mode='automatic' where scope_key='instance'");
+    $check(!$updates->instancePolicy()['windows_schedule_available']&&$updates->instancePolicy()['mode']==='download','An older Windows schema remains manual');
+    $deny(fn()=>$updates->saveInstance($approved),'A missing consent column cannot accept a schedule');
+    $db->exec(file_get_contents(dirname(__DIR__).'/app/pbx_updates/resources/install.sql'));
+    $check($updates->instancePolicy()['windows_schedule_available']&&$updates->instancePolicy()['mode']==='download','Existing automatic rows stay manual after migration');
+    $deny(fn()=>$updates->saveInstance($automatic),'A legacy form cannot grant Windows consent');
+    $deny(fn()=>$updates->saveInstance(['windows_auto_consent'=>['1']]+$automatic),'Malformed Windows approval rejected');
+    $updates->instance=false;
+    $deny(fn()=>$updates->saveInstance($approved),'Scoped administrator cannot approve a scheduled Windows restart');
+    $updates->instance=true;
+    $updates->saveInstance($approved);
+    $check($updates->instancePolicy()['mode']==='automatic'&&(int)$updates->instancePolicy()['maintenance_hour']===23,'Windows approval and window saved together');
+    $db->exec(file_get_contents(dirname(__DIR__).'/app/pbx_updates/resources/install.sql'));
+    $check($updates->instancePolicy()['mode']==='automatic','Reapplying the migration preserved fresh Windows approval');
+    $updates->saveInstance(['mode'=>'download']+$approved);
+    $check($updates->instancePolicy()['mode']==='download'&&!(bool)$q("select windows_auto_consent from v_pbx_update_policies where scope_key='instance'")->fetchColumn(),'Manual choice revokes Windows consent atomically');
+    $updates->windows=false;
     $check(pbx_updates::serverFeedUrl('Windows')===pbx_updates::WINDOWS_FEED_URL,'Windows server selects the fixed independent feed');
     $check(pbx_updates::FEED_URL==='https://github.com/embire2/openwebpbx/releases/latest/download/update-manifest.json','Android retains its original fixed feed');
     $check(pbx_updates::serverFeedUrl('Linux')===pbx_updates::DEBIAN_FEED_URL&&pbx_updates::DEBIAN_FEED_URL!==pbx_updates::FEED_URL,'Debian server selects its fixed independent feed');

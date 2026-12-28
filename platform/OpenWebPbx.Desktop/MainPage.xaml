@@ -4,6 +4,7 @@
   <Border x:Name="RequiredUpdateBanner" Background="#D00000" Padding="20,14" Visibility="Collapsed">
    <StackPanel Spacing="10">
     <TextBlock x:Name="RequiredUpdateText" Foreground="White" FontWeight="SemiBold" TextWrapping="Wrap"/>
+    <TextBlock x:Name="UpdateRequestText" Foreground="White" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
     <StackPanel Orientation="Horizontal" Spacing="12">
      <Button x:Name="InstallUpdateButton" Content="Update now" Click="InstallUpdate"/>
      <Button Content="Open update details" Click="OpenUpdates"/>

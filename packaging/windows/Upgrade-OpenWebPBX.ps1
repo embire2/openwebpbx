@@ -488,13 +488,13 @@ try {
  if(trim(event_socket::api("fsctl pause_check"))!=="false")exit(75);
  if(!str_starts_with(event_socket::api("fsctl pause"),"+OK"))exit(1);
  $paused=true;
- foreach(["show channels as json","show calls as json"] as $command){$state=json_decode(event_socket::api($command),true);if(!isset($state["row_count"])||(int)$state["row_count"]!==0){event_socket::api("fsctl resume");exit(75);}}
+ foreach(["show channels as json","show calls as json"] as $command){$state=json_decode(event_socket::api($command),true);if(!isset($state["row_count"])||(int)$state["row_count"]!==0){event_socket::api("fsctl resume");exit(trim(event_socket::api("fsctl pause_check"))==="false"?75:1);}}
 }catch(Throwable){if($paused)event_socket::api("fsctl resume");exit(1);}
 '@
  $file=Join-Path $private ('update-pause-'+[Guid]::NewGuid().ToString('N')+'.php')
  [IO.File]::WriteAllText($file,$probe,(New-Object Text.UTF8Encoding($false)))
  Push-Location "$root\web"
- try{& "$root\php\php.exe" $file;if($LASTEXITCODE -ne 0){$script:deferred=$true;throw 'Calls or existing maintenance prevent this update.'};$script:enginePaused=$true}finally{Pop-Location;Remove-Item $file -Force -ErrorAction SilentlyContinue}
+ try{& "$root\php\php.exe" $file;if($LASTEXITCODE -ne 0){$script:deferred=($LASTEXITCODE -eq 75);throw 'The call engine could not be paused safely.'};$script:enginePaused=$true}finally{Pop-Location;Remove-Item $file -Force -ErrorAction SilentlyContinue}
 }
 function ResumeEngine {
  if(!$script:enginePaused){return}
@@ -504,11 +504,25 @@ function ResumeEngine {
  try{& "$root\php\php.exe" $file|Out-Null}finally{Pop-Location;Remove-Item $file -Force -ErrorAction SilentlyContinue;$script:enginePaused=$false}
 }
 function CheckWindow {
- $probe = '<?php require "C:/OpenWebPBX/web/resources/require.php"; $r=$database->db->query("select mode,maintenance_hour,maintenance_duration from v_pbx_update_policies where scope_key=''instance''")->fetch(PDO::FETCH_ASSOC);if(!$r || $r["mode"]!=="automatic" || ((int)gmdate("G")-(int)$r["maintenance_hour"]+24)%24 >= (int)$r["maintenance_duration"])exit(75);'
+ $probe = '<?php require "C:/OpenWebPBX/web/resources/require.php"; $r=$database->db->query("select mode,maintenance_hour,maintenance_duration from v_pbx_update_policies p where scope_key=''instance'' and to_jsonb(p)->''windows_auto_consent''=''true''::jsonb")->fetch(PDO::FETCH_ASSOC);if(!$r || $r["mode"]!=="automatic" || ((int)gmdate("G")-(int)$r["maintenance_hour"]+24)%24 >= (int)$r["maintenance_duration"])exit(75);'
  $file=Join-Path $private ('update-window-'+[Guid]::NewGuid().ToString('N')+'.php')
  [IO.File]::WriteAllText($file,$probe,(New-Object Text.UTF8Encoding($false)))
  Push-Location "$root\web"
- try{& "$root\php\php.exe" $file;if($LASTEXITCODE -ne 0){$script:deferred=$true;throw 'The automatic update is outside the allowed maintenance window.'}}finally{Pop-Location;Remove-Item $file -Force -ErrorAction SilentlyContinue}
+ try{& "$root\php\php.exe" $file;if($LASTEXITCODE -ne 0){$script:deferred=$true;throw 'Automatic installation needs current approval and an open maintenance window.'}}finally{Pop-Location;Remove-Item $file -Force -ErrorAction SilentlyContinue}
+}
+function Enter-OpenWebUpgradePause {
+ # Neither a refused manager task nor a closed window changes the PBX.
+ # Keep the last terminal journal until all pre-pause checks have passed.
+ try{PrepareManagers}catch{Write-Warning 'Close the Windows manager and retry. Its restart task could not be verified.';throw}
+ if($Automatic){CheckWindow}
+ SaveJournal 'prepared'
+ try{PauseEngine}catch{
+  # Exit 75 means no pause was taken or the call engine confirmed resume.
+  # Match boot recovery for an unsealed backup. Keep ambiguous failures pending.
+  if($script:deferred -and !$script:enginePaused){SaveJournal 'rolled_back'}
+  throw
+ }
+ SaveJournal 'quiescing'
 }
 function CheckIdle {
  $probe = '<?php require "C:/OpenWebPBX/web/resources/require.php"; $v=json_decode(event_socket::api("show channels as json"),true); if(!is_array($v)||!isset($v["row_count"])) {fwrite(STDERR,"The call engine is unavailable.\n");exit(1);} if((int)$v["row_count"]!==0) {fwrite(STDERR,"Finish active calls before updating.\n");exit(1);} echo "Call engine is idle.\n";'
@@ -765,6 +779,7 @@ try {
   $delegationContext=New-OpenWebUpgradeDelegationContext -PackageRoot $payload -CallerPath $PSCommandPath
   $delegationPlan=Get-OpenWebUpgradeDelegationPlan -Context $delegationContext
   if($delegationPlan){
+   if($Automatic -and !$Check){CheckWindow}
    $delegationExit=Invoke-OpenWebUpgradeDelegation -Plan $delegationPlan -MaintenanceLock $lock -StateRoot $private
    exit $delegationExit
   }
@@ -856,11 +871,7 @@ try {
  if(Test-Path "$private\phone-tls"){CopyTree "$private\phone-tls" "$backup\phone-tls"}
  if(Test-Path "$private\phone-tls.json"){Copy-Item "$private\phone-tls.json" $backup}
  $script:callRecordsHold=@{schema=1;owner='upgrade';transaction=[Guid]::NewGuid().ToString('N')}
- SaveJournal 'prepared'
- PrepareManagers
- if($Automatic){CheckWindow}
- PauseEngine
- SaveJournal 'quiescing'
+ Enter-OpenWebUpgradePause
  $stopped = $true; StopPbx
  # Capture media completed during the online copy before taking the matching
  # database snapshot. The second copy transfers only the changed files.

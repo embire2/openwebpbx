@@ -158,7 +158,7 @@ try{
   $stepFeed=Join-Path $work ('step-'+$offered.version+'.json')
   [IO.File]::WriteAllBytes($stepFeed,[Convert]::FromBase64String($offered.envelope))
   $env:OPENWEBPBX_UPGRADE_CATALOGUE=$UpgradeCatalogue;$env:OPENWEBPBX_UPGRADE_LATEST=$LatestFeed
-  $arguments=@('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File','C:\OpenWebPBX\tools\Upgrade-OpenWebPBX.ps1','-Archive',$archive,'-FeedEnvelope',$stepFeed,'-TargetVersion',$offered.version)
+  $arguments=@('-NoProfile','-NonInteractive','-Mta','-ExecutionPolicy','Bypass','-File','C:\OpenWebPBX\tools\Upgrade-OpenWebPBX.ps1','-Archive',$archive,'-FeedEnvelope',$stepFeed,'-TargetVersion',$offered.version)
   # The ordinary transaction performs its full signed preflight before stopping
   # services. Avoid a second extraction of the same large package here.
   Run 'powershell.exe' $arguments

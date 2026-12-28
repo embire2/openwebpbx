@@ -64,18 +64,27 @@ $document['title'] = 'Software Updates'; require_once PROJECT_ROOT.'/resources/h
 <?php endforeach; ?>
 <a class="setup-button" href="?<?= $tenant !== '' ? 'tenant='.$e($tenant) : '' ?>">Refresh status</a></div></form>
 <?php if ($controls !== null): ?>
-<p class="setup-hint">Update Now queues installation for this instance. It checks the complete package and waits for active calls to finish.<?php if (PHP_OS_FAMILY === 'Linux'): ?> A manual request can run outside the scheduled window.<?php endif; ?></p>
+<p class="setup-hint">Update Now queues installation for this instance. It checks the complete package and waits for active calls to finish. A manual request can run outside the scheduled window.</p>
 <?php endif; ?>
 <p class="setup-hint">The server backs up its current state before installing and restarting. The updater reports whether it restored the previous version or needs administrator recovery. This page reconnects when the server returns.</p>
 <?php if ($status['recent']): ?><details><summary>Recent requests</summary><?php foreach ($status['recent'] as $request): ?><p><?= $e(ucfirst($request['action']).' · '.$request['status'].' · '.$request['created_at']) ?><?php if ($request['message']): ?><br><?= $e($request['message']) ?><?php endif; ?></p><?php endforeach; ?></details><?php endif; ?>
 </section>
 <section class="setup-card"><h2><?= PHP_OS_FAMILY === 'Windows' ? 'Windows server updates' : 'Automatic server updates' ?></h2><p>This server hosts every tenant. Only an instance administrator can change its update settings.</p>
 <?php if (PHP_OS_FAMILY === 'Windows'): ?>
-<p>Windows checks for a signed release every five minutes and downloads it automatically. The Windows desktop shows a required update prompt, and a red banner appears at the top of the web console. Your PBX keeps running while you postpone installation.</p>
-<p>Choose <strong>Update now</strong> in the banner or on the Windows server. Installation waits for active calls, runs without installer questions and restarts the phone system and Windows manager. Only an instance administrator or Windows administrator can start it.</p>
+<p>Windows checks every five minutes and downloads verified updates automatically. By default an administrator chooses when to install. To stop future scheduled installations, select Download automatically and save. An Update Now request stays in the queue.</p>
+<?php endif; ?>
+<?php if (PHP_OS_FAMILY === 'Windows' && !$serverPolicy['windows_schedule_available']): ?>
+<p class="setup-hint">Install the Windows updater repair to enable scheduled installation. You can still use Update Now.</p>
 <?php else: ?>
 <form method="post" class="setup-form" data-update-schedule><?php $csrf(); ?><input type="hidden" name="action" value="save_instance">
-<fieldset class="update-options"><legend>When a new verified release is available</legend><?php foreach (['notify'=>['Let me choose','Check for releases. I decide when to download or install.'],'download'=>['Download automatically','Prepare the verified package. I decide when to install.'],'automatic'=>['Install automatically','Allow the updater to install during the daily window once calls finish.']] as $value=>$option): ?><label class="update-option"><input type="radio" name="mode" value="<?= $e($value) ?>" <?= $serverPolicy['mode']===$value?'checked':'' ?>><span><strong><?= $e($option[0]) ?></strong><small><?= $e($option[1]) ?></small></span></label><?php endforeach; ?></fieldset>
+<?php
+$options = ['notify'=>['Let me choose','Check for releases. I decide when to download or install.'],'download'=>['Download automatically','Prepare the verified package. I decide when to install.'],'automatic'=>['Install automatically','Allow the updater to install during the daily window once calls finish.']];
+if (PHP_OS_FAMILY === 'Windows') unset($options['notify']);
+?>
+<fieldset class="update-options"><legend>When a new verified release is available</legend><?php foreach ($options as $value=>$option): ?><label class="update-option"><input type="radio" name="mode" value="<?= $e($value) ?>" <?= $serverPolicy['mode']===$value?'checked':'' ?>><span><strong><?= $e($option[0]) ?></strong><small><?= $e($option[1]) ?></small></span></label><?php endforeach; ?></fieldset>
+<?php if (PHP_OS_FAMILY === 'Windows'): ?>
+<label class="update-option"><input type="checkbox" name="windows_auto_consent" value="1" <?= $serverPolicy['mode']==='automatic'?'checked':'' ?>><span><strong>I authorize automatic installation and PBX restarts for all tenants during this window.</strong><small>Required only for Install automatically. Selecting Download automatically clears this approval.</small></span></label>
+<?php endif; ?>
 <div class="form-grid"><label>Daily window starts (UTC)<select name="maintenance_hour"><?php for($hour=0;$hour<24;$hour++): ?><option value="<?= $hour ?>" <?= (int)$serverPolicy['maintenance_hour']===$hour?'selected':'' ?>><?= sprintf('%02d:00',$hour) ?></option><?php endfor; ?></select></label><label>Window length<select name="maintenance_duration"><?php for($hours=1;$hours<=6;$hours++): ?><option value="<?= $hours ?>" <?= (int)$serverPolicy['maintenance_duration']===$hours?'selected':'' ?>><?= $hours ?> <?= $hours===1?'hour':'hours' ?></option><?php endfor; ?></select></label></div>
 <p class="setup-hint" data-update-local-window hidden></p>
 <p class="setup-hint">The schedule is saved in UTC and applies only to automatic installation. Downloads can run outside the window without interrupting calls. If calls remain active through the window, installation waits for the next one.</p><button class="setup-button primary">Save server settings</button></form>

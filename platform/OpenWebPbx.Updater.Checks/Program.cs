@@ -74,6 +74,13 @@ try
   Check(ServerUpdateBehaviour.EffectivePolicy("windows-x64",policy)==new UpdatePolicy("download",23,3),"Windows may install without an explicit request");
   Check(ServerUpdateBehaviour.EffectivePolicy("debian13-amd64",policy)==policy,"Windows policy changed Debian behaviour");
  }
+ var consented = new UpdatePolicy("automatic",23,3,true);
+ Check(ServerUpdateBehaviour.EffectivePolicy("windows-x64",consented)==consented,"Fresh Windows consent was ignored");
+ Check(ServerUpdateBehaviour.EffectivePolicy("windows-x64",consented with { Mode="notify" }).Mode=="download","Consent bypassed the selected Windows mode");
+ Check(ServerUpdateBehaviour.EffectivePolicy("windows-x64",consented with { WindowsAutoConsent=false }).Mode=="download","Revoked consent still permits scheduled installation");
+ var midnight = new DateTimeOffset(2026,1,1,0,0,0,TimeSpan.Zero);
+ Check(!UpdateJson.InWindow(consented,midnight.AddMinutes(-61)) && UpdateJson.InWindow(consented,midnight.AddHours(-1)) &&
+       UpdateJson.InWindow(consented,midnight.ToOffset(TimeSpan.FromHours(5))) && !UpdateJson.InWindow(consented,midnight.AddHours(2)),"Windows schedule crossed its UTC boundaries");
  Check(ServerUpdateBehaviour.CheckInterval("windows-x64")==TimeSpan.FromMinutes(5),"Windows does not check every five minutes");
  Check(ServerUpdateBehaviour.CheckInterval("debian13-amd64")==TimeSpan.FromHours(6),"Debian interval changed");
  var noticeFields=new Dictionary<string,object?> { ["platform"]="windows-x64",["update_required"]=true,["available_version"]="1.0.21",["installed_version"]="1.0.20",["download_ready"]=false };
@@ -83,6 +90,23 @@ try
  Check(Notice() is {Ready:true} && Notice()!.Message==ServerUpdateBehaviour.Notice("1.0.21"),"Desktop notice differs from the service notice");
  foreach(var (field,value) in new (string,object?)[]{("platform","debian13-amd64"),("platform",null),("update_required","true"),("update_required",false),("available_version","1.0.20"),("available_version","1.0.19"),("available_version","1.0.021"),("available_version","1.0.21\n"),("available_version","<script>"),("available_version",42),("installed_version",null)}) {
   var previous=noticeFields[field];noticeFields[field]=value;Check(Notice() is null,"Invalid or non-Windows update displayed a mandatory notice");noticeFields[field]=previous;
+ }
+ foreach (var state in new[] {"checking","installing","waiting_calls","maintenance","recovery_required","rolled_back","error"}) {
+  noticeFields["state"]=state;
+  Check(Notice() is {Ready:false},"A cached download allowed another request during "+state);
+ }
+ noticeFields["state"]="waiting_window";
+ Check(Notice() is {Ready:true},"A scheduled update blocked explicit Update now");
+ noticeFields["state"]="ready";
+ Check(Notice() is {Ready:true},"A verified ready update was disabled");
+ var accepted=OpenWebPbx_Desktop.UpdateRequestFeedback.FromExit("1.0.21",0,now);
+ Check(accepted.QueuedAt==now && accepted.Refresh("1.0.21","ready",now.AddSeconds(25))==accepted,"The previous ready snapshot hid an accepted request");
+ Check(accepted.Refresh("1.0.21","ready",now.AddMinutes(1)) is {QueuedAt:null},"An unresponsive service left the request permanently disabled");
+ Check(accepted.Refresh("1.0.21","waiting_calls",now)==null && accepted.Refresh("1.0.21","installing",now)==null,"Install progress was hidden by request feedback");
+ Check(accepted.Refresh("1.0.22","ready",now)==null && accepted.Refresh(null,"completed",now)==null,"Old request feedback followed a new release");
+ foreach (var code in new[] {1,10,11,12,13,14}) {
+  var error=OpenWebPbx_Desktop.UpdateRequestFeedback.FromExit("1.0.21",code,now);
+  Check(error.QueuedAt==null && error.Refresh("1.0.21","ready",now.AddMinutes(2))==error,"The previous ready snapshot hid a request failure");
  }
  var envelope=Envelope(payload);var release=verifier.Verify(envelope,"windows-x64",null,now);
  Check(release.Version=="1.0.4","signed feed accepted");

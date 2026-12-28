@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS v_pbx_update_policies (
  updated_at timestamptz NOT NULL DEFAULT now(),
  CHECK((scope_key='instance' AND mode IN ('notify','download','automatic')) OR (scope_key<>'instance' AND mode IN ('notify','download','required')))
 );
+ALTER TABLE v_pbx_update_policies ADD COLUMN IF NOT EXISTS windows_auto_consent boolean NOT NULL DEFAULT false;
 INSERT INTO v_pbx_update_policies(scope_key) VALUES('instance') ON CONFLICT DO NOTHING;
 ALTER TABLE v_pbx_update_policies ADD COLUMN IF NOT EXISTS android_minimum_version text NOT NULL DEFAULT '';
 DO $$

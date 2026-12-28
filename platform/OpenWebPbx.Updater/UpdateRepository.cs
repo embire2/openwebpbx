@@ -12,16 +12,39 @@ public sealed class UpdateRepository(NpgsqlDataSource data)
         query.Parameters.AddWithValue("id", id); query.Parameters.AddWithValue("created", createdAt);
         return await query.ExecuteScalarAsync(ct) is not null;
     }
+    // The caller checks Windows administrator membership and supplies the
+    // fixed CommonApplicationData directory, never a command-line path.
+    public static async Task<int> RequestFromRuntime(string stateRoot, CancellationToken ct)
+    {
+        try
+        {
+            if (RestoreGates.BlocksUpdate(stateRoot)) return 14;
+            using var stream = File.OpenRead(Path.Combine(stateRoot, "runtime.json"));
+            var settings = new ConfigurationBuilder().AddJsonStream(stream).Build();
+            var connection = settings.GetConnectionString("Pbx");
+            if (string.IsNullOrWhiteSpace(connection)) return 10;
+            await using var source = NpgsqlDataSource.Create(connection);
+            await new UpdateRepository(source).RequestInstallation(ct);
+            return 0;
+        }
+        catch (ConflictingRequestException) { return 12; }
+        catch (Exception e) when (e is NpgsqlException or OperationCanceledException or TimeoutException) { return 13; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or
+            JsonException or FormatException or ArgumentException or InvalidOperationException) { return 10; }
+    }
+
+    private sealed class ConflictingRequestException() : InvalidOperationException("Another update request is running.");
+
     // Called only by the elevated Windows CLI. Uses the same queue/lock as authenticated web requests.
     public async Task RequestInstallation(CancellationToken ct)
     {
         await using var connection = await data.OpenConnectionAsync(ct);
         await using var transaction = await connection.BeginTransactionAsync(ct);
         await using (var guard = new NpgsqlCommand("select pg_advisory_xact_lock(741103104)", connection, transaction)) await guard.ExecuteNonQueryAsync(ct);
-        await using (var pending = new NpgsqlCommand("select action from v_pbx_update_commands where status in ('pending','running') order by created_at limit 1", connection, transaction)) {
+        await using (var pending = new NpgsqlCommand("select case when action='install' and created_at>now()-interval '24 hours' then 'install' else 'busy' end from v_pbx_update_commands where status in ('pending','running') order by created_at limit 1", connection, transaction)) {
             var action = await pending.ExecuteScalarAsync(ct) as string;
             if (action is not null) {
-                if (action != "install") throw new InvalidOperationException("Another update request is running.");
+                if (action != "install") throw new ConflictingRequestException();
                 await transaction.CommitAsync(ct); return;
             }
         }
@@ -32,10 +55,10 @@ public sealed class UpdateRepository(NpgsqlDataSource data)
     }
     public async Task<UpdatePolicy> Policy(CancellationToken ct)
     {
-        await using var command = data.CreateCommand("select mode,maintenance_hour,maintenance_duration from v_pbx_update_policies where scope_key='instance'");
+        await using var command = data.CreateCommand("select mode,maintenance_hour,maintenance_duration,coalesce(to_jsonb(p)->'windows_auto_consent'='true'::jsonb,false) from v_pbx_update_policies p where scope_key='instance'");
         await using var reader = await command.ExecuteReaderAsync(ct);
         if (!await reader.ReadAsync(ct)) return new("notify", 2, 2);
-        return new(reader.GetString(0), reader.GetInt32(1), reader.GetInt32(2));
+        return new(reader.GetString(0), reader.GetInt32(1), reader.GetInt32(2), reader.GetBoolean(3));
     }
     public async Task<UpdateCommand?> Claim(CancellationToken ct)
     {

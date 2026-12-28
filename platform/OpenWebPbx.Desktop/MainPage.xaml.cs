@@ -25,6 +25,7 @@ public sealed partial class MainPage : Page
     private string? dialogVersion;
     private ContentDialog? updateDialog;
     private bool updateRequestPending;
+    private UpdateRequestFeedback? requestFeedback;
     private ServerUpdateNotice? currentNotice;
     private readonly DispatcherTimer updateTimer = new() { Interval = TimeSpan.FromSeconds(5) };
     private static readonly string UpdateStatusFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "OpenWebPBX-Status", "updates.json");
@@ -102,25 +103,33 @@ public sealed partial class MainPage : Page
             var bytes = new byte[checked((int)file.Length)]; file.ReadExactly(bytes);
             using var document = JsonDocument.Parse(bytes);
             var root = document.RootElement;
+            var state = root.GetProperty("state").GetString();
             currentNotice = ServerUpdateNotice.Read(root);
+            requestFeedback = requestFeedback?.Refresh(currentNotice?.Version, state, DateTimeOffset.UtcNow);
+            UpdateRequestText.Text = requestFeedback?.Message ?? "";
+            UpdateRequestText.Visibility = requestFeedback is null ? Visibility.Collapsed : Visibility.Visible;
             RequiredUpdateBanner.Visibility = currentNotice is null ? Visibility.Collapsed : Visibility.Visible;
             if (currentNotice is not null) {
                 RequiredUpdateText.Text = currentNotice.Message;
-                InstallUpdateButton.IsEnabled = currentNotice.Ready && !updateRequestPending;
-                InstallUpdateButton.Content = currentNotice.Ready ? "Update now" : "Preparing download…";
+                InstallUpdateButton.IsEnabled = CanRequestUpdate(currentNotice);
+                InstallUpdateButton.Content = updateRequestPending ? "Requesting…" : requestFeedback?.QueuedAt is not null ? "Requested" :
+                    state switch {
+                        "installing" => "Installing…", "waiting_calls" => "Waiting for calls",
+                        "checking" => "Checking…", "error" or "recovery_required" or "maintenance" or "rolled_back" => "Review status",
+                        _ => currentNotice.Ready ? "Update now" : "Preparing download…"
+                    };
                 if (updateDialog is not null) {
                     if (dialogVersion != currentNotice.Version) {
                         dialogVersion = currentNotice.Version;
                         shownUpdateVersion = currentNotice.Version;
                         updateDialog.Content = UpdateDialogText(currentNotice);
                     }
-                    updateDialog.IsPrimaryButtonEnabled = currentNotice.Ready && !updateRequestPending;
+                    updateDialog.IsPrimaryButtonEnabled = CanRequestUpdate(currentNotice);
                 }
                 if (shownUpdateVersion != currentNotice.Version && updateDialog is null && XamlRoot is not null)
                     _ = ShowUpdateDialog(currentNotice);
             }
             else if (updateDialog is not null) updateDialog.Hide();
-            var state = root.GetProperty("state").GetString();
             UpdateBanner.Title = state switch { "maintenance" => "Restored services await activation", "available" => "An update is available", "downloading" => "Downloading an update", "ready" => "Update ready", "waiting_calls" => "Waiting for calls to finish", "waiting_window" => "Update scheduled", "installing" => "Installing a verified update", "completed" => "Update complete", "error" or "recovery_required" => "Update needs attention", "rolled_back" => "Previous version restored", "up_to_date" => "Your server is up to date", _ => "Checking for updates" };
             UpdateBanner.Message = root.GetProperty("message").GetString() ?? "";
             if (state == "installing") UpdateBanner.Message += " This manager will reopen after the update.";
@@ -138,7 +147,7 @@ public sealed partial class MainPage : Page
         var dialog = new ContentDialog {
             XamlRoot = XamlRoot, Title = "Windows Server update required", Content = UpdateDialogText(notice),
             PrimaryButtonText = "Update now", CloseButtonText = "Later", DefaultButton = ContentDialogButton.Close,
-            IsPrimaryButtonEnabled = notice.Ready && !updateRequestPending
+            IsPrimaryButtonEnabled = CanRequestUpdate(notice)
         };
         updateDialog = dialog;
         try {
@@ -148,30 +157,51 @@ public sealed partial class MainPage : Page
             shownUpdateVersion = null; // Retry after the XAML root becomes available.
         } finally { updateDialog = null; }
     }
-    private static string UpdateDialogText(ServerUpdateNotice notice) => notice.Message +
-        "\n\nThe update downloads automatically. Your PBX keeps running if you choose Later. Installation waits for calls to finish, then restarts the server automatically.";
+    private bool CanRequestUpdate(ServerUpdateNotice notice) =>
+        notice.Ready && !updateRequestPending && requestFeedback?.QueuedAt is null;
+    private static string UpdateDialogText(ServerUpdateNotice notice)
+    {
+        var message = notice.Message +
+            "\n\nThe update downloads automatically. Your PBX keeps running if you choose Later. Installation waits for calls to finish, then restarts the server automatically.";
+        try {
+            var free = new DriveInfo(@"C:\").AvailableFreeSpace;
+            if (free < 10L * 1024 * 1024 * 1024)
+                message += $"\n\nOnly {free / 1073741824.0:F1} GiB is free on C:. Expand storage before installing to leave room for staging and recovery backups.";
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return message;
+    }
     private async void InstallUpdate(object sender, RoutedEventArgs args) => await RequestUpdate();
     private async Task RequestUpdate()
     {
-        if (currentNotice is not { Ready: true } || updateRequestPending) return;
+        if (currentNotice is not { } notice || !CanRequestUpdate(notice)) return;
         updateRequestPending = true; InstallUpdateButton.IsEnabled = false;
+        requestFeedback = new(notice.Version, "Waiting for Windows administrator approval.");
         try {
             const string helper = @"C:\OpenWebPBX\tools\Request-ServerUpdate.ps1";
-            if (!File.Exists(helper)) throw new IOException("The local updater is unavailable. Open update details to install from the signed-in Admin page.");
-            var start = new ProcessStartInfo("powershell.exe") {
+            if (!File.Exists(helper)) {
+                requestFeedback = new(notice.Version, "The local updater is unavailable. Open update details to install from the signed-in Admin page.");
+                return;
+            }
+            var shell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+            var start = new ProcessStartInfo(shell) {
                 UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden,
-                Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + helper + "\""
+                WorkingDirectory = Path.GetDirectoryName(helper)!,
+                Arguments = "-NoProfile -NonInteractive -Mta -ExecutionPolicy Bypass -File \"" + helper + "\""
             };
             using var process = Process.Start(start) ?? throw new IOException("Windows could not start the update request.");
             await process.WaitForExitAsync();
-            if (process.ExitCode != 0) throw new IOException("The update request was not accepted. Open update details to review the current request.");
-            UpdateBanner.Title = "Update requested"; UpdateBanner.Message = "Calls will finish before installation. The server and this manager restart automatically.";
-            UpdateBanner.Severity = InfoBarSeverity.Informational;
-        } catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception) {
-            UpdateBanner.Title = "Update not started";
-            UpdateBanner.Message = ex is System.ComponentModel.Win32Exception ? "Windows administrator permission was cancelled or unavailable. Your PBX is still running." : ex.Message;
-            UpdateBanner.Severity = InfoBarSeverity.Warning;
-        } finally { updateRequestPending = false; RefreshUpdateStatus(); }
+            requestFeedback = UpdateRequestFeedback.FromExit(notice.Version, process.ExitCode, DateTimeOffset.UtcNow);
+        } catch (System.ComponentModel.Win32Exception ex) {
+            requestFeedback = new(notice.Version, ex.NativeErrorCode == 1223 ?
+                "Windows administrator approval was cancelled. The update was not requested." :
+                "Windows could not launch the request. Open update details to use the signed-in Admin page.");
+        } catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException) {
+            requestFeedback = new(notice.Version, "The update request could not be confirmed. Open update details to check the signed-in Admin page.");
+        } finally {
+            // The service polls for work, so its last ready snapshot may outlive the elevated process.
+            updateRequestPending = false;
+            RefreshUpdateStatus();
+        }
     }
     private static async Task RegisterRestart()
     {

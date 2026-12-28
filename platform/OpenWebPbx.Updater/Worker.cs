@@ -14,6 +14,7 @@ public sealed class Worker(UpdateRepository repository, UpdaterPaths paths, Rele
     private bool restartPending;
     private string? verifiedArchive;
     private bool preflightPassed;
+    private bool waitingForAutomatic;
     private bool retryAfterFailure;
     private VerifiedWindowsUpgradePlan? windowsPlan;
     private WindowsUpgradeJourney? windowsJourney;
@@ -34,6 +35,7 @@ public sealed class Worker(UpdateRepository repository, UpdaterPaths paths, Rele
             File.SetUnixFileMode(paths.PublicStatus, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
         }
         await repository.Status(status, ct);
+        waitingForAutomatic = paths.Platform == "windows-x64" && command is null && state is ("waiting_calls" or "waiting_window");
     }
     private void Journal(string state, string? version = null) => UpdateJson.Write(paths.Journal, new WorkerJournal(command?.Id, command?.Action, version ?? candidate?.Version, state, DateTimeOffset.UtcNow, candidate?.Asset.Sha256));
     public async Task Initialize(CancellationToken ct)
@@ -234,7 +236,7 @@ public sealed class Worker(UpdateRepository repository, UpdaterPaths paths, Rele
             }
             var policy = ServerUpdateBehaviour.EffectivePolicy(paths.Platform, await repository.Policy(ct));
             var now = clock.GetUtcNow();
-            if (command is null && now < nextCheck && (retryAfterFailure || candidate is null || policy.Mode == "notify" || policy.Mode == "download" && preflightPassed)) return;
+            if (command is null && now < nextCheck && (retryAfterFailure || candidate is null || policy.Mode == "notify" || policy.Mode == "download" && preflightPassed && !waitingForAutomatic)) return;
             if (newlyClaimed || now >= nextCheck || CheckOnly)
             {
                 Journal("checking"); await Status("checking", "Checking for a signed release", installed, ct);
@@ -290,12 +292,15 @@ public sealed class Worker(UpdateRepository repository, UpdaterPaths paths, Rele
             if (preflight == 75) { Journal("waiting_calls"); await Status("waiting_calls", "The update is ready and will wait for calls to finish", installed, ct, release.Asset.Bytes); return; }
             if (preflight != 0) throw new InvalidDataException("The verified update did not pass installation checks. The current server remains available.");
             preflightPassed = true;
+            // Consent and the UTC window may change during a long download or preflight.
+            if (paths.Platform == "windows-x64" && command is null && policy.Mode == "automatic")
+                policy = ServerUpdateBehaviour.EffectivePolicy(paths.Platform, await repository.Policy(ct));
             Journal("ready");
             if (command?.Action == "download" || command?.Action == "check" || command is null && policy.Mode == "download")
             {
                 await Status("ready", "The update is downloaded and verified", installed, ct, release.Asset.Bytes); await Finish(true, "The update is downloaded and verified", ct); return;
             }
-            if (command?.Action != "install" && !UpdateJson.InWindow(policy, now))
+            if (command?.Action != "install" && !UpdateJson.InWindow(policy, clock.GetUtcNow()))
             {
                 Journal("waiting_window"); await Status("waiting_window", "The update is ready for the daily maintenance window", installed, ct, release.Asset.Bytes); return;
             }
