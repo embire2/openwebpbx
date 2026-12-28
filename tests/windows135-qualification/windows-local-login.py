@@ -73,6 +73,14 @@ status,page=request('/app/pbx_updates/')
 assert status == 200 and 'Software Updates' in page and 'data-update-status' in page
 status,body=request('/app/pbx_updates/status.php')
 result=json.loads(body)
+if schedule_test and schedule_test[0]=='standalone':
+    _,version=schedule_test
+    assert version in {'1.0.29','1.0.35'} and status==200 and result['installed_version']==version
+    assert 'server_controls' in result and 'data-update-schedule' in page
+    assert 'name="windows_auto_consent"' in page and 'I authorize automatic installation' in page
+    forms=[fields for _,fields in LoginForm(page).forms if fields.get('action')=='save_instance']
+    assert len(forms)==1 and forms[0]['mode']=='download' and 'windows_auto_consent' not in forms[0]
+    sys.exit(0)
 if schedule_test:
     step,hour=schedule_test
     assert step in {'reject','approve'} and hour.isdecimal() and 0 <= int(hour) <= 23

@@ -6,16 +6,24 @@ on:
         description: SHA-256 of the signed repair ZIP
         type: string
         required: true
+      standalone:
+        type: boolean
+        description: Verify the repair twice on both clean installers without upgrading
+        required: false
+        default: false
       automatic:
         type: boolean
         description: Test the scheduled install through Software Updates instead of the desktop request
         required: false
         default: false
-permissions:
-  contents: read
+permissions: {}
 jobs:
   public-request:
-    name: Verify repair on 1.0.29 and 1.0.35 across the installed update path
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ${{ fromJSON(inputs.standalone && '["1.0.35","1.0.29"]' || '["1.0.29"]') }}
+    name: Verify the Windows repair on ${{ matrix.version }}
     runs-on: windows-2025
     timeout-minutes: 75
     defaults:
@@ -24,33 +32,39 @@ jobs:
     env:
       OWPBX_QA_AUTOMATIC: ${{ inputs.automatic }}
       REPAIR_SHA256: ${{ inputs.sha256 }}
-      PREVIOUS_SHA256: 'f3683b91832a1ff3d62c12174c0c1684979868313f97aa2850f9771c06bd2608'
+      OWPBX_QA_VERSION: ${{ matrix.version }}
+      OWPBX_QA_STANDALONE: ${{ inputs.standalone }}
+      PREVIOUS_SHA256: ${{ matrix.version == '1.0.35' && 'daa003e1fafdf8802d709129da12b9475a17915d51454c751ed009d1efa8296f' || 'f3683b91832a1ff3d62c12174c0c1684979868313f97aa2850f9771c06bd2608' }}
       RELEASE_SHA256: 'e49310c65b1e114b32f21f710c57f3d76824068b6a102890d7f194f9d1bd3ebc'
     steps:
-      - name: Check out test fixtures without persisted credentials
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Verify the public Windows 1.0.29 baseline
+      - name: Fetch the public fixtures and verify the clean installation package
         run: |
           if($env:GITHUB_REPOSITORY -cne 'embire2/openwebpbx' -or $env:GITHUB_REF_NAME -cne 'windows-update-queue-qa-20261228' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted'){throw 'Unexpected qualification dispatch.'}
+          if($env:OWPBX_QA_STANDALONE -ieq 'true' -and $env:OWPBX_QA_AUTOMATIC -ieq 'true'){throw 'Choose a standalone or a scheduled upgrade run.'}
+          $tests='tests/windows135-qualification'
+          New-Item -ItemType Directory -Path $tests -Force | Out-Null
+          foreach($file in 'windows-upgrade.ps1','windows-local-login.py'){
+            curl.exe --fail --silent --show-error --retry 3 --output "$tests/$file" "https://raw.githubusercontent.com/embire2/openwebpbx/$env:GITHUB_SHA/$tests/$file"
+            if($LASTEXITCODE){throw 'Public fixture download failed.'}
+          }
           $evidence=Join-Path $env:RUNNER_TEMP 'openweb-queue-receipts'
           New-Item -ItemType Directory -Path $evidence -ErrorAction Stop | Out-Null
-          $archive=Join-Path $env:RUNNER_TEMP 'openwebpbx-1.0.29-windows-x64.zip'
-          curl.exe --fail --silent --show-error --location --retry 3 --output $archive 'https://github.com/embire2/openwebpbx/releases/download/windows-v1.0.29/openwebpbx-1.0.29-windows-x64.zip'
-          if($LASTEXITCODE -or (Get-Item $archive).Length -ne 643902920 -or (Get-FileHash $archive).Hash.ToLowerInvariant() -cne $env:PREVIOUS_SHA256){throw 'Public 1.0.29 release checksum failed.'}
+          $version=$env:OWPBX_QA_VERSION
+          $size=if($version -eq '1.0.35'){645890948}else{643902920}
+          $name="openwebpbx-$version-windows-x64.zip"
+          $archive=Join-Path $env:RUNNER_TEMP $name
+          curl.exe --fail --silent --show-error --location --retry 3 --output $archive "https://github.com/embire2/openwebpbx/releases/download/windows-v$version/$name"
+          if($LASTEXITCODE -or (Get-Item $archive).Length -ne $size -or (Get-FileHash $archive).Hash.ToLowerInvariant() -cne $env:PREVIOUS_SHA256){throw 'Public release checksum failed.'}
           "OWPBX_QA_ARCHIVE=$archive" >> $env:GITHUB_ENV
           "OWPBX_QA_EVIDENCE=$evidence" >> $env:GITHUB_ENV
       - name: Download only the pinned repair archive
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference='Stop'
           if($env:REPAIR_SHA256 -notmatch '\A[a-fA-F0-9]{64}\z'){throw 'A SHA-256 digest is required.'}
-          $tag='windows-updater-repair-v1.0.35-1'
-          $name='openwebpbx-windows-updater-repair-1.0.35-1.zip'
+          $tag='windows-updater-repair-v1.0.35-2'
+          $name='openwebpbx-windows-updater-repair-1.0.35-2.zip'
           $repair=Join-Path $env:RUNNER_TEMP $name
-          gh release download $tag --repo embire2/openwebpbx --pattern $name --dir $env:RUNNER_TEMP *> (Join-Path $env:RUNNER_TEMP 'download.private.log')
+          curl.exe --fail --silent --show-error --location --retry 3 --output $repair "https://github.com/embire2/openwebpbx/releases/download/$tag/$name"
           if($LASTEXITCODE -or !(Test-Path -LiteralPath $repair)){throw 'Repair archive unavailable to the read-only runner.'}
           if((Get-FileHash -LiteralPath $repair -Algorithm SHA256).Hash -ine $env:REPAIR_SHA256){throw 'Repair archive checksum failed.'}
           "OWPBX_QA_REPAIR=$repair" >> $env:GITHUB_ENV
@@ -62,6 +76,10 @@ jobs:
           $exit=$LASTEXITCODE
           $proof=Get-Content -LiteralPath "$env:OWPBX_QA_EVIDENCE/upgrade.safe.json" -Raw | ConvertFrom-Json
           $proof | ConvertTo-Json -Depth 5
+          if($env:OWPBX_QA_STANDALONE -ieq 'true'){
+            if($exit -or $proof.phase -cne 'passed' -or $proof.version -cne $env:OWPBX_QA_VERSION -or !$proof.standalone -or !$proof.payload_verified -or !$proof.idempotent -or !$proof.consent_visible -or !$proof.ordinary_authenticated_updates -or !$proof.updater_healthy -or !$proof.pbx_processes_preserved){throw 'Standalone repair qualification failed.'}
+            exit 0
+          }
           if($env:OWPBX_QA_AUTOMATIC -ieq 'true'){
             if(!$proof.automatic -or !$proof.consent_required -or !$proof.policy_confirmed -or !$proof.no_install_command -or !$proof.policy_preserved){throw 'Scheduled installation was not verified.'}
           }elseif(!$proof.manager_running_at_request -or $proof.automatic){throw 'Expected the elevated desktop request.'}
@@ -70,7 +88,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: windows-updater-repair-1.0.35-1-${{ inputs.automatic && 'automatic' || 'desktop' }}
+          name: windows-updater-repair-1.0.35-2-${{ matrix.version }}-${{ inputs.standalone && 'clean' || inputs.automatic && 'automatic' || 'desktop' }}
           path: ${{ runner.temp }}/openweb-queue-receipts/upgrade.safe.json
           if-no-files-found: warn
           retention-days: 14
