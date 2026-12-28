@@ -74,6 +74,12 @@ jobs:
           Invoke-NativeBuild 'protocol-checks' @('run', '--project', 'platform/OpenWebPbx.Checks', '-c', 'Release')
           Invoke-NativeBuild 'updater-checks' @('run', '--project', 'platform/OpenWebPbx.Updater.Checks', '-c', 'Release')
           Invoke-NativeBuild 'stun-protocol-checks' @('run', '--project', 'tests/stun-worker/StunChecks.csproj', '-c', 'Release')
+          $legacy = @('-p:Version=1.0.29', '-p:AssemblyVersion=1.0.29.0', '-p:FileVersion=1.0.29.0')
+          Invoke-NativeBuild 'legacy-desktop-build' (@('build', 'platform/OpenWebPbx.Desktop', '-c', 'Release', '-p:Platform=x64', '-o', "$env:NATIVE_OUTPUT/legacy/desktop") + $legacy)
+          Invoke-NativeBuild 'legacy-updater-build' (@('publish', 'platform/OpenWebPbx.Updater', '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true', '-o', "$env:NATIVE_OUTPUT/legacy/updater") + $legacy)
+          foreach ($part in @('Desktop','Updater')) {
+            if (([Diagnostics.FileVersionInfo]::GetVersionInfo("$env:NATIVE_OUTPUT/legacy/$part/OpenWebPbx.$part.dll")).FileVersion -ne '1.0.29.0') { throw 'Incorrect repair file version' }
+          }
       - name: Check complete standalone installation preflight
         run: |
           & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/windows_standalone.ps1
