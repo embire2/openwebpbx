@@ -162,7 +162,7 @@ try {
   if($queue -cin @('pending','running','failed','completed')){$receipt.command=$queue}
   return $queue
  }
- if(!$standalone -and $env:OWPBX_QA_AUTOMATIC -ine 'true'){
+ if(!$standalone){
  $receipt.phase='waiting for public automatic download';Save-Receipt
  $deadline=(Get-Date).AddMinutes(16)
  do{
