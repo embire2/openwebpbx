@@ -11,7 +11,7 @@ import urllib.request
 
 origin, file, *schedule_test = sys.argv[1:]
 parsed = urlsplit(origin)
-assert parsed.hostname == 'openwebpbx-qa135.invalid' and parsed.port == 18443
+
 
 def stage_failure(kind, value, trace):
     # Keep customer-style inputs and server output out of the receipt.
@@ -30,6 +30,7 @@ def stage_failure(kind, value, trace):
     failure['path_ok']=parsed.hostname == 'openwebpbx-qa135.invalid'
     Path(file).with_name('form.safe.json').write_text(json.dumps(failure))
 sys.excepthook=stage_failure
+assert parsed.hostname == 'openwebpbx-qa135.invalid' and parsed.port == 18443
 
 class LoginForm(HTMLParser):
     def __init__(self, html):

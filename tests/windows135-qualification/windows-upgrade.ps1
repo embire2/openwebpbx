@@ -72,6 +72,19 @@ $qaFile=Join-Path $Evidence 'temporary-login.private.json'
 $admin='qa-admin@example.invalid'
 @{email=$admin;password=$plain} | ConvertTo-Json -Compress | Set-Content -LiteralPath $qaFile -Encoding UTF8
 $plain=$null
+function Test-LocalSignIn([string]$Mode,[string]$Target){
+ $script=Join-Path $PSScriptRoot 'windows-local-login.py'
+ $arguments=@('-I','-B',('"'+$script+'"'),"https://${realm}:$port",('"'+$qaFile+'"'))
+ if($Mode -ne 'final'){$arguments+=@($Mode,$Target)}
+ $log=Join-Path $Evidence 'probe.private.log'
+ $probeChild=Start-Process -FilePath "$payload\backup-runtime\python.exe" -ArgumentList $arguments -PassThru -Wait -NoNewWindow -RedirectStandardError $log -RedirectStandardOutput (Join-Path $Evidence 'probe-out.private.log')
+ $receipt['probe_'+$Mode]=$probeChild.ExitCode
+ $stderr=[IO.File]::ReadAllText($log)
+ $receipt.probe_categories=@('AssertionError','RuntimeWarning','SyntaxWarning','SyntaxError','Bad certificate','permission denied','No such file','Incorrect function','cannot find','usage','no module named','Unicode','ValueError','FileNotFound','Traceback','excepthook','Warning','OSError','unable','fatal','importerror','error','not found'|Where-Object {$stderr -like "*$_*"})
+ $receipt.probe_lines=@([regex]::Matches($stderr,'(?i)(?:windows-local-login|ssl|urllib|request)\.py", line \d{1,5}')|ForEach-Object {$_.Value}|Select-Object -Unique -First 10)
+ if($probeChild.ExitCode -ne 0){throw 'Private HTTPS probe failed.'}
+ return $true
+}
 try {
  & $installer -DomainName $realm -HttpsPort $port -LocalCertificate -AdminEmail $admin -AdminPassword $password *> $installerLog
  $receipt.ordinary_initializer_returned=$true
@@ -267,8 +280,8 @@ try {
   }
   $receipt.payload_verified=$true
   $receipt.phase='check authenticated Software Updates and restart consent';Save-Receipt
-  & "$payload\backup-runtime\python.exe" -I -B (Join-Path $PSScriptRoot 'windows-local-login.py') "https://${realm}:$port" $qaFile 'standalone' $version *> (Join-Path $Evidence 'login.private.log')
-  if($LASTEXITCODE -or (Query $policySql) -cne $policy -or (Query "select windows_auto_consent from v_pbx_update_policies where scope_key='instance'") -cne 'f' -or (Read-Queue)){throw 'Admin consent setting or saved policy failed.'}
+ $ok=Test-LocalSignIn 'standalone' $version
+  if(!$ok -or (Query $policySql) -cne $policy -or (Query "select windows_auto_consent from v_pbx_update_policies where scope_key='instance'") -cne 'f' -or (Read-Queue)){throw 'Admin consent setting or saved policy failed.'}
   $receipt.ordinary_authenticated_updates=$true
   $receipt.consent_visible=$true
   foreach($name in $serviceNames){
@@ -296,12 +309,12 @@ try {
   if($previousPolicy -cnotmatch '^[a-z]+\|f\|[0-9]+\|[0-9]+$'){throw 'The original Windows policy already had consent.'}
   $hour=[DateTime]::UtcNow.Hour
   $probe=Join-Path $PSScriptRoot 'windows-local-login.py'
-  & "$payload\backup-runtime\python.exe" -I -B $probe "https://${realm}:$port" $qaFile 'reject' $hour *> (Join-Path $Evidence 'reject.private.log')
-  if($LASTEXITCODE -or (Query $policySql) -cne $previousPolicy -or (Read-Queue)){throw 'Consent refusal failed.'}
+ $ok=Test-LocalSignIn 'reject' $hour
+  if(!$ok -or (Query $policySql) -cne $previousPolicy -or (Read-Queue)){throw 'Consent refusal failed.'}
   $receipt.consent_required=$true
   $receipt.phase='approve the active UTC window through Software Updates';Save-Receipt
   $hour=[DateTime]::UtcNow.Hour
-  & "$payload\backup-runtime\python.exe" -I -B $probe "https://${realm}:$port" $qaFile 'approve' $hour *> (Join-Path $Evidence 'approve.private.log')
+ $ok=Test-LocalSignIn 'approve' $hour
   $expectedPolicy="automatic|t|$hour|5"
   if($LASTEXITCODE -or (Query $policySql) -cne $expectedPolicy -or (Read-Queue)){throw 'The authenticated schedule was not saved.'}
   $receipt.window_utc_hour=$hour
@@ -423,8 +436,8 @@ try {
  & 'C:\OpenWebPBX\php\php.exe' (Join-Path $payload 'check-call-engine.php') 'C:\OpenWebPBX\web' | Out-Null
  if($LASTEXITCODE){throw 'The normal authenticated call-engine readiness contract failed.'}
  $receipt.phase='native ready';$receipt.services=$serviceNames;$receipt.core_state=$health.state;$receipt.local_postgresql=$pgVersion;$receipt.trusted_local_https_login_page=$true;$receipt.private_disk_php_upload=$true;$receipt.native_sip_rtp_readiness=$true;Save-Receipt
- & "$payload\backup-runtime\python.exe" -I -B (Join-Path $PSScriptRoot 'windows-local-login.py') "https://${realm}:$port" $qaFile
- $webPassed=($LASTEXITCODE -eq 0)
+ $ok=Test-LocalSignIn 'final' $version
+ $webPassed=$ok
  if($env:GITHUB_ACTIONS -ne 'true' -or $env:GITHUB_REF_NAME -cne 'windows-update-queue-qa-20261228' -or !$receipt.earlier_pbx_absent -or !$receipt.fresh_setup_without_restore_mode -or $installation.DomainName -cne $realm){throw 'Disposable runner required.'}
  if($webPassed){$receipt.ordinary_authenticated_updates=$true;$receipt.tenant_api_version='2.3.1';$receipt.unknown_recording_refused=$true}
 
