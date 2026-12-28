@@ -92,6 +92,10 @@ status,page=request('/app/pbx_updates/')
 assert status == 200 and 'Software Updates' in page and 'data-update-status' in page
 status,body=request('/app/pbx_updates/status.php')
 result=json.loads(body)
+if schedule_test and schedule_test[0]=='original':
+    assert status==200 and result['installed_version']=='1.0.29'
+    assert 'server_controls' in result and 'name="windows_auto_consent"' not in page
+    sys.exit(0)
 if schedule_test and schedule_test[0]=='standalone':
     _,version=schedule_test
     assert version in {'1.0.29','1.0.35'} and status==200 and result['installed_version']==version

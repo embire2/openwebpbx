@@ -108,6 +108,11 @@ try {
    return ($data -join '|')
   }finally{Remove-Item Env:\PGPASSWORD,Env:\PGOPTIONS -ErrorAction SilentlyContinue}
  }
+ $tableNames=@('v_users','v_domains','v_extensions','v_gateways','v_user_groups','v_destinations')
+ function Changed-Tables($Source,$Now){
+  if($Source.Count -ne 6 -or $Now.Count -ne 6){throw 'Incomplete comparison.'}
+  foreach($i in 0..5){if($Source[$i] -cne $Now[$i]){$tableNames[$i]}}
+ }
  function Fingerprint {
   $tables=@('v_users','v_domains','v_extensions','v_gateways','v_user_groups','v_destinations')
   $result=@()
@@ -123,6 +128,7 @@ try {
   $after=@(Fingerprint)
   $verified=@(0..($before.Count-1)|Where-Object {$before[$_] -ceq $after[$_]})
   $receipt[$Step+'_protected_tables']=$verified.Count
+  $receipt[$Step+'_differences']=@(Changed-Tables $before $after)
   $receipt[$Step+'_media']=((Get-FileHash -LiteralPath $marker).Hash -ceq $mediaHash)
   $installedState=Get-Content -LiteralPath "$state\installation.json" -Raw|ConvertFrom-Json
   foreach($field in 'PostgresPassword','DatabasePassword','SwitchPassword','AdminEmail','DomainName'){
@@ -144,6 +150,17 @@ try {
  if($receipt.fixture_disabled_tenant_domains -and 'OpenWebPBX-TenantDomains=False' -cnotin $workerFlags){throw 'The synthetic disabled job state was not applied.'}
  if($workerFlags.Count -ne 4){throw 'Missing an original worker schedule.'}
  $receipt.original_worker_schedules=4
+ if($env:OWPBX_QA_AUTOMATIC -ieq 'true'){
+  $receipt.phase='compare initial sign-in before the repair';Save-Receipt
+  $initial=@(Fingerprint)
+  $null=Test-LocalSignIn 'original' '1.0.29'
+  $login=@(Fingerprint)
+  $receipt.first_login_differences=@(Changed-Tables $initial $login)
+  $null=Test-LocalSignIn 'original' '1.0.29'
+  $again=@(Fingerprint)
+  $receipt.repeat_login_differences=@(Changed-Tables $login $again)
+  Save-Receipt
+ }
  $before=@(Fingerprint)
  if($before.Count -ne 6 -or $before[0] -like '0|*' -or $before[1] -like '0|*'){throw 'Baseline data incomplete.'}
  $marker=Join-Path $state 'storage\synthetic-upgrade-media.wav'
@@ -323,6 +340,8 @@ try {
   $probe=Join-Path $PSScriptRoot 'windows-local-login.py'
  $ok=Test-LocalSignIn 'reject' $hour
   if(!$ok -or (Query $policySql) -cne $previousPolicy -or (Read-Queue)){throw 'Consent refusal failed.'}
+  $afterReject=@(Fingerprint)
+  $receipt.refusal_differences=@(Changed-Tables $before $afterReject)
   $receipt.consent_required=$true
   $receipt.phase='approve the active UTC window through Software Updates';Save-Receipt
   $hour=[DateTime]::UtcNow.Hour
@@ -332,6 +351,10 @@ try {
   $receipt.window_utc_hour=$hour
   $receipt.window_duration=5
   $receipt.policy_confirmed=$true
+  $immediatelyBefore=@(Fingerprint)
+  $receipt.approval_differences=@(Changed-Tables $afterReject $immediatelyBefore)
+  # The upgrade must preserve every protected value observed after authenticated consent.
+  $before=$immediatelyBefore
   $receipt.phase='waiting for unattended installation';Save-Receipt
  }else{
   $receipt.phase='starting installed manager';Save-Receipt
