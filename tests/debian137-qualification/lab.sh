@@ -31,6 +31,9 @@ prepare)
     }
     docker export pbx-base-137 | tar --numeric-owner --same-permissions -xf - -C "$guest"
     [[ -x "$guest/sbin/init" && -s "$guest/var/cache/openweb-lab-apt/Packages" ]]
+    # Docker supplies /etc/hostname as a bind mount. Its exported image can
+    # have an empty placeholder even after an in-container hostname write.
+    printf '%s\n' "$host" > "$guest/etc/hostname"
     echo "127.0.0.1 localhost $host" > "$guest/etc/hosts"
     echo '::1 localhost' >> "$guest/etc/hosts"
     install -d -m 0700 "$guest/root/artifacts" "$guest/root/check"
@@ -46,33 +49,48 @@ install)
         --property=StandardOutput="append:$lab/nspawn.log" --property=StandardError="append:$lab/nspawn.log" \
         /usr/bin/systemd-nspawn --settings=no --directory="$guest" --hostname="$host" --machine="$host" \
         --boot --private-network --resolv-conf=off --link-journal=no --console=pipe --register=no --keep-unit
-    in_guest() {
+    guest_leader() {
         local main pid
         main=$(systemctl show "$unit" -p MainPID --value)
         [[ "$main" =~ ^[0-9]+$ && "$main" -gt 1 ]] || return 1
         for pid in $(ps --ppid "$main" -o pid=); do
             [[ -r /proc/$pid/ns/net && "$(readlink /proc/$pid/ns/net)" != "$(readlink /proc/self/ns/net)" ]] || continue
-            [[ /proc/$pid/root -ef "$guest" && "$(cat /proc/$pid/root/etc/hostname)" == "$host" ]] || continue
-            nsenter --target "$pid" --mount --uts --ipc --net --pid --root --wd -- "$@"
-            return $?
+            [[ /proc/$pid/root/root/check/install-guest.sh -ef "$guest/root/check/install-guest.sh" ]] || continue
+            [[ "$(cat /proc/$pid/root/etc/hostname)" == "$host" ]] || continue
+            printf '%s\n' "$pid"
+            return 0
         done
         return 1
     }
+    in_guest() {
+        local leader
+        leader=$(guest_leader) || return 1
+        nsenter --target "$leader" --mount --uts --ipc --net --pid --root --wd -- "$@"
+    }
     for i in {1..90}; do
-        if in_guest /usr/bin/systemctl is-active --quiet multi-user.target 2>/dev/null; then break; fi
+        if in_guest /usr/bin/test -S /run/systemd/private 2>/dev/null; then break; fi
         sleep 1
     done
-    if ! in_guest /usr/bin/systemctl is-active --quiet multi-user.target; then
+    if ! in_guest /usr/bin/test -S /run/systemd/private; then
         systemctl show "$unit" -p ActiveState,SubState,Result,ExecMainStatus
+        main=$(systemctl show "$unit" -p MainPID --value)
+        for pid in $(ps --ppid "$main" -o pid=); do
+            test /proc/"$pid"/root/root/check/install-guest.sh -ef "$guest/root/check/install-guest.sh" && echo 'Matching runner file'
+            [[ "$(cat /proc/$pid/root/etc/hostname)" == "$host" ]] && echo 'Matching hostname'
+            [[ "$(readlink /proc/$pid/ns/net)" != "$(readlink /proc/self/ns/net)" ]] && echo 'Private network'
+            test -S /proc/"$pid"/root/run/systemd/private && echo 'Systemd socket exists'
+        done
         grep -Eo 'Failed to [a-zA-Z ]{1,80}|Operation not permitted|Permission denied' "$lab/nspawn.log" | tail -6 || true
         exit 1
     fi
+    test "$(in_guest /usr/bin/hostname)" = "$host"
     in_guest /usr/sbin/ip link set lo up
+    in_guest /usr/bin/systemctl start multi-user.target
     echo 'Guest booted. Starting fresh install with private network namespace.'
     if ! in_guest /bin/bash /root/check/install-guest.sh "$digest" > "$lab/installer.private.log" 2>&1; then
         # Keep generated passwords, setup URLs and all raw worker details private.
         grep -E '^QA stage [A-Za-z0-9 ._-]+$' "$lab/installer.private.log" | tail -1 || true
-        grep -Eo '([A-Za-z]+Error|[A-Za-z]+Exception|E: Unable to locate package [a-zA-Z0-9.-]+)' "$lab/installer.private.log" | tail -6 || true
+        grep -Eo '(File "[a-zA-Z0-9/._-]+\.py", line [0-9]+|E: (Failed to fetch|Unable to fetch|Package|Could not|Unable to locate)|No such file or directory|Permission denied|[a-zA-Z0-9@._-]+\.service failed|[A-Za-z]+Error|[A-Za-z]+Exception|E: Unable to locate package [a-zA-Z0-9.-]+)' "$lab/installer.private.log" | tail -6 || true
         exit 1
     fi
     echo 'Installer completed. Checking verified HTTPS, sign-in, schema, services, API and files.'
