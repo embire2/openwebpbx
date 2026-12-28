@@ -44,13 +44,18 @@ class pbx_updates {
         $row = $this->q('select owner_user_uuid,enabled from v_pbx_tenants where tenant_uuid=:id', ['id'=>$id])->fetch(PDO::FETCH_ASSOC);
         if (!$row || !filter_var($row['enabled'], FILTER_VALIDATE_BOOLEAN) || (!$this->instanceAdmin() && $row['owner_user_uuid'] !== $_SESSION['user_uuid'])) throw new DomainException('Tenant update settings are unavailable.');
     }
+    protected function windowsServer(): bool { return PHP_OS_FAMILY === 'Windows'; }
     private function policy(string $scope): array {
-        return $this->q('select mode,channel,maintenance_hour,maintenance_duration,updated_at,android_minimum_version from v_pbx_update_policies where scope_key=:scope', ['scope'=>$scope])->fetch(PDO::FETCH_ASSOC)
+        $extra = $scope === 'instance' && $this->windowsServer() ? ",to_jsonb(p)->'windows_auto_consent' as windows_auto_consent" : '';
+        return $this->q("select mode,channel,maintenance_hour,maintenance_duration,updated_at,android_minimum_version$extra from v_pbx_update_policies p where scope_key=:scope", ['scope'=>$scope])->fetch(PDO::FETCH_ASSOC)
             ?: ['mode'=>'notify','channel'=>'stable','maintenance_hour'=>2,'maintenance_duration'=>2,'updated_at'=>null,'android_minimum_version'=>''];
     }
     public function instancePolicy(): array {
         $this->access(true); $policy = $this->policy('instance');
-        if (PHP_OS_FAMILY === 'Windows') $policy['mode'] = 'download';
+        if ($this->windowsServer()) {
+            $policy['windows_schedule_available'] = isset($policy['windows_auto_consent']);
+            if ($policy['mode'] !== 'automatic' || ($policy['windows_auto_consent'] ?? null) !== 'true') $policy['mode'] = 'download';
+        }
         return $policy+['feed_url'=>self::serverFeedUrl()];
     }
     public function tenantPolicy(string $tenant): array { $this->tenant($tenant); return $this->policy('tenant:'.$tenant); }
@@ -67,10 +72,17 @@ class pbx_updates {
         $this->access(true);
         $mode = $input['mode'] ?? null;
         if (!in_array($mode, ['notify','download','automatic'], true)) throw new InvalidArgumentException('Choose a server update option.');
-        if (PHP_OS_FAMILY === 'Windows') $mode = 'download'; // Windows installation always waits for an explicit administrator request.
         $hour = filter_var($input['maintenance_hour'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>0,'max_range'=>23]]);
         $duration = filter_var($input['maintenance_duration'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1,'max_range'=>6]]);
         if ($hour === false || $duration === false) throw new InvalidArgumentException('Choose a valid update window in UTC.');
+        if ($this->windowsServer()) {
+            if (!$this->instancePolicy()['windows_schedule_available']) throw new InvalidArgumentException('Install the Windows updater repair before scheduling updates.');
+            if ($mode === 'automatic' && ($input['windows_auto_consent'] ?? null) !== '1') throw new InvalidArgumentException('Confirm automatic installation for this Windows server.');
+            $automatic = $mode === 'automatic';
+            $this->q("update v_pbx_update_policies set mode=:mode,windows_auto_consent=:consent,maintenance_hour=:hour,maintenance_duration=:duration,updated_by=:user,updated_at=now() where scope_key='instance'",
+                ['mode'=>$automatic?'automatic':'download','consent'=>$automatic?'true':'false','hour'=>$hour,'duration'=>$duration,'user'=>$_SESSION['user_uuid']]);
+            return;
+        }
         $this->save('instance', $mode, $hour, $duration);
     }
     public function saveTenant(string $tenant, array $input): void {
