@@ -22,6 +22,7 @@ def json_bytes(obj):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--native", type=Path, required=True)
+    ap.add_argument("--preview", type=Path, required=True)
     ap.add_argument("--key", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("install29", type=Path)
@@ -47,12 +48,17 @@ def main():
         (args.install35,"daa003e1fafdf8802d709129da12b9475a17915d51454c751ed009d1efa8296f"),
         (args.update35,"e49310c65b1e114b32f21f710c57f3d76824068b6a102890d7f194f9d1bd3ebc")]:
         checked(archive, sha)
+    # The first test build may already be installed. Bind its exact bytes,
+    # including the version-specific targets, before permitting migration.
+    checked(args.preview, "7d4baf48894437146d3acaa665c5a6b29f3c8036c4bfc6ff294db5aaaa1feb42")
+    with ZipFile(args.preview) as z:
+        previous = json.loads(base64.b64decode(json.loads(z.read("repair.json"))["payload"]))
     now = dt.datetime.now(dt.UTC).replace(microsecond=0)
     def stamp(t):
         return t.isoformat().replace("+00:00","Z")
     guards = {f:digest((scripts/f).read_bytes()) for f in ("Restore-Gates.ps1","UpgradeRecovery.Common.ps1")}
     manifest = dict(schema=1, kind="windows-updater-repair", product="openwebpbx",
-                    repair_id="windows-requests-35-1", script_sha256=digest(script.read_bytes()),
+                    repair_id="windows-requests-35-2", script_sha256=digest(script.read_bytes()),
                     published_at=stamp(now), expires_at=stamp(now+dt.timedelta(days=365)),
                     native_commit=inputs["source_commit"], guards=guards, versions={})
     files = {script.name:script.read_bytes()}
@@ -64,7 +70,8 @@ def main():
             if any(digest(z.read(prefix+name)) != sha for z in archives):
                 raise ValueError("The installed guards must match")
         def add(dest, source, data, payload):
-            old = sorted({digest(z.read(prefix+source)) for z in archives})
+            prior, = [item["sha256"] for item in previous["versions"][version] if item["payload"] == payload]
+            old = sorted({digest(z.read(prefix+source)) for z in archives} | {prior})
             if files.setdefault(payload, data) != data:
                 raise ValueError("Conflicting repair file")
             targets.append(dict(destination=dest.replace("/","\\"), payload=payload,
