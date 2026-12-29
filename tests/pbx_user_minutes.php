@@ -1,5 +1,5 @@
 <?php
-/** Isolated PostgreSQL 18+ fixture. No phone, mail transport or customer database is used. */
+/** Isolated PostgreSQL fixture. No phone, mail transport or customer database is used. */
 if (PHP_SAPI!=='cli') exit(2);
 $dsn=getenv('OPENWEBPBX_TEST_PG_DSN');
 if (!$dsn || !str_starts_with($dsn,'pgsql:')) throw new RuntimeException('Provide a disposable OPENWEBPBX_TEST_PG_DSN.');
@@ -9,6 +9,10 @@ spl_autoload_register(static function(string $name) use ($root): void {
     $path=$root.'/resources/classes/'.$name.'.php';
     if (is_file($path)) require_once $path;
 });
+// The real API constructs pbx_admin directly. Keep its cache and engine effects local.
+class settings {public static function clear_cache(): void {}}
+class cache {public function delete(string $key): void {}}
+class event_socket {public static function api(string $command): string {return '+OK isolated';}}
 class minute_admin extends pbx_admin {
     protected function changed(?string $trunk=null,?string $queue=null): void {}
     protected function engine(string $command): string {return '+OK';}
@@ -241,6 +245,92 @@ try {
     $save(['national_minutes'=>1]);
     [$result,$remaining,$leg]=$reserve();
     $check($remaining===8 && $finish($leg) && pbx_user_minutes::queueAlerts($db)===0,'An unanswered call never emits a notification after a limit change');
+    // A Voice 500 plan has one monthly allowance for all eligible external calls.
+    $reader=$createKey(['pbx:read']);$writer=$createKey(['pbx:read','pbx:write']);
+    $policy=['combined_minutes'=>500];
+    $check($initial['combined_minutes']===null && $initial['usage']['combined']['remaining_seconds']===null,'Legacy users have no combined cap');
+    $reject(fn()=>$request('POST',$reader,$policy),'Read-only key cannot select a combined cap',pbx_api_access_denied::class);
+    $reject(fn()=>$request('POST',$writer,$policy,'/pbx/'.$foreign.'/extension-minutes/1000'),'Combined allowance does not cross tenant boundaries',pbx_api_access_denied::class);
+    $reject(fn()=>$staff->save('user','1000',$input+$policy),'Department staff cannot submit a combined cap',pbx_staff_denied::class);
+    $reject(fn()=>$admin->save('user','new',['name'=>'No email']+$policy),'Positive combined minutes require an email address');
+    foreach (['500',false,true,1.5,[],1000000,-1] as $invalid)
+        $reject(fn()=>$request('POST',$writer,['combined_minutes'=>$invalid]),'Combined JSON limit is a bounded integer');
+    foreach (['national','international'] as $pool)
+        $reject(fn()=>$request('POST',$writer,$policy+[$pool.'_minutes'=>0]),'Reject conflicting modes even if one cap is zero');
+    $before=$read();
+    $db->exec('alter table v_pbx_user_minutes rename constraint openweb_user_minutes_pool_v2 to old_pool_check');
+    $reject(fn()=>$save($policy),'Reject shared limits before upgrading the carrier ledger',RuntimeException::class);
+    $check($before===$read(),'Failed policy change keeps existing limits and balances');
+    $db->exec('alter table v_pbx_user_minutes rename constraint old_pool_check to openweb_user_minutes_pool_v2');
+    $shared=$request('POST',$writer,$policy);
+    $check($shared['combined_minutes']===500 && $shared['national_minutes']===null && $shared['international_minutes']===null,'Combined cap replaces separate limits');
+    $check($shared['usage']['combined']===['used_seconds'=>0,'remaining_seconds'=>30000,'in_use'=>false],'Voice 500 starts with 30000 seconds');
+    $check($request('GET',$reader,[],'/pbx/'.$own.'/users/1000')['combined_minutes']===500,'User reads include the new policy');
+    $admin->save('user','1000',$input);
+    $reject(fn()=>$admin->save('user','1000',['email'=>'']+$input),'An active combined limit needs an email');
+    $check($request('POST',$writer,['national_minutes'=>null])===$shared,'Omitting the shared cap preserves it');
+    $db->beginTransaction();
+    [$result,$seconds,$pending]=$reserve('national');
+    $raceParams=[$own,$x,'1000','international',uuid(),uuid()];
+    try { $race->execute($raceParams);$check(false,'Concurrent national and international reservations both succeeded'); }
+    catch (PDOException $error) { $check($error->getCode()==='55P03','Both categories contend for the same row'); }
+    $db->commit();
+    $race->execute($raceParams);
+    $check($race->fetchColumn()==='busy' && $finish($pending),'Cross-category race respects a committed reservation');
+    [$result,$seconds,$leg]=$reserve('national');
+    $check($seconds===30000 && $reserve('international')[0]==='busy' && $read()['usage']['combined']['in_use'],'Both categories compete for one lease');
+    $check($answer($leg)===30000,'One timer owns the combined allowance');
+    $elapse($leg,101.4);$finish($leg);
+    [$result,$seconds,$leg]=$reserve('international');
+    $check($seconds===29898 && $answer($leg)===29898,'International carrier leg sees national usage');
+    $elapse($leg,30001);$finish($leg);
+    $spent=$request('GET',$reader)['usage']['combined'];
+    $check($spent['remaining_seconds']===0 && $spent['used_seconds']===30000 && !$spent['in_use'],'Report the exact shared debit');
+    $check($reserve('national')[0]==='exhausted' && $reserve('international')[0]==='exhausted','Exhaustion blocks both categories');
+    $check(pbx_user_minutes::queueAlerts($db)===3 && pbx_user_minutes::queueAlerts($db)===0,'Three unique shared threshold alerts');
+    $check((int)$q("select count(*) from v_email_queue where email_subject like '%Combined National and International%' and email_body like '%share this allowance%' and email_body not like '%other calling allowance%'")->fetchColumn()===3,'Shared email text');
+    $check($save(['combined_minutes'=>501])['usage']['combined']['remaining_seconds']===60,'Shared balance retained on cap change');
+    $split=$save(['international_minutes'=>7]);
+    $check($split['combined_minutes']===null && $split['national_minutes']===null && $split['usage']['international']['used_seconds']===120,'Separate limits restore their previous usage');
+    $check($save(['combined_minutes'=>null])===$split,'Null only clears the named cap');
+    $admin->save('user','1000',$input+['combined_minutes_mode'=>'limited','combined_minutes'=>'500']);
+    $check($read()['usage']['combined']['remaining_seconds']===0,'Switching back preserves prior shared usage');
+    $check($save(['combined_minutes'=>0])['combined_minutes']===0 && $reserve('national')[0]==='exhausted','A shared zero blocks outgoing minutes');
+    $check($save(['combined_minutes'=>null])['combined_minutes']===null,'Release a shared cap explicitly');
+
+    $wizard='/pbx/'.$own.'/user-wizard';
+    $create=['request_uuid'=>uuid(),'name'=>'Voice plan','email'=>'voice@example.invalid','number'=>'1234']+$policy;
+    $reject(fn()=>$request('POST',$reader,$create,$wizard),'Read-only key cannot create a Voice user',pbx_api_access_denied::class);
+    $reject(fn()=>$request('POST',$writer,['email'=>'']+$create,$wizard),'Wizard requires email for alerts');
+    $created=$request('POST',$writer,$create,$wizard);
+    $check(!$created['replayed'] && $created['number']==='1234' && $created['did']===null,'Wizard creates a shared plan atomically');
+    $check($request('GET',$reader,[],'/pbx/'.$own.'/extension-minutes/1234')['combined_minutes']===500,'Wizard allowance is available immediately');
+    $check($request('POST',$writer,$create,$wizard)['replayed'],'Repeating a setup request returns the same extension');
+    $reject(fn()=>$request('POST',$writer,['combined_minutes'=>501]+$create,$wizard),'Changing allowance breaks replay',DomainException::class);
+    // Read only synthetic credentials for the newly provisioned extension.
+    $credentials='/pbx/'.$own.'/actions/credentials';
+    $target=['number'=>$created['number']];
+    $credentialReader=$createKey(['credentials:read']);
+    $reject(fn()=>$request('POST',$writer,$target,$credentials),'PBX read and write alone cannot read phone credentials',pbx_api_access_denied::class);
+    $reject(fn()=>$request('POST',$credentialReader,$target,str_replace($own,$foreign,$credentials)),'Credential scope cannot select another tenant',pbx_api_access_denied::class);
+    $reject(fn()=>$request('POST',$credentialReader,$policy),'Credential scope cannot set minutes',pbx_api_access_denied::class);
+    $phone=$request('POST',$credentialReader,$target,$credentials);
+    $check($phone['extension']==='1234' && $phone['domain']==='minutes.invalid' && $phone['account']==='ow-1234'
+        && $phone['password']!=='' && $phone['password']===$q('select password from v_extensions where extension_uuid=?',[$created['extension_uuid']])->fetchColumn(),
+        'Scoped credential read returns the matching provisioned phone identity');
+    $check(!str_contains(json_encode($request('GET',$reader,[],'/pbx/'.$own.'/users/1234')),$phone['password'])
+        && !str_contains(json_encode($q('select details from v_pbx_reseller_audit')->fetchAll(PDO::FETCH_COLUMN)),$phone['password']),
+        'Ordinary user reads and audits omit private provisioning credentials');
+    $q('update v_pbx_access_keys set revoked_at=now() where scopes=?::jsonb',[json_encode(['credentials:read'])]);
+    $reject(fn()=>$request('POST',$credentialReader,$target,$credentials),'Revoked credential scope refused',pbx_api_access_denied::class);
+    $old=['request_uuid'=>uuid(),'name'=>'Legacy','number'=>'1235'];
+    $legacy=pbx_user_wizard::validated($old);
+    $check(!array_key_exists('combined_minutes',$legacy) && $legacy===pbx_user_wizard::validated($old+['combined_minutes'=>null]),'Legacy requests retain their canonical hash');
+    $form=(new pbx_user_wizard($admin))->createFromForm($old+['combined_minutes'=>'0','timeout'=>'20']);
+    $check($form['number']==='1235' && $admin->config()['users']['1235']['combined_minutes']===0,'Wizard form accepts zero without email');
+    $classic=$request('POST',$writer,['number'=>'1236']+$input+$policy,'/pbx/'.$own.'/users');
+    $check($classic['id']==='1236' && $admin->config()['users']['1236']['combined_minutes']===500,'User creation API accepts shared allowance');
+
     $check((int)$q('select count(*) from v_pbx_user_minutes where domain_uuid=?',[$foreign])->fetchColumn()===0,'No rows for other tenants');
     $check($q("select config->'users' from v_pbx_restore where domain_uuid=?",[$foreign])->fetchColumn()==='[]','Foreign PBX unchanged');
     echo "PASS $checks user minute admin, serial admission, scope, rollover, debit and queued email checks.\n";

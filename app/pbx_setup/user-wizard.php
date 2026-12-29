@@ -58,7 +58,7 @@ if($numbers)$didModes+=['auto'=>'Assign the next available 087 number','select'=
 $mode=$value('did_mode','none');
 if(!isset($didModes[$mode]))$didModes=[''=>'Choose an available option']+$didModes;
 ?>
-<script src="/app/pbx_setup/user-wizard.js?v=1" defer></script>
+<script src="/app/pbx_setup/user-wizard.js?v=2" defer></script>
 <form method="post" class="setup-form" data-user-wizard>
     <?php $csrf(); ?>
     <input type="hidden" name="action" value="create_user">
@@ -66,7 +66,7 @@ if(!isset($didModes[$mode]))$didModes=[''=>'Choose an available option']+$didMod
     <input type="hidden" name="request_uuid" value="<?= $e($request) ?>">
     <section data-user-step>
         <h3 tabindex="-1">User details</h3>
-        <p>Leave the extension blank for automatic assignment. Use the classic form to set calling minutes or other advanced options before saving.</p>
+        <p>Leave the extension blank for automatic assignment. Use the classic form for separate national and international limits or other advanced options.</p>
         <div class="setup-fields">
         <?php
             $input('name','Name',$value('name'),'text','required maxlength="120" pattern=".*\S.*"');
@@ -74,8 +74,11 @@ if(!isset($didModes[$mode]))$didModes=[''=>'Choose an available option']+$didMod
             $input('email','Email',$value('email'),'email','maxlength="254"');
             $input('mobile','Mobile number',$value('mobile'),'tel','maxlength="32" pattern="\+?[0-9]{1,32}"');
             $select('department','Department',$departments,$value('department'));
+            $input('combined_minutes','Shared calling minutes per month',$value('combined_minutes'),'number',
+                'min="0" max="'.pbx_user_minutes::MAX.'" step="1" inputmode="numeric" placeholder="Unlimited"');
         ?>
         </div>
+        <p class="setup-hint">National and international calls share this allowance. Enter 500 for Voice 500, 0 to block both or leave blank for unlimited minutes. A positive limit requires an email address for alerts.</p>
         <?php $check('send_welcome','Send a welcome email with the private setup file and reusable QR code',$value('send_welcome')==='1'); ?>
     </section>
     <section data-user-step>
@@ -109,7 +112,7 @@ if(!isset($didModes[$mode]))$didModes=[''=>'Choose an available option']+$didMod
     <section data-user-step>
         <h3 tabindex="-1">Review your settings</h3>
         <dl class="setup-review" hidden>
-        <?php foreach(['name'=>'Name','number'=>'Extension','department'=>'Department','mobile'=>'Mobile','email'=>'Email','send_welcome'=>'Welcome email','did_mode'=>'Incoming DID','outgoing'=>'Outgoing calls','timeout'=>'Ring time','voicemail_email'=>'Voicemail'] as $field=>$label): ?>
+        <?php foreach(['name'=>'Name','number'=>'Extension','department'=>'Department','mobile'=>'Mobile','email'=>'Email','send_welcome'=>'Welcome email','did_mode'=>'Incoming DID','outgoing'=>'Outgoing calls','combined_minutes'=>'Shared minutes per month','timeout'=>'Ring time','voicemail_email'=>'Voicemail'] as $field=>$label): ?>
             <div><dt><?= $e($label) ?></dt><dd data-user-review="<?= $field ?>"></dd></div>
         <?php endforeach; ?>
         </dl>

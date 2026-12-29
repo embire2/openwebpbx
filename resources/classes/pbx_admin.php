@@ -196,7 +196,7 @@ class pbx_admin {
             'forwarding'=>['profile','timeout','ring_mobile','auto_status','internal_after_hours','routes'],
             'voicemail'=>['enabled','email_mode','greeting_id'],
             'recording'=>['mode'],
-            'minutes'=>['national_minutes','international_minutes'],
+            'minutes'=>['national_minutes','international_minutes','combined_minutes'],
             'office-routing'=>['enabled','in_office','out_of_office'],
             default=>throw new InvalidArgumentException('Choose an extension setting.'),
         };
@@ -683,8 +683,9 @@ class pbx_admin {
         $new=$key==='new';if($new){$entered=$this->text($in,'number',10);$automatic=$entered===''||(!empty($in['auto_extension'])&&$entered===$this->text($in,'suggested_number',10));$key=$automatic?$this->nextExtension($c):$entered;$this->availableNumber($key,$c);$id=uuid();$auth='ow-'.$key;$password=bin2hex(random_bytes(18));$this->insert('v_extensions',['extension_uuid'=>$id,'domain_uuid'=>$this->domain,'extension'=>$auth,'number_alias'=>$key,'password'=>$password,'effective_caller_id_number'=>$key,'accountcode'=>$c['realm'],'user_context'=>$c['realm'],'dial_domain'=>$c['realm'],'enabled'=>true,'call_timeout'=>20,'max_registrations'=>5,'extension_type'=>'default']);$vm=uuid();$this->insert('v_voicemails',['voicemail_uuid'=>$vm,'domain_uuid'=>$this->domain,'voicemail_id'=>$key,'voicemail_password'=>null,'voicemail_enabled'=>true,'voicemail_tutorial'=>true,'voicemail_recording_options'=>true,'voicemail_recording_instructions'=>true]);$vmDest=['type'=>'VoiceMail','number'=>$key,'external'=>''];$profiles=[];foreach(['Available','Away','Out of office','Custom 1','Custom 2'] as $status)$profiles[$status]=['name'=>$status,'timeout'=>20,'disable_ring_groups'=>!in_array($status,['Available','Custom 1'],true),'ring_mobile'=>false,'queue_status'=>'-1','busy_detection'=>'UsePBXStatus','available'=>in_array($status,['Available','Custom 1'],true)?array_fill_keys(['NoAnswer','Busy','NotRegistered'],['internal_inactive'=>true,'all'=>$vmDest,'internal'=>$vmDest]):[],'away'=>in_array($status,['Available','Custom 1'],true)?[]:array_fill_keys(['Internal','External'],['outside_inactive'=>true,'all'=>$vmDest,'outside'=>$vmDest])];$c['users'][$key]=['number'=>$key,'auth_id'=>$auth,'contact_user'=>$key,'extension_uuid'=>$id,'voicemail_uuid'=>$vm,'dialplan_uuid'=>$this->newDialplan($key,'user',$c),'profiles'=>$profiles,'profile'=>'Available','queue_status'=>'LoggedIn','auto_status'=>'0','record_external_only'=>false,'hours'=>['hours'=>['type'=>'OfficeHours','periods'=>[]],'breaks'=>['periods'=>[]],'outside'=>'','break'=>'','holiday'=>'']];}
         if(!isset($c['users'][$key]))throw new InvalidArgumentException('This user is not in your PBX.');$u=&$c['users'][$key];$name=$this->text($in,'name',120);if($name==='')throw new InvalidArgumentException('Enter the user name.');$email=$this->text($in,'email',254,(string)($u['email']??''));if($email!==''&&!filter_var($email,FILTER_VALIDATE_EMAIL))throw new InvalidArgumentException('Enter a valid email address.');$status=$this->text($in,'profile',40,'Available');if(!isset($u['profiles'][$status]))throw new InvalidArgumentException('Choose a user status.');
         $u['email']=$email;
-        if (isset($u['national_minutes']) || isset($u['international_minutes'])
-            || array_intersect(['national_minutes','international_minutes','national_minutes_mode','international_minutes_mode'],array_keys($in))) {
+        if (isset($u['national_minutes']) || isset($u['international_minutes']) || isset($u['combined_minutes'])
+            || array_intersect(['national_minutes','international_minutes','combined_minutes',
+                'national_minutes_mode','international_minutes_mode','combined_minutes_mode'],array_keys($in))) {
             pbx_user_minutes::configure($this->db,$u,$in,!$this->scope||$this->scope->owner());
         }
         if(array_key_exists('internal_hours_present',$in)){

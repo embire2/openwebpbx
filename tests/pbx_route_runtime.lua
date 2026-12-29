@@ -204,7 +204,26 @@ for number,pool in pairs({['+27123456789']='national',['0027123456789']='nationa
     check(#f.bridges==0 and f.hangup=='CALL_REJECTED' and f.minute_request.pool==pool
         and f.minute_request.owner=='100' and f.minute_request.extension==config.users['100'].extension_uuid,
         'Minute classification precedes provider rewrite for '..number)
+    for _,limit in ipairs({0,500}) do
+        f=fixture();f.config.users['100'].combined_minutes=limit
+        f.config.outbound_rules[1].prefix='';f.config.outbound_rules[1].lengths=''
+        f.variables.destination_number=number;run(f)
+        check(#f.bridges==0 and f.hangup=='CALL_REJECTED' and f.minute_request.pool=='combined'
+            and f.minute_request.owner=='100' and f.minute_request.extension==config.users['100'].extension_uuid,
+            'Combined pool refuses exhausted '..number..' before any provider attempt')
+    end
 end
+f=fixture();f.config.users['100'].combined_minutes=500;f.minute_result='admitted';run(f)
+check(#f.bridges==2 and f.bridges[1]:find('hosted_outbound_hooks.lua answer',1,true)
+    and f.bridges[2]:find('hosted_outbound_hooks.lua finish',1,true) and f.minute_request.pool=='combined',
+    'Both primary and fallback carrier legs use combined accounting')
+f=fixture();f.config.users['100'].combined_minutes=500;f.minutes_offline=true;run(f)
+check(#f.bridges==0 and f.hangup=='NORMAL_TEMPORARY_FAILURE','Combined metering outage fails closed')
+f=fixture();f.config.users['100'].combined_minutes=0;f.config.calling_rules={emergency_numbers={'112'},emergency_routes={{trunk_id='one'}}}
+f.variables.destination_number='112';run(f)
+check(#f.bridges==1 and not f.minute_request and f.variables.openweb_emergency_call=='true','Combined limit exempts configured emergency routes')
+f=fixture();f.config.users['100'].combined_minutes=0;run(f,'user','200')
+check(#f.bridges==1 and not f.minute_request,'Combined limit exempts internal destinations')
 f=fixture();f.config.users['100'].national_minutes=10;f.minutes_offline=true;run(f)
 check(#f.bridges==0 and f.hangup=='NORMAL_TEMPORARY_FAILURE','Metering outage fails closed for capped users')
 f=fixture();f.config.users['100'].international_minutes=0;run(f)

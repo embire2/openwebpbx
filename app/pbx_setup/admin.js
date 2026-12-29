@@ -16,12 +16,19 @@
   if (location.hash === '#call-log') document.querySelector('[data-tab="call-log"]')?.click();
   if (location.hash === '#provisioning') document.querySelector('[data-tab="provisioning"]')?.click();
   const pools = document.querySelectorAll('[data-minute-mode]');
+  const shared = document.querySelector('[data-minute-pool="combined"] [data-minute-mode]');
   const refreshLimits = () => {
     let needsEmail = false;
     pools.forEach(mode => {
-      const field = mode.closest('[data-minute-pool]').querySelector('input');
-      const limited = mode.value === 'limited';
-      field.disabled = !limited;
+      const section = mode.closest('[data-minute-pool]');
+      const field = section.querySelector('input');
+      const inactive = mode !== shared && shared?.value === 'limited';
+      section.hidden = inactive;
+      mode.disabled = inactive;
+      field.disabled = inactive || mode.value !== 'limited';
+      const limited = !field.disabled;
+      const usage = section.querySelector('[data-minute-usage]');
+      if (usage) usage.hidden = !limited;
       field.required = limited;
       field.closest('label').hidden = !limited;
       if (limited && field.valueAsNumber > 0) needsEmail = true;

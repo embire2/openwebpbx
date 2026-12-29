@@ -31,7 +31,7 @@ $scopes=['pbx:read'=>'Read users, providers, routes and reports','pbx:write'=>'M
 <?php foreach($spec['x-changelog'] as $release):?><h3><?=$e($release['version'])?></h3><ul><?php foreach($release['changes'] as $change):?><li><?=$e($change)?></li><?php endforeach;?></ul><?php endforeach;?></section>
 <section id="start"><h2>Connect your application</h2>
 <ol>
-<li>Sign in to the PBX and open <a href="/app/pbx_api_keys/">API Keys</a>. Choose one PBX and only the permissions your application needs. Read-only reporting needs <code>pbx:read</code>. To edit calling minutes, add <code>pbx:write</code>.</li>
+<li>Sign in to the PBX and open <a href="/app/pbx_api_keys/">API Keys</a>. Choose one PBX and only the permissions your application needs. Read-only reporting needs <code>pbx:read</code>. To edit calling minutes, add <code>pbx:write</code>. For <a href="#voice-credentials">private phone setup</a>, add <code>credentials:read</code>.</li>
 <li>Save the secret when it appears. Use a private server-side secret store. In the Bash examples, <code>OPENWEBPBX_API_KEY</code> contains your key. Keep tracing off and keep the key out of URLs, browser scripts, command history and logs.</li>
 <li>Read <code>GET /capabilities</code>. For a single PBX use <code>data.boundary.domain_uuid</code>. For a tenant-wide key with <code>templates:read</code>, choose a configured PBX from <code>GET /services</code> and use its <code>domain_uuid</code>.</li>
 </ol>
@@ -52,6 +52,7 @@ printf 'Authorization: Bearer %s\n' "$OPENWEBPBX_API_KEY" |
  "email":"sam@example.com","voicemail_email":"Notification"}</pre>
 <p>The example requests the next available incoming 087 number on the PBX that owns Porta Primary. For a particular number, use <code>did_mode</code> of <code>select</code> and send a <code>preferred_did</code> from the list. Omit both fields for an extension without a DID. Incoming calls use the shared Porta Primary SIP trunk. Outgoing calls follow the default outbound rules.</p>
 <p>Voicemail defaults to enabled with no email. Choose <code>Notification</code>, <code>Attachment</code> or <code>AttachmentAndDelete</code> only with voicemail enabled and a valid email address. Set <code>send_welcome</code> to <code>true</code> to send a welcome email to that address.</p>
+<p>For <a href="#calling-minutes">Voice 500</a>, include <code>"combined_minutes":500</code> and the user’s email in the wizard POST. Verify the shared allowance on <code>extension-minutes/{number}</code> with the number from the receipt.</p>
 <p>After a lost response, retry with the same UUID and inputs. The PBX returns <code>replayed</code> as <code>true</code> while the original user is enabled and any assigned DID still points to that extension. It refuses different inputs under the same UUID.</p>
 <p>Follow <code>data.provisioning.steps</code> to set up OpenWebPBX. The receipt contains no credentials. To get the private QR setup, use a key with <code>credentials:read</code> to POST the returned <code>number</code> to <code>data.provisioning.qr_path</code> relative to the API base. For extension 1000, send <code>{"number":"1000"}</code>. Keep the resulting QR payload private.</p>
 </section>
@@ -62,18 +63,26 @@ printf 'Authorization: Bearer %s\n' "$OPENWEBPBX_API_KEY" |
 <p>Use a fresh UUID for each assignment. Repeat the same request to check a lost response. Add <code>preferred_did</code> to select a particular 087 number. To allocate during extension creation, include <code>assign_087: true</code> and a unique <code>request_uuid</code> in <code>POST /pbx/{domain_uuid}/users</code>. Review the saved extension before retrying creation. The provider login stays with the operator.</p>
 </section>
 <section id="calling-minutes"><h2>Calling minutes</h2>
-<p>Read both monthly allowances and current usage for extension 1000. Substitute the extension you manage.</p>
+<p>Read the monthly allowances and current usage for extension 1000. Substitute the extension you manage.</p>
 <pre><code>LIMITS="$API/pbx/$DOMAIN_UUID/extension-minutes/1000"
 printf 'Authorization: Bearer %s\n' "$OPENWEBPBX_API_KEY" |
   curl --fail-with-body -H @- "$LIMITS"</code></pre>
-<p>To change an allowance, send a JSON object using <code>POST</code> to the same address. This example sets 120 national minutes and unlimited international calls.</p>
-<pre><code>{"national_minutes": 120, "international_minutes": null}</code></pre>
+<p>For an existing extension, use <code>GET /pbx/{domain_uuid}/extension-minutes/{number}</code> with <code>pbx:read</code>. To change its allowance, POST to the same path with <code>pbx:write</code> and a JSON body.</p>
+<h3 id="voice-500">Voice 500 · One shared monthly allowance</h3>
+<pre><code>{"combined_minutes":500}</code></pre>
+<p>National and international calls now draw from the same 500 minutes. For example, after 100 national and 25 international minutes, 375 minutes remain for either destination. To set this allowance at creation, include <code>combined_minutes</code> in the <a href="#user-wizard">User Setup Wizard</a> POST or in a user save. A positive limit requires a valid user email address.</p>
+<p>Check that <code>data.combined_minutes</code> is 500. Read <code>data.usage.combined</code> for <code>used_seconds</code>, <code>remaining_seconds</code> and <code>in_use</code>. In this example the shared balance shows 7,500 seconds used and 22,500 seconds left. The two individual limit fields are null while the shared allowance applies.</p>
+<h3>Separate allowances</h3>
+<pre><code>{"national_minutes":120,"international_minutes":null}</code></pre>
+<p>This sets 120 national minutes and unlimited international minutes. Use <code>data.usage.national</code> and <code>data.usage.international</code> for these balances. +27 and 0027 are national. Other + and 00 prefixes are international. Internal and configured emergency calls use no minutes.</p>
 <ul>
-<li>Supply one field to leave the other unchanged. Use <code>null</code> for Default – Unlimited, <code>0</code> to block that category, or 1 to 999999 whole minutes. A positive limit requires an email address on the user account.</li>
-<li>National All Network Calling Minutes cover +27, 0027 and other domestic formats. Other numbers starting with + or 00 use International Calling Minutes. Internal and emergency calls remain available.</li>
-<li>Check <code>usage.national</code> and <code>usage.international</code> for <code>used_seconds</code>, <code>remaining_seconds</code> and <code>in_use</code>. Unlimited balances have no remaining time limit and return <code>null</code> for remaining seconds.</li>
-<li>Changes apply to new calls and preserve usage. Limits reset on the first of each month in the PBX time zone. Read <code>resets_on</code> for the next date. The PBX emails users once per category at 80%, 95% and 100% each month.</li>
+<li>Use whole numbers from 0 to 999999. Zero blocks the selected category, or both categories for a shared allowance. A numeric limit switches off the other mode. Sending numbers in both modes in one request is invalid.</li>
+<li>Send <code>null</code> to clear only the named limit. Omitted limits in the same mode stay unchanged. Changes apply to new calls. Switching back to a previous mode restores the usage already counted in that mode this month.</li>
+<li>Monthly allowances reset on the first in the PBX time zone. Check <code>data.resets_on</code> for the next date. The PBX emails the user once per allowance at 80%, 95% and 100% each month.</li>
 </ul>
+<h3 id="voice-credentials">Private phone setup</h3>
+<p>Check <code>data.scopes</code> and <code>data.boundary</code> in <code>GET /capabilities</code>. A PBX administrator needs <code>credentials:read</code> for private phone settings. The key must cover the configured PBX. Personal, staff and minibar keys cannot perform this step.</p>
+<p>Send <code>{"number":"1000"}</code> with the user’s actual extension to <code>POST /pbx/{domain_uuid}/actions/phone-qr</code> for the reusable app QR payload or <code>POST /pbx/{domain_uuid}/actions/credentials</code> for SIP settings. Use the returned SIP account as the authentication ID. It may differ from the extension number. Keep both responses out of logs and deliver them privately to the assigned user.</p>
 <p><a href="#v2-get_pbx_domain_uuid_extension_minutes_number">See a balance response</a> · <a href="#v2-post_pbx_domain_uuid_extension_minutes_number">See accepted changes</a></p></section>
 <section id="call-log"><h2>Extension Call Log</h2>
 <p>Use <code>GET /pbx/{domain_uuid}/extension-call-log/{number}?page=0</code> with <code>pbx:read</code>. Each page contains up to 100 calls, newest first. Increase <code>page</code> by one while <code>data.more</code> is true.</p>
@@ -86,7 +95,7 @@ printf 'Authorization: Bearer %s\n' "$OPENWEBPBX_API_KEY" |
 <p>Hosted teams with two or more allocated Standard or Premium seats can request Team Admin for $10 USD per month plus seats under <a href="/app/pbx_reseller/#team-admin">Packages &amp; Resources</a>. The provider arranges billing and approves enrollment.</p>
 <ul><li>Manage extensions, Digital Receptionists, queues, ring groups and office hours from the PBX resource routes. Set dated overrides with <code>scheduled_routes</code> in the DID editor.</li>
 <li>Use the extension forwarding, voicemail, recording, minutes and office-routing routes to edit individual settings.</li>
-<li>See <a href="#calling-minutes">calling minutes</a> and the <a href="#call-log">extension Call Log</a>. Read or change monthly calling limits at <code>/pbx/{domain_uuid}/extension-minutes/{number}</code>. Set <code>national_minutes</code> or <code>international_minutes</code> to a whole number, or send <code>null</code> for unlimited.</li>
+<li>See <a href="#calling-minutes">calling minutes</a> and the <a href="#call-log">extension Call Log</a>. Read or change monthly calling limits at <code>/pbx/{domain_uuid}/extension-minutes/{number}</code>. Choose <a href="#voice-500">one shared allowance</a> or separate national and international limits.</li>
 <li>Use the contact, history, media and meeting routes for directories, call reports, recordings and conferences. VC Recordings has separate list, audio and notification settings.</li></ul>
 <p>Connect a hotel system using a dedicated <code>hotel:minibar</code> key for one Debian PBX. The <code>/app/pbx_hotel_minibar/pms.php</code> connector lists pending charges with GET and confirms delivery with a POST containing <code>event_uuid</code> and <code>posting_reference</code>.</p></section>
 <section id="errors"><h2>Errors and limits</h2><p>Use HTTPS from your server. Administration requests with a browser <code>Origin</code> are refused. JSON is limited to 128 KiB and each key to 120 requests per minute. Phone passwords and registration tokens are not API keys.</p><div class="table-scroll"><table><thead><tr><th>Response</th><th>Meaning</th></tr></thead><tbody><tr><td>401</td><td>Missing bearer key.</td></tr><tr><td>403</td><td>Key expired, revoked, outside its scope, or its owner no longer has permission.</td></tr><tr><td>409 <code>pbx_not_configured</code></td><td>Select an active CloudPBX from <code>/services</code>, not an empty tenant/platform login workspace. Do not reset or initialise customer data.</td></tr><tr><td>409</td><td>Conflict, resource limit or another operation is running.</td></tr><tr><td>429</td><td>Wait for <code>Retry-After</code> before retrying.</td></tr></tbody></table></div><p>Keep <code>request_id</code> for support. Do not log credentials, QR payloads or private backups. A request UUID makes supported service creation retries idempotent; it does not make every command automatically safe to repeat.</p></section>

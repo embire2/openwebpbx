@@ -4,6 +4,7 @@ final class pbx_user_minutes {
     public const LABELS = [
         'national'=>'National All Network Calling Minutes',
         'international'=>'International Calling Minutes',
+        'combined'=>'Combined National and International Calling Minutes',
     ];
     public const MAX = 999999;
 
@@ -11,8 +12,9 @@ final class pbx_user_minutes {
         return (bool)$db->query("select to_regclass('v_pbx_user_minute_balance') is not null")->fetchColumn();
     }
 
-    /** Only a PBX administrator can change the two limits. Omitted fields are preserved. */
+    /** A finite allowance selects its mode. Null only removes the named limit. */
     public static function configure(PDO $db, array &$user, array $in, bool $administrator): void {
+        $changes=[];
         foreach (self::LABELS as $pool=>$label) {
             $field=$pool.'_minutes';
             $mode=$field.'_mode';
@@ -25,21 +27,42 @@ final class pbx_user_minutes {
                     throw new InvalidArgumentException('Choose Default - Unlimited or enter a value for '.$label.'.');
             }
             if ($value===null) {
-                // Absent fields preserve the existing, zero-overhead unlimited path.
-                unset($user[$field]);
+                $changes[$field]=null;
                 continue;
             }
             if (!(is_int($value) || is_string($value)) || !preg_match('/^[0-9]{1,6}$/D',(string)$value)) {
                 throw new InvalidArgumentException('Enter a whole number of minutes from 0 to '.self::MAX.' for '.$label.'.');
             }
-            $user[$field]=(int)$value;
+            $changes[$field]=(int)$value;
         }
-        if (!isset($user['national_minutes']) && !isset($user['international_minutes'])) return;
-        if ((!empty($user['national_minutes']) || !empty($user['international_minutes']))
-            && !filter_var($user['email']??'',FILTER_VALIDATE_EMAIL)) {
+        $separate=isset($changes['national_minutes']) || isset($changes['international_minutes']);
+        if (isset($changes['combined_minutes'])) {
+            if ($separate) throw new InvalidArgumentException('Choose one combined allowance or separate national and international limits.');
+            $changes['national_minutes']=$changes['international_minutes']=null;
+        } elseif ($separate) {
+            $changes['combined_minutes']=null;
+        }
+
+        // Validate the final policy before altering the user, including partial edits to email.
+        $updated=$user;
+        foreach ($changes as $field=>$value) {
+            if ($value===null) unset($updated[$field]);
+            else $updated[$field]=$value;
+        }
+        if ((!empty($updated['combined_minutes']) || !empty($updated['national_minutes']) || !empty($updated['international_minutes']))
+            && !filter_var($updated['email']??'',FILTER_VALIDATE_EMAIL)) {
             throw new InvalidArgumentException('Enter the user’s email on General so they can receive calling minute alerts.');
         }
-        if (!self::installed($db)) throw new RuntimeException('The server needs the calling minutes database update.');
+        if (isset($updated['combined_minutes']) || isset($updated['national_minutes']) || isset($updated['international_minutes'])) {
+            if (!self::installed($db)) throw new RuntimeException('The server needs the calling minutes database update.');
+            // Older schemas can read separate balances but cannot enforce a combined cap.
+            if (isset($updated['combined_minutes']) && !$db->query("select exists(select 1 from pg_constraint
+                where conrelid=to_regclass('v_pbx_user_minutes') and conname='openweb_user_minutes_pool_v2'
+                and contype='c' and convalidated)")->fetchColumn()) {
+                throw new RuntimeException('The server needs the combined calling minutes database update.');
+            }
+        }
+        $user=$updated;
     }
 
     /** Totals include connected time on the current provider leg, excluding ringing. */
@@ -99,11 +122,12 @@ final class pbx_user_minutes {
                 $level=(int)$a['threshold'];
                 $extension=htmlspecialchars($a['owner_number'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
                 $month=(new DateTimeImmutable($a['period_start']))->format('F Y');
+                $scope=$a['pool']==='combined'?'National and international calls share this allowance.':'Your other calling allowance is separate.';
                 $body='<h1>'.$level.'% of your '.$label.' used</h1><p>Extension '.$extension.' reached '.$level.'% of its '
                     .(int)$a['limit_minutes'].' minute allowance for '.$month.'.</p><p>'
                     .($level===100?'This allowance is exhausted. Calls in this category require a new allowance or an increase from your PBX administrator.'
                         :'Check with your PBX administrator if you need more minutes.')
-                    .'</p><p>Monthly allowances renew on the first day of the month in your PBX time zone. Your other calling allowance is separate.</p>';
+                    .'</p><p>Monthly allowances renew on the first day of the month in your PBX time zone. '.$scope.'</p>';
                 $id=uuid();
                 $add->execute([$id,$a['domain_uuid'],gethostname(),$email,'OpenWeb PBX · '.$level.'% of your '.$label.' used',$body]);
                 $mark->execute([$id,$a['domain_uuid'],$a['extension_uuid'],$a['pool'],$a['period_start'],$level]);

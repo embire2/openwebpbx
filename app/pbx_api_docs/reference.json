@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "OpenWeb PBX Tenant Administration API",
-    "version": "2.7.0",
+    "version": "2.8.0",
     "description": "Manage one tenant and all its CloudPBX services. A tenant-wide key has a tenant_uuid and no domain_uuid. The API checks current account permissions and tenant/PBX availability for each administration request. This reference covers tenant operations and version discovery. Public hosted registration is documented at https://openwebpbx.com/api-docs. Full tenant administration never grants another tenant or server-wide settings."
   },
   "servers": [
@@ -216,7 +216,7 @@
       "post": {
         "summary": "Create users",
         "operationId": "post_pbx_domain_uuid_users",
-        "description": "Required key scope: pbx:write. Current account ownership, role and tenant availability are checked on every request. Optional national_minutes and international_minutes accept monthly whole minutes or null for unlimited. For a targeted change use extension-minutes/{number}. Returns data.id as the extension number/alias, not an extension UUID. Re-read /users/{id} to verify extension_uuid and ownership. department and departments contain the stable department number from GET /departments (for example GRP0000), not its display name, array index or a UUID. Group membership is stored in each department members list. Set send_welcome:false when your integration delivers its own private welcome.",
+        "description": "Required key scope: pbx:write. Current account ownership, role and tenant availability are checked on every request. Set combined_minutes to a whole number for one shared allowance, or set national_minutes and international_minutes separately. A numeric limit replaces the other mode. Never send numeric limits from both modes together, even zero. Null clears only the named limit. Omitted limits in the same mode stay unchanged. Positive limits require the user’s email address. For a targeted change use extension-minutes/{number}. Returns data.id as the extension number/alias, not an extension UUID. Re-read /users/{id} to verify extension_uuid and ownership. department and departments contain the stable department number from GET /departments (for example GRP0000), not its display name, array index or a UUID. Group membership is stored in each department members list. Set send_welcome:false when your integration delivers its own private welcome.",
         "x-required-scope": "pbx:write",
         "responses": {
           "200": {
@@ -448,7 +448,7 @@
       "post": {
         "summary": "Edit users item",
         "operationId": "post_pbx_domain_uuid_users_id",
-        "description": "Required key scope: pbx:write. Current account ownership, role and tenant availability are checked on every request. Optional national_minutes and international_minutes accept monthly whole minutes or null for unlimited. For a targeted change use extension-minutes/{number}.",
+        "description": "Required key scope: pbx:write. Current account ownership, role and tenant availability are checked on every request. Set combined_minutes to a whole number for one shared allowance, or set national_minutes and international_minutes separately. A numeric limit replaces the other mode. Never send numeric limits from both modes together, even zero. Null clears only the named limit. Omitted limits in the same mode stay unchanged. Positive limits require the user’s email address. For a targeted change use extension-minutes/{number}.",
         "x-required-scope": "pbx:write",
         "responses": {
           "200": {
@@ -7933,7 +7933,7 @@
       "post": {
         "summary": "Read an extension phone configuration",
         "operationId": "post_pbx_domain_uuid_actions_credentials",
-        "description": "Required key scope: credentials:read. Current account ownership, role and tenant availability are checked on every request.",
+        "description": "Required key scope: credentials:read. Current account ownership, role and tenant availability are checked on every request. Use the extension number from the selected PBX. The SIP account can differ from the extension. Deliver this response privately and exclude it from logs. Use actions/phone-qr for app setup.",
         "x-required-scope": "credentials:read",
         "responses": {
           "200": {
@@ -7941,7 +7941,46 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Result"
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "request_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "server",
+                        "extension",
+                        "domain",
+                        "account",
+                        "password"
+                      ],
+                      "properties": {
+                        "server": {
+                          "type": "string"
+                        },
+                        "extension": {
+                          "type": "string"
+                        },
+                        "domain": {
+                          "type": "string"
+                        },
+                        "account": {
+                          "type": "string",
+                          "description": "SIP authentication ID."
+                        },
+                        "password": {
+                          "type": "string",
+                          "format": "password",
+                          "description": "Private SIP credential. Never log this response."
+                        }
+                      }
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  }
                 }
               }
             }
@@ -8033,7 +8072,20 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Input"
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "number": {
+                    "type": "string",
+                    "pattern": "^[0-9]{2,10}$"
+                  }
+                },
+                "required": [
+                  "number"
+                ]
+              },
+              "example": {
+                "number": "1000"
               }
             }
           }
@@ -17312,7 +17364,7 @@
       "get": {
         "summary": "Read calling minutes and usage",
         "operationId": "get_pbx_domain_uuid_extension_minutes_number",
-        "description": "Required key scope: pbx:read. Current account ownership, role and tenant availability are checked on every request. Read national_minutes and international_minutes, timezone, period_start, resets_on, and usage in each category with used_seconds, remaining_seconds and in_use. Null means unlimited. Both +27 and 0027 are national. Other + and 00 prefixes are international. Remaining outside calls are national. The answer month is measured in the PBX time zone.",
+        "description": "Required key scope: pbx:read. Current account ownership, role and tenant availability are checked on every request. Read combined_minutes, national_minutes, international_minutes, timezone, period_start and resets_on. For Voice 500 use usage.combined for used_seconds, remaining_seconds and in_use. When combined_minutes is numeric both categories draw from that balance. Otherwise use usage.national and usage.international. Both +27 and 0027 are national. Other + and 00 prefixes are international. Remaining outside calls are national. The answer month is measured in the PBX time zone.",
         "x-required-scope": "pbx:read",
         "responses": {
           "200": {
@@ -17340,17 +17392,23 @@
                     "timezone": "Africa/Johannesburg",
                     "period_start": "2026-12-01",
                     "resets_on": "2027-01-01",
-                    "national_minutes": 120,
+                    "national_minutes": null,
                     "international_minutes": null,
+                    "combined_minutes": 500,
                     "usage": {
                       "national": {
-                        "used_seconds": 300,
-                        "remaining_seconds": 6900,
+                        "used_seconds": 0,
+                        "remaining_seconds": null,
                         "in_use": false
                       },
                       "international": {
                         "used_seconds": 0,
                         "remaining_seconds": null,
+                        "in_use": false
+                      },
+                      "combined": {
+                        "used_seconds": 7500,
+                        "remaining_seconds": 22500,
                         "in_use": false
                       }
                     }
@@ -17458,7 +17516,7 @@
       "post": {
         "summary": "Change monthly calling minutes",
         "operationId": "post_pbx_domain_uuid_extension_minutes_number",
-        "description": "Required key scope: pbx:write. Current account ownership, role and tenant availability are checked on every request. Omitted settings retain their current values. A positive limit requires the user’s email. Changes apply to new calls and preserve usage. A user gets one email each at 80%, 95% and 100% per category per month.",
+        "description": "Required key scope: pbx:write. Current account ownership, role and tenant availability are checked on every request. Set combined_minutes to a whole number for one shared allowance, or set national_minutes and international_minutes separately. A numeric limit replaces the other mode. Never send numeric limits from both modes together, even zero. Null clears only the named limit. Omitted limits in the same mode stay unchanged. Positive limits require the user’s email address. Changes apply to new calls. Each allowance retains its own monthly usage when switching modes. The PBX emails the user once at 80%, 95% and 100% of each allowance per month.",
         "x-required-scope": "pbx:write",
         "responses": {
           "200": {
@@ -17486,17 +17544,23 @@
                     "timezone": "Africa/Johannesburg",
                     "period_start": "2026-12-01",
                     "resets_on": "2027-01-01",
-                    "national_minutes": 120,
+                    "national_minutes": null,
                     "international_minutes": null,
+                    "combined_minutes": 500,
                     "usage": {
                       "national": {
-                        "used_seconds": 300,
-                        "remaining_seconds": 6900,
+                        "used_seconds": 0,
+                        "remaining_seconds": null,
                         "in_use": false
                       },
                       "international": {
                         "used_seconds": 0,
                         "remaining_seconds": null,
+                        "in_use": false
+                      },
+                      "combined": {
+                        "used_seconds": 7500,
+                        "remaining_seconds": 22500,
                         "in_use": false
                       }
                     }
@@ -17612,7 +17676,7 @@
                     ],
                     "minimum": 0,
                     "maximum": 999999,
-                    "description": "Whole monthly minutes. Use null for Default - Unlimited or 0 to block calls in this category."
+                    "description": "Whole monthly minutes for this category. Zero blocks the category. Null removes this limit."
                   },
                   "international_minutes": {
                     "type": [
@@ -17621,15 +17685,43 @@
                     ],
                     "minimum": 0,
                     "maximum": 999999,
-                    "description": "Whole monthly minutes. Use null for Default - Unlimited or 0 to block calls in this category."
+                    "description": "Whole monthly minutes for this category. Zero blocks the category. Null removes this limit."
+                  },
+                  "combined_minutes": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 999999,
+                    "description": "One monthly allowance for national and international calls. Set 500 for Voice 500. Zero blocks both categories. Null removes this limit."
                   }
                 },
                 "required": [],
-                "minProperties": 1
+                "minProperties": 1,
+                "if": {
+                  "required": [
+                    "combined_minutes"
+                  ],
+                  "properties": {
+                    "combined_minutes": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "national_minutes": {
+                      "type": "null"
+                    },
+                    "international_minutes": {
+                      "type": "null"
+                    }
+                  }
+                }
               },
               "example": {
-                "national_minutes": 120,
-                "international_minutes": null
+                "combined_minutes": 500
               }
             }
           }
@@ -20869,7 +20961,7 @@
       "get": {
         "summary": "Inspect current key boundary and available API families",
         "operationId": "get_capabilities",
-        "description": "Required key scope: any. Current account ownership, role and tenant availability are checked on every request.",
+        "description": "Required key scope: any. Current account ownership, role and tenant availability are checked on every request. Inspect data.scopes for pbx:read, pbx:write and credentials:read and confirm data.boundary.domain_uuid before provisioning. A key can act only within its owner’s current access.",
         "x-required-scope": "any",
         "responses": {
           "200": {
@@ -22475,7 +22567,7 @@
       "post": {
         "summary": "Create a user with voicemail and an optional incoming DID",
         "operationId": "post_pbx_domain_uuid_user_wizard",
-        "description": "Required key scope: pbx:write. Current account ownership, role and tenant availability are checked on every request. Requires PBX administrator access. The selected or automatically allocated 087 number rings this extension through the shared inbound Porta Primary SIP trunk. Outgoing calls use the default outbound rules. Repeat the same request_uuid and inputs to recover the receipt while the original user is enabled and any assigned DID still points to that extension. Changed inputs with the same UUID are refused. The receipt contains no credentials. To obtain private phone setup, use credentials:read to POST the returned number to provisioning.qr_path, relative to /api/v2.",
+        "description": "Required key scope: pbx:write. Current account ownership, role and tenant availability are checked on every request. Requires PBX administrator access. The selected or automatically allocated 087 number rings this extension through the shared inbound Porta Primary SIP trunk. Outgoing calls use the default outbound rules. Repeat the same request_uuid and inputs to recover the receipt while the original user is enabled and any assigned DID still points to that extension. Changed inputs with the same UUID are refused. The receipt contains no credentials. To obtain private phone setup, use credentials:read to POST the returned number to provisioning.qr_path, relative to /api/v2. Add combined_minutes for a shared monthly allowance. Voice 500 uses 500. Include an email for a positive limit. Read the balance from extension-minutes/{number} after creation.",
         "x-required-scope": "pbx:write",
         "responses": {
           "200": {
@@ -22695,7 +22787,7 @@
                         "maxLength": 254
                       }
                     ],
-                    "description": "Required for voicemail email or a welcome email."
+                    "description": "Required for a positive allowance, voicemail email or a welcome email."
                   },
                   "mobile": {
                     "type": "string",
@@ -22748,6 +22840,15 @@
                     "type": "string",
                     "pattern": "^(?:0|(?:\\+|00)?27)87[0-9]{7}$",
                     "description": "Supply a number from available_087 only when did_mode is select."
+                  },
+                  "combined_minutes": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 999999,
+                    "description": "One monthly allowance for national and international calls. Set 500 for Voice 500. Zero blocks both categories. Null removes this limit."
                   }
                 },
                 "required": [
@@ -22831,6 +22932,31 @@
                         }
                       }
                     }
+                  },
+                  {
+                    "if": {
+                      "required": [
+                        "combined_minutes"
+                      ],
+                      "properties": {
+                        "combined_minutes": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      }
+                    },
+                    "then": {
+                      "required": [
+                        "email"
+                      ],
+                      "properties": {
+                        "email": {
+                          "type": "string",
+                          "format": "email",
+                          "maxLength": 254
+                        }
+                      }
+                    }
                   }
                 ]
               },
@@ -22841,7 +22967,8 @@
                 "email": "sam@example.com",
                 "voicemail_email": "Notification",
                 "did_mode": "select",
-                "preferred_did": "+27870000001"
+                "preferred_did": "+27870000001",
+                "combined_minutes": 500
               }
             }
           }
@@ -23725,7 +23852,7 @@
             ],
             "minimum": 0,
             "maximum": 999999,
-            "description": "Whole monthly minutes. Use null for Default - Unlimited or 0 to block calls in this category."
+            "description": "Whole monthly minutes for this category. Zero blocks the category. Null removes this limit."
           },
           "international_minutes": {
             "type": [
@@ -23734,7 +23861,16 @@
             ],
             "minimum": 0,
             "maximum": 999999,
-            "description": "Whole monthly minutes. Use null for Default - Unlimited or 0 to block calls in this category."
+            "description": "Whole monthly minutes for this category. Zero blocks the category. Null removes this limit."
+          },
+          "combined_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 999999,
+            "description": "One monthly allowance for national and international calls. Set 500 for Voice 500. Zero blocks both categories. Null removes this limit."
           },
           "assign_087": {
             "const": true,
@@ -23755,7 +23891,27 @@
           "name"
         ],
         "additionalProperties": true,
-        "description": "Validated dashboard fields. Send the complete intended settings on edits. Department assignment and references must belong to this PBX; secrets are write-only. Optional additional fields include the corresponding dashboard destination/routing fields."
+        "description": "Validated dashboard fields. Send the complete intended settings on edits. Department assignment and references must belong to this PBX; secrets are write-only. Optional additional fields include the corresponding dashboard destination/routing fields.",
+        "if": {
+          "required": [
+            "combined_minutes"
+          ],
+          "properties": {
+            "combined_minutes": {
+              "type": "integer"
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "national_minutes": {
+              "type": "null"
+            },
+            "international_minutes": {
+              "type": "null"
+            }
+          }
+        }
       },
       "TrunkSave": {
         "type": "object",
@@ -24367,7 +24523,7 @@
               "null"
             ],
             "minimum": 0,
-            "description": "Null for Default - Unlimited."
+            "description": "Null when this allowance is unlimited or inactive. A separate numeric combined_minutes still limits both destinations."
           },
           "in_use": {
             "type": "boolean",
@@ -24384,6 +24540,7 @@
           "resets_on",
           "national_minutes",
           "international_minutes",
+          "combined_minutes",
           "usage"
         ],
         "properties": {
@@ -24409,7 +24566,7 @@
             ],
             "minimum": 0,
             "maximum": 999999,
-            "description": "Whole monthly minutes. Use null for Default - Unlimited or 0 to block calls in this category."
+            "description": "Whole monthly minutes for this category. Zero blocks the category. Null removes this limit."
           },
           "international_minutes": {
             "type": [
@@ -24418,13 +24575,23 @@
             ],
             "minimum": 0,
             "maximum": 999999,
-            "description": "Whole monthly minutes. Use null for Default - Unlimited or 0 to block calls in this category."
+            "description": "Whole monthly minutes for this category. Zero blocks the category. Null removes this limit."
+          },
+          "combined_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 999999,
+            "description": "One monthly allowance for national and international calls. Set 500 for Voice 500. Zero blocks both categories. Null removes this limit."
           },
           "usage": {
             "type": "object",
             "required": [
               "national",
-              "international"
+              "international",
+              "combined"
             ],
             "properties": {
               "national": {
@@ -24432,7 +24599,30 @@
               },
               "international": {
                 "$ref": "#/components/schemas/CallingMinuteBalance"
+              },
+              "combined": {
+                "$ref": "#/components/schemas/CallingMinuteBalance"
               }
+            }
+          }
+        },
+        "if": {
+          "required": [
+            "combined_minutes"
+          ],
+          "properties": {
+            "combined_minutes": {
+              "type": "integer"
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "national_minutes": {
+              "type": "null"
+            },
+            "international_minutes": {
+              "type": "null"
             }
           }
         }
@@ -24552,7 +24742,7 @@
         "description": "Version of the API contract used by this response, independent of the server release.",
         "schema": {
           "type": "string",
-          "example": "2.7.0"
+          "example": "2.8.0"
         }
       }
     }
@@ -24575,6 +24765,14 @@
     }
   ],
   "x-changelog": [
+    {
+      "version": "2.8.0",
+      "changes": [
+        "Use combined_minutes to give an extension one monthly allowance for national and international calls. Send 500 for Voice 500 on the User Setup Wizard, user create or edit, or the extension-minutes endpoint.",
+        "Read usage.combined for connected and remaining seconds and reservation status. Separate national and international allowances remain available.",
+        "Check data.scopes on GET /capabilities for credentials:read before retrieving private phone settings or a reusable QR code."
+      ]
+    },
     {
       "version": "2.7.0",
       "changes": [

@@ -2,6 +2,12 @@
 
 The [Windows updater repair](windows-updater-repair-1.0.35.md) applies to the Windows 1.0.29 and 1.0.35 manager, service, upgrade helper and Software Updates page. It leaves the Windows application version and the Debian feature backlog below unchanged.
 
+## Private Debian 1.0.39 · Admin 1.0.24 · API 2.8.0
+
+| ID | Private Debian workflow | Windows acceptance still needed |
+| --- | --- | --- |
+| D39-01 | [Combined monthly calling minutes](user-calling-minutes.md) on one extension, including Voice 500 in the User Setup Wizard and API. | Verify schema migration, signed upgrade, restored balances, shared provider timers, alerts, scoped HTTP reads and writes and both administration forms under IIS. Keep installation-specific API keys and access grants outside the package. |
+
 ## Private Debian 1.0.38 · Admin 1.0.24
 
 | ID | Private Debian workflow | Windows acceptance still needed |

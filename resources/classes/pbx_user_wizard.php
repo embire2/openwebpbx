@@ -4,7 +4,7 @@ final class pbx_user_wizard {
     private const DEFAULTS=[
         'name'=>'','number'=>'','email'=>'','mobile'=>'','department'=>'','timeout'=>20,
         'voicemail_enabled'=>true,'voicemail_email'=>'None','send_welcome'=>false,
-        'did_mode'=>'none','preferred_did'=>'','request_uuid'=>''
+        'did_mode'=>'none','preferred_did'=>'','request_uuid'=>'','combined_minutes'=>null
     ];
 
     public function __construct(private pbx_admin $admin) {}
@@ -33,6 +33,12 @@ final class pbx_user_wizard {
             throw new InvalidArgumentException('Enter a ring time between 1 and 600 seconds.');
         $input['timeout']=(int)$input['timeout'];
         if(($input['preferred_did']??null)==='')unset($input['preferred_did']);
+        if(($input['combined_minutes']??'')==='')unset($input['combined_minutes']);
+        else {
+            if(!is_string($input['combined_minutes'])||!preg_match('/^[0-9]{1,6}$/D',$input['combined_minutes']))
+                throw new InvalidArgumentException('Enter a whole number of combined minutes from 0 to 999999.');
+            $input['combined_minutes']=(int)$input['combined_minutes'];
+        }
         return $this->create($input);
     }
 
@@ -40,6 +46,13 @@ final class pbx_user_wizard {
         if(array_diff_key($input,self::DEFAULTS))throw new InvalidArgumentException('Unsupported setup field.');
         $in=array_replace(self::DEFAULTS,$input);
         foreach(self::DEFAULTS as $field=>$default){
+            if($field==='combined_minutes'){
+                // Keep the original request fingerprint when the optional cap is absent.
+                if($in[$field]===null)unset($in[$field]);
+                elseif(!is_int($in[$field])||$in[$field]<0||$in[$field]>pbx_user_minutes::MAX)
+                    throw new InvalidArgumentException('Enter a whole number of combined minutes from 0 to 999999.');
+                continue;
+            }
             if(gettype($in[$field])!==gettype($default))throw new InvalidArgumentException('Check the supplied user settings.');
             if(is_string($default))$in[$field]=trim($in[$field]);
         }
@@ -52,6 +65,8 @@ final class pbx_user_wizard {
         else unset($in['preferred_did']);
         if(!$in['voicemail_enabled']&&$in['voicemail_email']!=='None')
             throw new InvalidArgumentException('Enable voicemail before requesting voicemail email.');
+        if(!empty($in['combined_minutes'])&&!filter_var($in['email'],FILTER_VALIDATE_EMAIL))
+            throw new InvalidArgumentException('Enter a valid user email address for calling minute alerts.');
         if(($in['send_welcome']||$in['voicemail_email']!=='None')&&!filter_var($in['email'],FILTER_VALIDATE_EMAIL))
             throw new InvalidArgumentException('Enter a valid user email address for delivery.');
 

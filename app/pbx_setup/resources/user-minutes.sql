@@ -4,7 +4,7 @@
 CREATE TABLE IF NOT EXISTS v_pbx_user_minutes (
     domain_uuid uuid NOT NULL REFERENCES v_domains(domain_uuid) ON DELETE CASCADE,
     extension_uuid uuid NOT NULL,
-    pool text NOT NULL CHECK (pool IN ('national','international')),
+    pool text NOT NULL CONSTRAINT openweb_user_minutes_pool_v2 CHECK (pool IN ('national','international','combined')),
     period_start date NOT NULL CHECK (extract(day FROM period_start) = 1),
     owner_number text NOT NULL CHECK (owner_number ~ '^[0-9]{2,10}$'),
     used_seconds integer NOT NULL DEFAULT 0 CHECK (used_seconds >= 0),
@@ -21,6 +21,20 @@ CREATE TABLE IF NOT EXISTS v_pbx_user_minutes (
     CHECK (answered_at IS NULL OR reserved_at IS NOT NULL),
     CHECK (reserved_seconds IS NULL OR used_seconds + reserved_seconds <= limit_minutes * 60)
 );
+
+-- Older installations have the automatically named two-pool constraint.
+-- Replace it atomically, preserving every existing balance, lease and receipt.
+DO $migration$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='v_pbx_user_minutes'::regclass
+                    AND conname='openweb_user_minutes_pool_v2') THEN
+        ALTER TABLE v_pbx_user_minutes
+            DROP CONSTRAINT IF EXISTS v_pbx_user_minutes_pool_check,
+            ADD CONSTRAINT openweb_user_minutes_pool_v2 CHECK (pool IN ('national','international','combined'));
+    END IF;
+END
+$migration$;
+
 CREATE INDEX IF NOT EXISTS ix_pbx_user_minutes_active
     ON v_pbx_user_minutes(domain_uuid,extension_uuid,pool) WHERE lease_uuid IS NOT NULL;
 
@@ -71,15 +85,32 @@ DECLARE
 BEGIN
     SELECT config->'users'->p_number,coalesce(nullif(config->>'timezone',''),'UTC')
         INTO account,zone FROM v_pbx_restore WHERE domain_uuid=p_domain FOR SHARE;
-    IF p_pool IS NULL OR p_pool NOT IN ('national','international')
+    IF p_pool IS NULL OR p_pool NOT IN ('national','international','combined')
        OR account->>'extension_uuid' IS DISTINCT FROM p_extension::text
-       OR account->>'enabled' IS DISTINCT FROM 'true'
-       OR coalesce(account->>(p_pool||'_minutes'),'') !~ '^[0-9]{1,6}$' THEN
+       OR account->>'enabled' IS DISTINCT FROM 'true' THEN
+        RETURN QUERY SELECT 'unavailable'::text,NULL::integer; RETURN;
+    END IF;
+    -- A stale dial plan or old caller passing a category must use the same
+    -- locked row as every other attempt under a combined policy.
+    IF account->>'combined_minutes' IS NOT NULL THEN
+        IF account->>'national_minutes' IS NOT NULL OR account->>'international_minutes' IS NOT NULL THEN
+            RETURN QUERY SELECT 'unavailable'::text,NULL::integer; RETURN;
+        END IF;
+        p_pool := 'combined';
+    END IF;
+    IF coalesce(account->>(p_pool||'_minutes'),'') !~ '^[0-9]{1,6}$' THEN
         RETURN QUERY SELECT 'unavailable'::text,NULL::integer; RETURN;
     END IF;
     minutes := (account->>(p_pool||'_minutes'))::integer;
     IF minutes=0 THEN RETURN QUERY SELECT 'exhausted'::text,0; RETURN; END IF;
     period := openweb_user_minutes_period(zone);
+    -- Keep a prior policy's live reservation intact after a mode change.
+    -- Independent national and international calls can still run concurrently.
+    IF EXISTS (SELECT 1 FROM v_pbx_user_minutes WHERE domain_uuid=p_domain
+        AND extension_uuid=p_extension AND period_start=period AND lease_uuid IS NOT NULL
+        AND pool<>p_pool AND (p_pool='combined' OR pool='combined')) THEN
+        RETURN QUERY SELECT 'busy'::text,0; RETURN;
+    END IF;
     INSERT INTO v_pbx_user_minutes(domain_uuid,extension_uuid,pool,period_start,owner_number,limit_minutes)
         VALUES (p_domain,p_extension,p_pool,period,p_number,minutes) ON CONFLICT DO NOTHING;
     SELECT * INTO STRICT usage FROM v_pbx_user_minutes WHERE domain_uuid=p_domain

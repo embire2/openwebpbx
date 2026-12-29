@@ -59,7 +59,7 @@ class pbx_staff_access {
         $copy['departments']=array_values(array_filter($c['departments']??[],fn($d)=>in_array((string)$d['number'],$ids,true)));
         foreach($copy['departments']as&$d)$d['members']=array_values(array_filter($d['members']??[],fn($m)=>isset($copy['users'][$m['number']])||$this->permits('routing',(string)$m['number'],$c)));unset($d);
         $copy['inbound_rules']=[];$copy['outbound_rules']=[];$copy['phones']=[];$copy['contacts']=[];$copy['calling_rules']=[];
-        foreach($copy['users']as&$u)unset($u['phone_properties'],$u['national_minutes'],$u['international_minutes']);unset($u);return $copy;
+        foreach($copy['users']as&$u)unset($u['phone_properties'],$u['national_minutes'],$u['international_minutes'],$u['combined_minutes']);unset($u);return $copy;
     }
     public function validateEdit(string $type,string $key,array $in,array $c): void {
         if($this->owner())return;$cap=match($type){'user'=>'users','hours'=>'hours','trunk'=>'providers','queue','ring_group','receptionist'=>'routing',default=>throw new pbx_staff_denied('This setting is managed by the PBX owner.')};

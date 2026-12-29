@@ -39,6 +39,13 @@ for name, examples in invalid.items():
     for example in examples:
         assert list(validator.iter_errors(example)), (name, 'invalid request accepted')
         checks += 1
+# PBX-only caps cannot be delegated to a department user-save operation.
+for path in ('/staff/users','/staff/users/{id}'):
+    body=spec['paths'][path]['post']['requestBody']['content']['application/json']
+    validate=Draft202012Validator({**body['schema'],'components':components})
+    assert validate.is_valid({'name':'Staff example'})
+    assert not validate.is_valid({'name':'Staff example','combined_minutes':500})
+    checks+=2
 for path in ('/tenants/{tenant_uuid}/backups/import', '/instance/backups/import'):
     assert 'application/octet-stream' in spec['paths'][path]['post']['requestBody']['content']
     checks += 1

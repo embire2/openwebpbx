@@ -3,9 +3,8 @@
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 
 $schemas=&$spec['components']['schemas'];
-foreach (['national_minutes','international_minutes'] as $field) {
-    $schemas['UserSave']['properties'][$field]=$minuteField;
-}
+$schemas['UserSave']['properties']=array_replace($schemas['UserSave']['properties'],$minuteFields);
+$schemas['UserSave']+=$minuteModes;
 $object=static fn(array $fields):array=>['type'=>'object','required'=>array_keys($fields),'properties'=>$fields];
 $ref=static fn(string $name):array=>['$ref'=>'#/components/schemas/'.$name];
 $success=static function(string $name,array $example) use ($object,$ref):array {
@@ -17,18 +16,19 @@ $seconds=['type'=>'integer','minimum'=>0];
 $optionalSeconds=['type'=>['integer','null'],'minimum'=>0];
 $schemas['CallingMinuteBalance']=$object([
     'used_seconds'=>$seconds,
-    'remaining_seconds'=>$optionalSeconds+['description'=>'Null for Default - Unlimited.'],
+    'remaining_seconds'=>$optionalSeconds+['description'=>'Null when this allowance is unlimited or inactive. A separate numeric combined_minutes still limits both destinations.'],
     'in_use'=>['type'=>'boolean','description'=>'Whether the PBX currently has a reservation against this allowance.'],
 ]);
 $schemas['ExtensionMinutes']=$object([
     'number'=>$number['schema'],'timezone'=>['type'=>'string'],'period_start'=>$date,'resets_on'=>$date,
-    'national_minutes'=>$minuteField,'international_minutes'=>$minuteField,
-    'usage'=>$object(['national'=>$ref('CallingMinuteBalance'),'international'=>$ref('CallingMinuteBalance')]),
-]);
+]+$minuteFields+[
+    'usage'=>$object(['national'=>$ref('CallingMinuteBalance'),'international'=>$ref('CallingMinuteBalance'),'combined'=>$ref('CallingMinuteBalance')]),
+])+$minuteModes;
 $sampleMinutes=['number'=>'1000','timezone'=>'Africa/Johannesburg','period_start'=>'2026-12-01','resets_on'=>'2027-01-01',
-    'national_minutes'=>120,'international_minutes'=>null,'usage'=>[
-        'national'=>['used_seconds'=>300,'remaining_seconds'=>6900,'in_use'=>false],
+    'national_minutes'=>null,'international_minutes'=>null,'combined_minutes'=>500,'usage'=>[
+        'national'=>['used_seconds'=>0,'remaining_seconds'=>null,'in_use'=>false],
         'international'=>['used_seconds'=>0,'remaining_seconds'=>null,'in_use'=>false],
+        'combined'=>['used_seconds'=>7500,'remaining_seconds'=>22500,'in_use'=>false],
     ]];
 foreach (['get','post'] as $method) {
     $paths[$minutePath][$method]['summary']=$method==='get'?'Read calling minutes and usage':'Change monthly calling minutes';

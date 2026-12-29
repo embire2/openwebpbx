@@ -45,6 +45,7 @@ fi
 lua tests/pbx_route_runtime.lua
 lua tests/pbx_hosted_outbound.lua
 psql -Xq -v ON_ERROR_STOP=1 -f tests/pbx_hosted_outbound.sql
+psql -Xq -v ON_ERROR_STOP=1 -f tests/pbx_combined_minutes.sql
 php tests/pbx_internal_after_hours.php "$OPENWEBPBX_TEST_PG_DSN"
 php tests/pbx_extension_settings.php
 php tests/pbx_user_minutes.php

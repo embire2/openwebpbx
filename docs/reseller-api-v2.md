@@ -2,7 +2,7 @@
 
 Manage the installed PBX at `https://<installation-host>/api/v2`. The hosted installation accepts both `https://openwebpbx.com/api/v2` and `https://call.openweb.co.za/api/v2`. The v1 API still handles self-install authorisation and managed domains. Public hosted plans use a v2 registration and checkout workflow with separate credentials. [API changelog](https://openwebpbx.com/api-docs#api-changelog)
 
-`GET /version` reports the API contract version and PBX server release. Responses carry `X-OpenWebPBX-API-Version`. Contract 2.7.0 uses the `/api/v2` base path.
+`GET /version` reports the API contract version and PBX server release. Responses carry `X-OpenWebPBX-API-Version`. Contract 2.8.0 uses the `/api/v2` base path.
 
 Create a key in **API Keys**, available from the PBX and Tenant Admin. Choose the tenant, optional individual PBX and permissions. The full value appears once. Store it in your integration's secret store and send `Authorization: Bearer <key>`. New dashboard keys have no time limit. Existing finite keys retain their deadline. **Revoke** withdraws a key on its next request. **Replace key** invalidates its old secret and keeps its lifetime. Either action withdraws any descendants delegated by that key.
 
@@ -102,15 +102,29 @@ Use `GET /pbx/{domain_uuid}/extension-call-log/{number}?page=0` with `pbx:read` 
 
 ## Calling minutes
 
-Use `GET /pbx/{domain_uuid}/extension-minutes/{number}` with `pbx:read` to retrieve both limits, the PBX time zone, the current month, the next reset date and `usage` by category. Each category returns `used_seconds`, `remaining_seconds` and `in_use`. Remaining seconds are null for an unlimited allowance.
+Use `GET /pbx/{domain_uuid}/extension-minutes/{number}` with `pbx:read` to retrieve limits, time zone, current period, next reset and usage. Use `POST` on the same path with `pbx:write` to change an allowance.
 
-Use `POST` on the same path with `pbx:write` to change one or both limits. A missing property keeps its current value. This request sets 120 national minutes and restores the international default.
+### Voice 500
+
+Send the following JSON to give a single extension 500 monthly minutes shared across national and international calls.
+
+```json
+{"combined_minutes":500}
+```
+
+Use `data.usage.combined` when `data.combined_minutes` is numeric. The response includes `used_seconds`, `remaining_seconds` and `in_use`. The individual limits are null. Both national and international calls consume the shared 30,000 seconds.
+
+To set up a new user, include `combined_minutes` and an email address in the [User Setup Wizard](tenant-admin-api.md#user-setup-wizard) POST. User create and edit requests also accept this field. Check the selected PBX and `data.scopes` with `GET /capabilities`. The separate private phone setup and QR actions require `credentials:read`.
+
+### Separate national and international limits
+
+Use `data.usage.national` and `data.usage.international` when the combined limit is null. This request sets 120 national minutes and restores unlimited international calls.
 
 ```json
 {"national_minutes":120,"international_minutes":null}
 ```
 
-The same fields work when creating or editing a user. Send a whole number from 0 through 999999 or null for unlimited. Zero blocks the category. Any positive value requires a valid email for the user’s 80%, 95% and 100% alerts. [Monthly counting and renewal](user-calling-minutes.md)
+A whole number from 0 through 999999 switches to that mode and replaces the limits in the other mode. Zero blocks the selected allowance. A request that mixes numeric combined and category limits is invalid. Null clears only the named limit. An omitted field within the same mode keeps its value. Any positive value requires a valid user email for 80%, 95% and 100% alerts. Switching back to an earlier mode retains that mode’s monthly usage. [Monthly counting and renewal](user-calling-minutes.md)
 
 ## Packages and resource orders
 

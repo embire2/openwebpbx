@@ -19,9 +19,11 @@
       fields.preferred_did.required = choose;
     }
     fields.voicemail_email.disabled = !fields.voicemail_enabled.checked;
-    fields.email.required = fields.send_welcome.checked;
-    fields.email.setCustomValidity(fields.email.validity.valueMissing ?
-      'Enter an email address for the welcome email.' : '');
+    const minuteAlerts = fields.combined_minutes?.valueAsNumber > 0;
+    fields.email.required = fields.send_welcome.checked || minuteAlerts;
+    const message = minuteAlerts ? 'Enter an email address for calling minute alerts.' :
+      'Enter an email address for the welcome email.';
+    fields.email.setCustomValidity(fields.email.validity.valueMissing ? message : '');
     const needsEmail = fields.voicemail_enabled.checked && fields.voicemail_email.value !== 'None' && !fields.email.value;
     fields.voicemail_email.setCustomValidity(needsEmail ?
       'Add an email address or choose Do not send email.' : '');
@@ -39,6 +41,7 @@
       send_welcome: fields.send_welcome.checked ? 'Send' : 'Do not send',
       did_mode: fields.did_mode.value === 'select' ? fields.preferred_did.value : selected(fields.did_mode),
       outgoing: 'Default outbound rules',
+      combined_minutes: fields.combined_minutes?.value || 'Unlimited',
       timeout: fields.timeout.value + ' seconds',
       voicemail_email: fields.voicemail_enabled.checked ? 'On · ' + selected(fields.voicemail_email) : 'Off'
     };

@@ -1,5 +1,13 @@
 [
   {
+    "version": "2.8.0",
+    "changes": [
+      "Use combined_minutes to give an extension one monthly allowance for national and international calls. Send 500 for Voice 500 on the User Setup Wizard, user create or edit, or the extension-minutes endpoint.",
+      "Read usage.combined for connected and remaining seconds and reservation status. Separate national and international allowances remain available.",
+      "Check data.scopes on GET /capabilities for credentials:read before retrieving private phone settings or a reusable QR code."
+    ]
+  },
+  {
     "version": "2.7.0",
     "changes": [
       "Use GET /pbx/{domain_uuid}/user-wizard to find a suggested extension, departments and available incoming 087 numbers.",

@@ -46,7 +46,7 @@ for op in [log['get'],minutes['get'],minutes['post']]:
     assert 'example' in op['responses']['200']['content']['application/json']
     checks+=1
 limits=minutes['post']['requestBody']['content']['application/json']['schema']
-for field in ('national_minutes','international_minutes'):
+for field in ('national_minutes','international_minutes','combined_minutes'):
     assert limits['properties'][field]==actual['components']['schemas']['UserSave']['properties'][field]
     for value in (None,0,999999):
         Draft202012Validator(limits).validate({field:value})
@@ -56,6 +56,48 @@ for field in ('national_minutes','international_minutes'):
 assert not Draft202012Validator(limits).is_valid({})
 assert not Draft202012Validator(limits).is_valid({'unknown':1})
 checks+=2
+# A 0-minute allowance selects a mode as strictly as a positive value.
+user_schema=actual['components']['schemas']['UserSave']
+for schema,base in [(limits,{}),(user_schema,{'name':'Voice example','email':'user@example.com'})]:
+    check=Draft202012Validator(schema, format_checker=FormatChecker())
+    for split in ('national_minutes','international_minutes'):
+        for shared in (0,500):
+            assert check.is_valid({**base,'combined_minutes':shared,split:None})
+            assert check.is_valid({**base,'combined_minutes':None,split:shared})
+            assert not check.is_valid({**base,'combined_minutes':shared,split:0})
+            assert not check.is_valid({**base,'combined_minutes':shared,split:120})
+            checks+=4
+wizard=actual['paths']['/pbx/{domain_uuid}/user-wizard']['post']['requestBody']['content']['application/json']
+validate=Draft202012Validator(wizard['schema'],format_checker=FormatChecker())
+base={'request_uuid':wizard['example']['request_uuid'],'name':'Voice example'}
+assert validate.is_valid(base)
+assert validate.is_valid({**base,'combined_minutes':None})
+assert validate.is_valid({**base,'combined_minutes':0})
+assert not validate.is_valid({**base,'combined_minutes':500})
+assert not validate.is_valid({**base,'combined_minutes':500,'email':''})
+assert validate.is_valid({**base,'combined_minutes':500,'email':'user@example.com'})
+checks+=6
+for wrong in (-1,1000000,'500',True,0.5):
+    assert not validate.is_valid({**wizard['example'],'combined_minutes':wrong})
+    checks+=1
+for method in ('get','post'):
+    data=minutes[method]['responses']['200']['content']['application/json']['example']['data']
+    balance=data['usage']['combined']
+    assert data['combined_minutes']==500 and data['national_minutes'] is data['international_minutes'] is None
+    assert balance['remaining_seconds']+balance['used_seconds']==60*data['combined_minutes']
+    assert balance['in_use'] is False
+    checks+=3
+for action in ('phone-qr','credentials'):
+    op=actual['paths']['/pbx/{domain_uuid}/actions/'+action]['post']
+    assert op['x-required-scope']=='credentials:read'
+    assert op['requestBody']['content']['application/json']['example']=={'number':'1000'}
+    assert 'example' not in op['responses']['200']['content']['application/json']
+    checks+=3
+for name in ['app/pbx_api_docs/index.php','website/public/api-docs.html']:
+    page=(root/name).read_text()
+    for text in ('id="voice-500"','{"combined_minutes":500}','data.usage.combined','credentials:read','data.scopes','actions/credentials'):
+        assert text in page,(name,text)
+        checks+=1
 assert 'post' not in actual['paths']['/tenants']
 assert set(actual['components']['schemas']['KeyCreate']['properties']['scopes']['items']['enum'])==set(export.TENANT_SCOPES)
 checks+=2

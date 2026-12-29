@@ -17,7 +17,7 @@ foreach(pbx_reseller_api::EXTENSION_SETTINGS as $resource) {
     $setting=str_replace('-',' ',substr($resource,10));
     $add($path,'GET','pbx:read','Read extension '.$setting,[$domain,$number]);
     $add($path,'POST','pbx:write','Change selected extension '.$setting.' settings',[$domain,$number]);
-    $paths[$path]['post']['description'].=' Omitted settings retain their current values.';
+    if ($resource!=='extension-minutes') $paths[$path]['post']['description'].=' Omitted settings retain their current values.';
 }
 foreach(['audio','greeting-audio'] as $r)$add('/pbx/{domain_uuid}/'.$r.'/{id}','GET','pbx:read','Download authorised audio',[$domain,$id]);
 foreach([
@@ -76,14 +76,21 @@ $setRequestBody($extensionPath.'voicemail/{number}',[
 $setRequestBody($extensionPath.'recording/{number}',['mode'=>['enum'=>['off','external','all']]],['mode'],['mode'=>'external']);
 $minutePath=$extensionPath.'minutes/{number}';
 $minuteField=['type'=>['integer','null'],'minimum'=>0,'maximum'=>999999,
-    'description'=>'Whole monthly minutes. Use null for Default - Unlimited or 0 to block calls in this category.'];
-$setRequestBody($minutePath,['national_minutes'=>$minuteField,'international_minutes'=>$minuteField],
-    [],['national_minutes'=>120,'international_minutes'=>null]);
-$paths[$minutePath]['post']['requestBody']['content']['application/json']['schema']['minProperties']=1;
-$paths[$minutePath]['post']['description'].=' A positive limit requires the user’s email. Changes apply to new calls and preserve usage. A user gets one email each at 80%, 95% and 100% per category per month.';
-$paths[$minutePath]['get']['description'].=' Read national_minutes and international_minutes, timezone, period_start, resets_on, and usage in each category with used_seconds, remaining_seconds and in_use. Null means unlimited. Both +27 and 0027 are national. Other + and 00 prefixes are international. Remaining outside calls are national. The answer month is measured in the PBX time zone.';
+    'description'=>'Whole monthly minutes for this category. Zero blocks the category. Null removes this limit.'];
+$combinedField=array_replace($minuteField,['description'=>'One monthly allowance for national and international calls. Set 500 for Voice 500. Zero blocks both categories. Null removes this limit.']);
+$minuteFields=['national_minutes'=>$minuteField,'international_minutes'=>$minuteField,'combined_minutes'=>$combinedField];
+// Zero is a finite cap. Explicit nulls are valid when replacing the current policy.
+$minuteModes=[
+    'if'=>['required'=>['combined_minutes'],'properties'=>['combined_minutes'=>['type'=>'integer']]],
+    'then'=>['properties'=>['national_minutes'=>['type'=>'null'],'international_minutes'=>['type'=>'null']]],
+];
+$setRequestBody($minutePath,$minuteFields,[],['combined_minutes'=>500]);
+$paths[$minutePath]['post']['requestBody']['content']['application/json']['schema']+=['minProperties'=>1]+$minuteModes;
+$minuteRules=' Set combined_minutes to a whole number for one shared allowance, or set national_minutes and international_minutes separately. A numeric limit replaces the other mode. Never send numeric limits from both modes together, even zero. Null clears only the named limit. Omitted limits in the same mode stay unchanged. Positive limits require the user’s email address.';
+$paths[$minutePath]['post']['description'].=$minuteRules.' Changes apply to new calls. Each allowance retains its own monthly usage when switching modes. The PBX emails the user once at 80%, 95% and 100% of each allowance per month.';
+$paths[$minutePath]['get']['description'].=' Read combined_minutes, national_minutes, international_minutes, timezone, period_start and resets_on. For Voice 500 use usage.combined for used_seconds, remaining_seconds and in_use. When combined_minutes is numeric both categories draw from that balance. Otherwise use usage.national and usage.international. Both +27 and 0027 are national. Other + and 00 prefixes are international. Remaining outside calls are national. The answer month is measured in the PBX time zone.';
 foreach (['/pbx/{domain_uuid}/users','/pbx/{domain_uuid}/users/{id}'] as $userPath)
-    $paths[$userPath]['post']['description'].=' Optional national_minutes and international_minutes accept monthly whole minutes or null for unlimited. For a targeted change use extension-minutes/{number}.';
+    $paths[$userPath]['post']['description'].=$minuteRules.' For a targeted change use extension-minutes/{number}.';
 $setRequestBody($extensionPath.'office-routing/{number}',[
     'enabled'=>$bool,'in_office'=>$routeOrDefault,'out_of_office'=>$routeOrDefault,
 ],[],['enabled'=>true,'out_of_office'=>['type'=>'VoiceMail','number'=>'1000']]);
@@ -110,6 +117,7 @@ require __DIR__.'/api_2_2_openapi.php';
 require __DIR__.'/api_2_5_openapi.php';
 require __DIR__.'/api_2_6_openapi.php';
 require __DIR__.'/api_2_7_openapi.php';
+require __DIR__.'/api_2_8_openapi.php';
 foreach($paths as $path=>&$methods)if(str_starts_with($path,'/pbx/'))foreach($methods as &$op)$op['responses']['409']['description']='Conflict, capacity reached, or pbx_not_configured: select a configured PBX service rather than an empty workspace.';
 unset($methods,$op);
 $spec['paths']=$paths;$json=json_encode($spec,JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)."\n";$target=dirname(__DIR__).'/website/public/api-openapi-v2.json';file_put_contents($target,$json);echo 'Exported '.count($paths).' paths, '.count(pbx_reseller_api::OPERATIONS)." named operations.\n";

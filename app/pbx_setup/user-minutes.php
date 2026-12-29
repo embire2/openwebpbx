@@ -5,26 +5,32 @@ $minuteTime=static fn(int $seconds): string=>sprintf('%d min %02d sec',intdiv($s
 ?>
 <div data-panel="minutes">
     <h3>Monthly calling minutes</h3>
-    <p>Each allowance renews on the first day of the month at midnight in <?= $e($c['timezone']??'UTC') ?>.
-        Changing a limit keeps this month’s usage. Enter 0 to block that category.</p>
-    <?php foreach (pbx_user_minutes::LABELS as $pool=>$minuteLabel):
+    <p>Choose one allowance shared by national and international calls, or set a separate limit for each.
+        For Voice 500, choose a shared allowance and enter 500. Enter 0 to block calls covered by a limit.</p>
+    <?php foreach (['combined','national','international'] as $pool):
         $field=$pool.'_minutes';
+        $combined=$pool==='combined';
         $limit=$row[$field]??null;
         $usage=$minuteStatus['usage'][$pool]??null; ?>
-        <section data-minute-pool>
+        <section data-minute-pool="<?= $pool ?>">
             <div class="setup-fields">
-                <?php $select($field.'_mode',$minuteLabel,['unlimited'=>'Default - Unlimited','limited'=>'Set minutes'],
+                <?php $select($field.'_mode',$combined?'Allowance type':pbx_user_minutes::LABELS[$pool],
+                    $combined?['unlimited'=>'Separate national and international limits','limited'=>'One shared allowance']:
+                        ['unlimited'=>'Default - Unlimited','limited'=>'Set minutes'],
                     $limit===null?'unlimited':'limited','data-minute-mode');
-                $input($field,'Minutes per month',$limit??'','number','min="0" max="'.pbx_user_minutes::MAX.'" step="1" inputmode="numeric"'); ?>
+                $input($field,$combined?'Shared minutes per month':'Minutes per month',$limit??'','number',
+                    'min="0" max="'.pbx_user_minutes::MAX.'" step="1" inputmode="numeric"'); ?>
             </div>
             <?php if ($usage && $limit!==null): ?>
-            <p>
+            <p data-minute-usage>
                 <strong><?= $e($minuteTime($usage['remaining_seconds'])) ?> left</strong> · <?= $e($minuteTime($usage['used_seconds'])) ?> used
                 <?= $usage['in_use']?' · Call in progress':'' ?>
             </p>
             <?php endif; ?>
         </section>
     <?php endforeach; ?>
+    <p class="setup-hint">Usage resets at midnight on the first of the month in <?= $e($c['timezone']??'UTC') ?>.
+        Switching allowance types replaces the limits and keeps each type’s usage for the month.</p>
     <p class="setup-hint">Calls starting with +27 or 0027 count as national. Other numbers starting with + or 00 count as international.
         All other outside numbers count as national. Internal and configured emergency calls use no minutes.</p>
     <p class="setup-hint">The user receives email at 80%, 95% and 100% of each allowance. Enter their email on General.

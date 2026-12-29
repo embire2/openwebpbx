@@ -1,6 +1,10 @@
 # OpenWeb PBX working guide
 
-Updated **28 December 2026**. Start with this guide, then read the part of the [roadmap](3CX.md) that covers your task. The roadmap tracks delivered workflows and open acceptance criteria. [Feature coverage](docs/feature-coverage.md)
+Updated **29 December 2026**. Start with this guide, then read the part of the [roadmap](3CX.md) that covers your task. The roadmap tracks delivered workflows and open acceptance criteria. [Feature coverage](docs/feature-coverage.md)
+
+## Private Debian 1.0.39
+
+The [local installer](docs/installing-1.0.39.md) adds [Voice 500 shared calling minutes](docs/user-calling-minutes.md) and API 2.8.0. Preserve separate national and international balances unless an administrator explicitly selects a combined allowance. Keep provisioning credentials restricted to authorized PBX targets and outside the published code. No automatic payment activation or GitHub release accompanies this change.
 
 ## Current Debian release
 

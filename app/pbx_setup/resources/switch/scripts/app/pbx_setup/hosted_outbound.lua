@@ -148,7 +148,8 @@ local function reap(db,api,domain,user,pool)
     local sql,params,scope
     if user then
         sql=[[select lease_uuid,leg_uuid from v_pbx_user_minutes
-            where domain_uuid=:domain and extension_uuid=:extension and pool=:pool
+            where domain_uuid=:domain and extension_uuid=:extension
+            and (pool=:pool or pool='combined' or :pool='combined')
             and lease_uuid is not null and (answered_at is not null or reserved_at<clock_timestamp()-interval '3 minutes')]]
         params={domain=domain,extension=user.extension_uuid,pool=pool}
         scope='user'
@@ -175,6 +176,9 @@ end
 function M.prepare(db,api,domain,plan,number,contact,leg_id,user,dialled)
     local pool=user and M.pool(dialled)
     if user and not pool then return nil,nil,'CALL_REJECTED' end
+    -- Use one lease and one answer timer for either type of outside call.
+    -- Zero is an enforced block, and an absent combined limit keeps split rules.
+    if user and user.combined_minutes~=nil then pool='combined' end
     if user and user[pool..'_minutes']==nil then user=nil end
     if plan==false and not user then return contact end
     local canonical=M.number(number) or M.international(number)

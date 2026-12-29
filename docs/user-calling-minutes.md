@@ -1,27 +1,33 @@
 # Monthly calling minutes
 
-In **Admin → Users**, select a user or create one. Open **Calling Minutes**.
+## Set up Voice 500
 
-1. Choose **Default - Unlimited** or **Set minutes** for each category.
-2. Enter whole minutes. Zero blocks that category. The largest accepted value is 999,999.
+A Voice 500 extension has **one monthly balance of 500 minutes**. After 100 national and 25 international minutes, 375 minutes remain for either type of call.
+
+For a new user, open **Admin → Users → Add User**. In the User Setup Wizard, enter **500** under **Shared calling minutes per month** and enter the user’s email. Review the allowance before creating the user. Leave this field blank for unlimited minutes.
+
+For an existing user or the classic form, open **Admin → Users → Calling Minutes**.
+
+1. Under **Allowance type**, choose **One shared allowance** and enter 500 in **Shared minutes per month**. To manage the categories independently, choose **Separate national and international limits** and select **Default - Unlimited** or **Set minutes** for each.
+2. Enter whole minutes from 0 to 999,999. Zero blocks calls covered by that allowance. A shared zero blocks both categories.
 3. For any positive limit, enter the user’s email on **General**. Save the user.
 4. Reopen **Calling Minutes** to see used and remaining minutes and seconds. The page also indicates an active call.
 
-Both categories default to unlimited on existing and new users. The PBX's normal call permissions, emergency routes, carrier rules, hosted allowances and spending restrictions still apply.
+The update preserves existing limits and balances. New users default to unlimited. The PBX’s normal call permissions, emergency routes, carrier rules, hosted allowances and spending restrictions still apply.
 
-| Dialled number | Allowance |
-| --- | --- |
-| Local numbers, bare country codes, `+27…` or `0027…` | National All Network Calling Minutes |
-| Any other `+…` or `00…` prefix | International Calling Minutes |
-| Internal calls and calls to configured emergency numbers | Neither |
+| Dialled number | Separate allowances | Shared allowance |
+| --- | --- | --- |
+| Local numbers, bare country codes, `+27…` or `0027…` | National All Network Calling Minutes | Combined |
+| Any other `+…` or `00…` prefix | International Calling Minutes | Combined |
+| Internal calls and calls to configured emergency numbers | Exempt | Exempt |
 
 ## How time is counted
 
-Classification uses the dialled number after resolving a speed dial and before the provider changes its format. Each limited category allows one active or ringing outside call per user. A pending attempt reserves the available balance. Unanswered attempts release the reservation without using time. A separate category or user can still make calls subject to the PBX plan.
+Classification uses the dialled number after resolving a speed dial and before the provider changes its format. Each finite allowance permits one active or ringing outside call per user. With a combined allowance, a national and an international call compete for that same reservation. A pending attempt reserves the available balance. Unanswered attempts release the reservation without using time. Separate limits allow one call per category at the same time, subject to the PBX plan.
 
-The meter starts when the carrier answers. Connected time includes hold time and rounds up to the next whole second at hangup. The shorter of the user limit and the provider allowance determines the timer on the carrier connection. After exhaustion, later calls in that category are refused before dialling. An account or timer error blocks a metered call.
+The meter starts when the carrier answers. Connected time includes hold time and rounds up to the next whole second at hangup. The shorter of the user limit and the provider allowance determines the timer on the carrier connection. Once a balance is exhausted, the PBX refuses further calls covered by it before dialling. An account or timer error blocks a metered call.
 
-Minutes renew at midnight on the first of the month in the PBX time zone. The answer month owns the entire call. If ringing spans midnight, the PBX checks the new month's available balance before connecting. A call already connected at midnight continues against its original balance. A change applies to new attempts and keeps previously charged usage for that month. Unlimited calls do not accrue metered seconds.
+Minutes renew at midnight on the first of the month in the PBX time zone. The answer month owns the entire call. If ringing spans midnight, the PBX checks the new month's available balance before connecting. A call already connected at midnight continues against its original balance. A change applies to new attempts. Each mode keeps its own usage for that month. Switching to a shared allowance replaces the separate limits and switching back restores the usage already recorded against the separate balances. Minutes already charged to one mode never transfer to the other. Unlimited calls do not accrue metered seconds.
 
 External forwarding and **Ring My Mobile** belong to the forwarding extension. Queue callbacks and external greeting calls use the selected agent or calling extension. An outside caller ID alone cannot select another user's allowance. Unowned inbound DID routing has no individual allowance. **Call Me Back** accounts retain their separate service limits.
 
@@ -29,19 +35,19 @@ If a native hangup event is lost, the next attempt checks the local engine befor
 
 ## Alert delivery
 
-The global outgoing mail service checks active calls and queues a separate 80%, 95% and 100% email for each limited category each month. A short call can cross multiple thresholds. Each threshold produces at most one queue entry per PBX, extension identity, category and month. Alerts can arrive together in the next mail cycle. A failed queue transaction can be retried. The SMTP relay handles onward delivery. Check **Outgoing Mail** and the mail queue if messages are delayed.
+The global outgoing mail service checks active calls and queues an email at 80%, 95% and 100% of each allowance each month. For Voice 500, the thresholds are 400, 475 and 500 minutes across both categories. A short call can cross multiple thresholds. Each threshold produces at most one queue entry per PBX, extension identity, allowance and month. Alerts can arrive together in the next mail cycle. A failed queue transaction can be retried. The SMTP relay handles onward delivery. Check **Outgoing Mail** and the mail queue if messages are delayed.
 
 Account identity and tenant availability are checked before enqueueing a message. A replacement user who inherits an extension number gets a separate balance and cannot receive an old user's pending alerts.
 
 ## Administration API
 
-Use [the scoped PBX endpoint](reseller-api-v2.md#calling-minutes) to read balances and change one or both limits without affecting the rest of the user profile.
+Use [the scoped PBX endpoint](reseller-api-v2.md#calling-minutes) to read balances and change the allowance without editing the rest of the user profile. With API 2.8.0 or later, send `{"combined_minutes":500}` for Voice 500. Verify `data.combined_minutes` and `data.usage.combined.remaining_seconds` after saving.
 
 ## Installation and recovery
 
 The shared fresh-install and upgrade bootstrap applies `app/pbx_setup/resources/user-minutes.sql`. Full database recovery reinstalls the schema for older backups. Monthly usage and notification receipts are instance accounting records. Tenant configuration restores keep their current usage for the original extension identity.
 
-For an in-place handover, install the SQL migration first. Update the PHP classes, administrator pages, provider-leg scripts in both the application and the FreeSWITCH scripts directory, and the current platform’s global email worker. On Debian, restart `email_queue.service` after installing its class. The Windows mail task opens its dispatcher for each run. Use a quiet calling window and verify the updated worker before enabling finite limits. Existing users have no caps until configured.
+For an in-place handover, install the SQL migration first. Update the PHP classes, administrator pages, provider-leg scripts in both the application and the FreeSWITCH scripts directory, and the current platform’s global email worker. On Debian, restart `email_queue.service` after installing its class. The Windows mail task opens its dispatcher for each run. Use a quiet calling window and verify the updated worker before enabling finite limits. Keep existing users’ configured caps during the handover.
 
 ## Verification
 
