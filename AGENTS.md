@@ -8,7 +8,7 @@ The [local installer](docs/installing-1.0.39.md) adds [Voice 500 shared calling 
 
 ## Current Debian release
 
-**Debian 1.0.37** is the public standalone installer for clean Debian 13 amd64. Hosted Main runs 1.0.38. The [private Debian 1.0.38 candidate](docs/release-1.0.38-local-qualification.md) adds [live trunk diagnostics](docs/trunk-diagnostics.md) with Admin **1.0.24** and API **2.7.0**. Keep the archive and signed channels separate. The signed Debian channel offers 1.0.31 from 1.0.27. [Installation](docs/installing-1.0.37.md) · [Verification](docs/release-1.0.37-qualification.md)
+**Debian 1.0.37** is the public standalone installer for clean Debian 13 amd64. Hosted Main runs [1.0.39](docs/release-1.0.39-local-qualification.md) with Admin 1.0.24 and API 2.8.0. The [private Debian 1.0.38 candidate](docs/release-1.0.38-local-qualification.md) adds [live trunk diagnostics](docs/trunk-diagnostics.md) with Admin **1.0.24** and API **2.7.0**. Keep the archive and signed channels separate. The signed Debian channel offers 1.0.31 from 1.0.27. [Installation](docs/installing-1.0.37.md) · [Verification](docs/release-1.0.37-qualification.md)
 
 - The exact 1.0.37 archive passed an isolated Debian 13 installation with local TLS, a new database and administrator sign-in. Keep external activation, carrier calls and signed upgrade tests separate.
 - Use customer archives only for authorized local inspection and isolated restore qualification. Keep unknown builds gated, imported trunks disabled and unsupported objects visible in Restore Report. Compare credentials and media privately.

@@ -2,7 +2,7 @@
 
 **Created by Keoma Wright (OpenWeb.Software)**
 
-**Reviewed 29 December 2026.** [Debian 1.0.37](https://github.com/embire2/openwebpbx/releases/tag/debian-v1.0.37) is the current standalone download. It includes Admin 1.0.24 and API 2.7.0. This release adds a [User Setup Wizard](docs/installing-1.0.37.md#add-a-user), [advance DID routing](docs/did-scheduled-destinations.md) and [calling limits](docs/user-calling-minutes.md). The signed Debian upgrade channel still offers 1.0.31. [Release verification](docs/release-1.0.37-qualification.md)
+**Reviewed 29 December 2026.** [Debian 1.0.37](https://github.com/embire2/openwebpbx/releases/tag/debian-v1.0.37) is the current standalone download. It includes Admin 1.0.24 and API 2.7.0. [Hosted Main and the private installer](docs/release-1.0.39-local-qualification.md) run 1.0.39 with Admin 1.0.24 and API 2.8.0. Debian 1.0.37 added a [User Setup Wizard](docs/installing-1.0.37.md#add-a-user), [advance DID routing](docs/did-scheduled-destinations.md) and [calling limits](docs/user-calling-minutes.md). The signed Debian upgrade channel still offers 1.0.31. [Release verification](docs/release-1.0.37-qualification.md)
 
 **133 goals · 21 accepted · 72 partial · 40 planned.** This review updates the evidence and delivery order. It closes no new full-equivalence goal. The counts describe the existing checklist, not a percentage of the work. The detailed earlier release and failure records remain available in the [frozen previous roadmap](https://github.com/embire2/openwebpbx/blob/da38c916eb4bb3cfebf9fd7c060f71c8e94a2c02/3CX.md).
 
