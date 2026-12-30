@@ -15,8 +15,9 @@ final class pbx_windows_health_stream {
         if(!$subscribe)return;
         // CUSTOM alone does not subscribe to the subclass producers. Filters
         // narrow subscribed events; they cannot create those subscriptions.
-        $this->send('event json CUSTOM sofia::register_failure sofia::pre_register event_guard:phone_health_unblock');$this->reply();
-        foreach(['sofia::register_failure','sofia::pre_register','event_guard:phone_health_unblock']as$event){$this->send('filter Event-Subclass '.$event);$this->reply();}
+        $classes=['sofia::register_failure','sofia::pre_register','event_guard:phone_health_unblock','sofia::gateway_state'];
+        $this->send('event json CUSTOM '.implode(' ',$classes));$this->reply();
+        foreach($classes as $event){$this->send('filter Event-Subclass '.$event);$this->reply();}
     }
     public static function api(string $command,?float $deadline=null):string {
         if(!in_array($command,['show registrations as json','sofia xmlstatus'],true)&&!preg_match('/^sofia xmlstatus gateway [a-fA-F0-9-]{36}$/D',$command)&&!preg_match('/^sofia status profile [A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/D',$command))throw new RuntimeException('An allowed phone health command is required.');

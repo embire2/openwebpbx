@@ -45,6 +45,17 @@ class pbx_windows_event_guard {
     /** Fixed safe result only: no credentials, event bodies or source addresses. */
     public function consume(array $event): array {
         $kind=$event['Event-Subclass']??null;
+        // An outbound trunk retry is diagnostic only. Never treat it as an
+        // inbound handset failure or pass SIP details to the security log.
+        if($kind==='sofia::gateway_state'){
+            try{
+                $saved=pbx_provider_health_evidence::accept($this->db,$event);
+                return ['status'=>$saved?'observed':'ignored'];
+            }catch(Throwable){
+                // Keep consuming the security events if diagnostics are unavailable.
+                return ['status'=>'unavailable'];
+            }
+        }
         if($kind==='event_guard:phone_health_unblock'){
             $block=$event['OpenWeb-Phone-Health-Block']??null;$recovery=$event['OpenWeb-Phone-Health-Recovery']??null;
             if(!is_uuid($block)||!is_uuid($recovery))return ['status'=>'ignored'];

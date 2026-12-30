@@ -2,7 +2,7 @@
 /** Real loopback TCP/child PHP handshake regression. The peer models CUSTOM
  * subclass subscriptions independently of filters. No PBX or firewall access. */
 if (PHP_SAPI !== 'cli') exit(2);
-$classes=['sofia::register_failure','sofia::pre_register','event_guard:phone_health_unblock'];
+$classes=['sofia::register_failure','sofia::pre_register','event_guard:phone_health_unblock','sofia::gateway_state'];
 if (($argv[1]??null)==='--client') {
     class config {
         public static function load(): self {return new self();}
@@ -15,7 +15,7 @@ if (($argv[1]??null)==='--client') {
     require $argv[3];$client=new pbx_windows_health_stream();
     try {
         $client->connect();$seen=[];$deadline=microtime(true)+.7;
-        while(count($seen)<3&&microtime(true)<$deadline){
+        while(count($seen)<count($classes)&&microtime(true)<$deadline){
             $packet=$client->packet(.1);
             if(($packet['Content-Type']??null)!=='text/event-json')continue;
             $event=json_decode($packet['body'],true,16,JSON_THROW_ON_ERROR);
@@ -61,13 +61,13 @@ foreach(['normal','during_subscription','auth_refused','subscribe_refused','filt
             }elseif(str_starts_with($command,'event json CUSTOM')){
                 $tokens=explode(' ',$command);$subscribed=array_slice($tokens,3);
                 if($case==='subscribe_refused'){fwrite($peer,"Content-Type: command/reply\nReply-Text: -ERR denied\n\n");break;}
-                if($case==='during_subscription'&&count(array_intersect($classes,$subscribed))===3){$events($peer);$injected=true;}
+                if($case==='during_subscription'&&count(array_intersect($classes,$subscribed))===count($classes)){$events($peer);$injected=true;}
                 fwrite($peer,"Content-Type: command/reply\nReply-Text: +OK event listener enabled\n\n");
             }elseif(str_starts_with($command,'filter Event-Subclass ')){
                 $class=substr($command,22);$check(in_array($class,$classes,true),'The fixture received an unexpected event filter.');$filters[]=$class;
                 if($case==='filter_refused'){fwrite($peer,"Content-Type: command/reply\nReply-Text: -ERR denied\n\n");break;}
                 fwrite($peer,"Content-Type: command/reply\nReply-Text: +OK filter added\n\n");
-                if(count($filters)===3){if(!$injected&&count(array_intersect($classes,$subscribed))===3)$events($peer);break;}
+                if(count($filters)===count($classes)){if(!$injected&&count(array_intersect($classes,$subscribed))===count($classes))$events($peer);break;}
             }else throw new RuntimeException('The fixture received an unexpected command.');
         }
         // Keep the peer open through the client's bounded event wait so a
@@ -79,7 +79,8 @@ foreach(['normal','during_subscription','auth_refused','subscribe_refused','filt
         if(in_array($case,['normal','during_subscription'],true)){
             $check(($result['state']??null)==='connected','A valid subscription was refused.');
             $check(($result['events']??null)===$classes,'CUSTOM events were not received in order.');
-            $check(count($subscribed)===3&&count(array_unique($subscribed))===3&&count(array_diff($subscribed,$classes))===0,'The subscription included unexpected event types.');
+            $check($subscribed===$classes,'The subscription included unexpected event types.');
+            $check($filters===$classes,'The filters do not match the subscription.');
         }else $check($result===['state'=>'refused','error_type'=>'RuntimeException'],'A rejected handshake was accepted.');
     }finally{
         if(is_resource($peer))fclose($peer);fclose($listener);
