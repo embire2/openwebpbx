@@ -6,8 +6,8 @@
 system. A clean installation requires no earlier OpenWeb PBX version. The
 complete package supplies the application, calling engine, database setup,
 registration, background services, system prompts and updater together.
-[Debian installation](installing-1.0.37.md) ·
-[Windows installation](installing-windows-1.0.35.md).
+[Debian installation](installing-1.0.39.md) ·
+[Windows installation](installing-windows-1.0.39.md).
 
 **Existing server:** use its Updates page to preserve the current configuration
 and calling identities. The updater checks the signed release, its supported
@@ -17,8 +17,8 @@ clear trust to skip them.
 
 | Component | Complete new installation | Updating an existing installation |
 | --- | --- | --- |
-| Debian 13 amd64 | Public **1.0.37**, complete standalone installer. [Install](installing-1.0.37.md) | The signed channel offers **1.0.31** from **1.0.27**. Use **Update Now** on a compatible server. [Qualification](release-1.0.31-local-qualification.md#signed-upgrade) |
-| Windows Server 2025 x64 Desktop Experience | Public **1.0.35**, complete standalone installer. [Install](installing-windows-1.0.35.md). | Signed **1.0.35** is available from **1.0.29**. Windows 1.0.27 uses 1.0.29 first. [Signed qualification](release-windows-1.0.35-qualification.md#signed-update-and-recovery) · [Earlier releases](windows-upgrade-path-repair.md) |
+| Debian 13 amd64 | Public **1.0.39**, complete standalone installer. [Install](installing-1.0.39.md) | The signed channel offers **1.0.31** from **1.0.27**. Use **Update Now** on a compatible server. [Qualification](release-1.0.31-local-qualification.md#signed-upgrade) |
+| Windows Server 2025 x64 Desktop Experience | Public **1.0.39**, complete standalone installer. [Install](installing-windows-1.0.39.md). | Signed **1.0.35** is available from **1.0.29**. Windows 1.0.27 uses 1.0.29 first. [Signed qualification](release-windows-1.0.35-qualification.md#signed-update-and-recovery) · [Earlier releases](windows-upgrade-path-repair.md) |
 | Android | Public **1.0.19** native app | Its own server/API compatibility and app update policy. |
 
 Every future complete Debian or Windows release must include its current
@@ -29,7 +29,7 @@ patches and earlier qualified transitions remain available for existing users.
 
 ## Debian
 
-[Debian 1.0.37](release-1.0.37-qualification.md) is available for clean installations. The signed updater still offers 1.0.31 from 1.0.27. An existing server can correctly report **Up to date** while a newer standalone installer is available. Keep the current installation and its backups until a signed offer supports your version.
+[Debian 1.0.39](release-1.0.39-qualification.md) is available for clean installations. The signed updater still offers 1.0.31 from 1.0.27. An existing server can correctly report **Up to date** while a newer standalone installer is available. Keep the current installation and its backups until a signed offer supports your version.
 
 Open **Admin → System → Updates** as an instance administrator. **Installed
 version** identifies the running server. **Available release** shows a newer,
@@ -41,7 +41,7 @@ prepares the download if needed, waits for active calls to finish, backs up the
 installation and verifies recovery if installation fails. This manual request
 can run outside the automatic window. **Install automatically** remains an
 explicit policy choice. Save a daily UTC window and use the displayed browser
-time to confirm the next start. [Debian installer](installing-1.0.37.md)
+time to confirm the next start. [Debian installer](installing-1.0.39.md)
 
 ## Windows Server 1.0.35
 
@@ -137,7 +137,7 @@ updater and signed **windows-update-manifest.json**. The signed
 **windows-upgrade-path.json** retains the supported ordered history for
 earlier Windows releases. The Debian 1.0.31 and Android 1.0.19 feeds each
 have their own publisher metadata. [Windows Server updates](windows-server-updates.md) ·
-[Debian installation](installing-1.0.37.md)
+[Debian installation](installing-1.0.39.md)
 
 ## Android phones
 

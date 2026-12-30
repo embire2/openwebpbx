@@ -1,6 +1,6 @@
 # Diagnose a SIP trunk in Voice & Chat
 
-**Private Debian 1.0.38** · [Installation guide](installing-1.0.38.md) · [Carrier handover](carrier-cutover.md)
+**Debian and Windows Server 1.0.39** · [Debian installation](installing-1.0.39.md) · [Windows installation](installing-windows-1.0.39.md) · [Carrier handover](carrier-cutover.md)
 
 Open **Admin → Voice & Chat** and edit the saved SIP trunk. **SIP trunk diagnostics** appears above the editor for administrators who can edit that trunk. Staff with provider edit access can use **My PBX → SIP Trunks** for trunks in their scope. Save a new trunk first.
 

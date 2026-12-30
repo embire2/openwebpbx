@@ -2,7 +2,7 @@
 
 ## Plan incoming calls in advance
 
-In Debian 1.0.37 with Admin 1.0.24, open **Admin → Voice & Chat → DID Numbers**. Choose **Schedule routes** beside the number. The same link appears under the SIP trunk’s incoming numbers. For an earlier build with dated routing, edit the number and continue to **Destination**. The original choices are an enabled extension or an external number.
+In Admin 1.0.24 on Debian or Windows Server 1.0.39, open **Admin → Voice & Chat → DID Numbers**. Choose **Schedule routes** beside the number. The same link appears under the SIP trunk’s incoming numbers. For an earlier build with dated routing, edit the number and continue to **Destination**. The original choices are an enabled extension or an external number.
 
 1. Leave the usual destination and office hours in place for calls outside the planned times.
 2. Choose **Add scheduled destination**. Set the start and end on the calendar in the displayed PBX timezone. Choose an extension, voicemail, queue, ring group, digital receptionist, supported PIN menu, external number or **End Call**.

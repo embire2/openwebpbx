@@ -1,25 +1,25 @@
 # OpenWeb PBX working guide
 
-Updated **29 December 2026**. Start with this guide, then read the part of the [roadmap](3CX.md) that covers your task. The roadmap tracks delivered workflows and open acceptance criteria. [Feature coverage](docs/feature-coverage.md)
+Updated **30 December 2026**. Start with this guide, then read the part of the [roadmap](3CX.md) that covers your task. The roadmap tracks delivered workflows and open acceptance criteria. [Feature coverage](docs/feature-coverage.md)
 
-## Private Debian 1.0.39
+## Current standalone releases
 
-The [local installer](docs/installing-1.0.39.md) adds [Voice 500 shared calling minutes](docs/user-calling-minutes.md) and API 2.8.0. Preserve separate national and international balances unless an administrator explicitly selects a combined allowance. Keep provisioning credentials restricted to authorized PBX targets and outside the published code. No automatic payment activation or GitHub release accompanies this change.
+Both [Debian](docs/installing-1.0.39.md) and [Windows Server](docs/installing-windows-1.0.39.md) 1.0.39 include [Voice 500 shared calling minutes](docs/user-calling-minutes.md) and API 2.8.0. Preserve separate national and international balances unless an administrator explicitly selects a combined allowance. Keep provisioning credentials restricted to authorized PBX targets and outside the published code. Automatic Voice payments remain a separate operator decision.
 
 ## Current Debian release
 
-**Debian 1.0.37** is the public standalone installer for clean Debian 13 amd64. Hosted Main runs [1.0.39](docs/release-1.0.39-local-qualification.md) with Admin 1.0.24 and API 2.8.0. The [private Debian 1.0.38 candidate](docs/release-1.0.38-local-qualification.md) adds [live trunk diagnostics](docs/trunk-diagnostics.md) with Admin **1.0.24** and API **2.7.0**. Keep the archive and signed channels separate. The signed Debian channel offers 1.0.31 from 1.0.27. [Installation](docs/installing-1.0.37.md) · [Verification](docs/release-1.0.37-qualification.md)
+**Debian 1.0.39** is the public standalone installer for clean Debian 13 amd64. [Hosted Main](docs/release-1.0.39-local-qualification.md) runs the same version with Admin 1.0.24 and API 2.8.0. The signed offer remains 1.0.31 from 1.0.27. [Installation](docs/installing-1.0.39.md) · [Verification](docs/release-1.0.39-qualification.md)
 
-- The exact 1.0.37 archive passed an isolated Debian 13 installation with local TLS, a new database and administrator sign-in. Keep external activation, carrier calls and signed upgrade tests separate.
+- The exact 1.0.39 archive passed an isolated Debian 13 installation with local TLS, a new database and administrator sign-in. Keep external activation, carrier calls and signed upgrade tests separate.
 - Use customer archives only for authorized local inspection and isolated restore qualification. Keep unknown builds gated, imported trunks disabled and unsupported objects visible in Restore Report. Compare credentials and media privately.
 - The owner confirmed calling works on the live test PBX on 21 November. Record that pilot substep independently from carrier failover, an independently guided signup and the physical-device matrix. Use the existing caller and tenant boundaries when recording first-call results. [Roadmap](3CX.md)
 - The goal is functional 3CX-level workflows in an independent OpenWeb implementation. Proprietary 3CX clients and hosted services require OpenWeb equivalents. Keep each platform's delivered status separate from the broader parity goal.
 
-## Windows Server 1.0.35
+## Windows Server 1.0.39
 
 The [signed updater repair](docs/windows-updater-repair-1.0.35.md) supports 1.0.29 and 1.0.35. Preserve the original installers, signed manifests and ordered catalogue. The new worker requires explicit Windows restart consent. Reapply the repair after the original 1.0.35 upgrade has finalized.
 
-The complete Windows Server 2025 x64 installer is tagged `windows-v1.0.35` at `fb51617d171d6bc85852866a9975f301248dc9c1`. [Install](docs/installing-windows-1.0.35.md) · [Qualification](docs/release-windows-1.0.35-qualification.md)
+The complete Windows Server 2025 x64 installer is tagged `windows-v1.0.39` at `81d086c36f2d45334911fcf48dbe779d7decd196`. [Install](docs/installing-windows-1.0.39.md) · [Qualification](docs/release-windows-1.0.39-qualification.md)
 
 The [signed Windows update](https://github.com/embire2/openwebpbx/releases/tag/windows-update-v1.0.35) is sequence `1797875003` with a direct step from 1.0.29. Keep the five earlier signed steps and both independent platform feeds intact. The update ZIP carries the in-place migration helper. Its hash differs from the clean installer of the same name. [Upgrade and recovery checks](docs/release-windows-1.0.35-qualification.md#signed-update-and-recovery) · [Windows ledger](docs/debian-windows-sync.md)
 
@@ -29,7 +29,7 @@ The earlier 1.0.29 test confirmed feed detection, the signed download, the Windo
 
 ## Hosted and public Debian 1.0.37
 
-The [User Setup Wizard](docs/installing-1.0.37.md#add-a-user) and [API 2.7.0](docs/tenant-admin-api.md#user-setup-wizard) are live. The published standalone installer is from `d5c6c1712`. Preserve the original 1.0.37 archive. User creation uses the shared Porta Primary SIP identity and verified inbound-only aliases. Leave outgoing calls on the configured outbound rules. The private worker supports verified TLS for the hosted database. Keep its credentials and operator configuration private.
+The [User Setup Wizard](docs/installing-1.0.37.md#add-a-user) and [API 2.7.0](docs/tenant-admin-api.md#user-setup-wizard) shipped together in 1.0.37. That standalone installer is from `d5c6c1712`. Preserve the original 1.0.37 archive. User creation uses the shared Porta Primary SIP identity and verified inbound-only aliases. Leave outgoing calls on the configured outbound rules. The private worker supports verified TLS for the hosted database. Keep its credentials and operator configuration private.
 
 The [DID schedule](docs/did-scheduled-destinations.md) is live on Hosted Main. Start new Debian work from the published release or its successors. Keep the public tags and installer bytes unchanged. The [qualification record](docs/release-1.0.37-local-qualification.md) distinguishes hosted verification and archive integrity from clean installation, signed upgrade and carrier calling. Preserve the hosted wizard’s number-format and recording controls.
 
@@ -61,9 +61,9 @@ BizVoIP's Porta connector is on Hosted Main with carrier provisioning paused. Th
 
 | Component | Current state | Reference |
 | --- | --- | --- |
-| Hosted PBX at `call.openweb.co.za` | Application, native Core and updater **1.0.37**. Admin **1.0.24**. Eight existing registrations and 27 protected configuration comparisons passed. | [Verification](docs/release-1.0.37-local-qualification.md) |
-| Debian PBX server | Public **1.0.37** standalone installer for Debian 13 amd64. Signed offer **1.0.31** from 1.0.27. | [Install](docs/installing-1.0.37.md) · [Qualification](docs/release-1.0.37-qualification.md) |
-| Windows PBX server | Public **1.0.35** standalone for Windows Server 2025 x64 with Desktop Experience. Software Updates offers 1.0.35 from 1.0.29. Older eligible releases follow the ordered path. | [Install](docs/installing-windows-1.0.35.md), [qualification](docs/release-windows-1.0.35-qualification.md) |
+| Hosted PBX at `call.openweb.co.za` | Application, Core and updater **1.0.39**. Admin **1.0.24** and API **2.8.0**. | [Verification](docs/release-1.0.39-local-qualification.md) |
+| Debian PBX server | Public **1.0.39** standalone installer for Debian 13 amd64. Signed offer **1.0.31** from 1.0.27. | [Install](docs/installing-1.0.39.md) · [Qualification](docs/release-1.0.39-qualification.md) |
+| Windows PBX server | Public **1.0.39** standalone for Windows Server 2025 x64 with Desktop Experience. Software Updates offers 1.0.35 from 1.0.29. Older eligible releases follow the ordered path. | [Install](docs/installing-windows-1.0.39.md), [qualification](docs/release-windows-1.0.39-qualification.md) |
 | Android Free Phone | Public **1.0.19** APK. Google Play publication is pending. | [Android setup](docs/android.md), [tenant addresses](docs/android-tenant-addresses-1.0.18.md) |
 | Windows Free Phone | In development on its own branch. Separate from the working Windows server manager. | [Client plan](docs/windows-client-plan.md) |
 

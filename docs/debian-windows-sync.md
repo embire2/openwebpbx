@@ -1,27 +1,17 @@
-# Debian changes to carry into Windows
+# Debian and Windows release coverage
 
-The [Windows updater repair](windows-updater-repair-1.0.35.md) applies to the Windows 1.0.29 and 1.0.35 manager, service, upgrade helper and Software Updates page. It leaves the Windows application version and the Debian feature backlog below unchanged.
+## Standalone 1.0.39 · Admin 1.0.24 · API 2.8.0
 
-## Private Debian 1.0.39 · Admin 1.0.24 · API 2.8.0
+[Windows installation results](release-windows-1.0.39-qualification.md) · [Debian installation results](release-1.0.39-qualification.md)
 
-| ID | Private Debian workflow | Windows acceptance still needed |
+Both clean installers include the shared features through Debian 1.0.39. The Windows listener captures provider registration state and sends sanitized events to the trunk editor. The [updater repair](windows-updater-repair-1.0.35.md) remains available for 1.0.29 and 1.0.35. Windows 1.0.39 includes those fixes.
+
+| IDs | Verified in Windows 1.0.39 | Further coverage |
 | --- | --- | --- |
-| D39-01 | [Combined monthly calling minutes](user-calling-minutes.md) on one extension, including Voice 500 in the User Setup Wizard and API. | Verify schema migration, signed upgrade, restored balances, shared provider timers, alerts, scoped HTTP reads and writes and both administration forms under IIS. Keep installation-specific API keys and access grants outside the package. |
-
-## Private Debian 1.0.38 · Admin 1.0.24
-
-| ID | Private Debian workflow | Windows acceptance still needed |
-| --- | --- | --- |
-| D38-01 | [Voice & Chat trunk diagnostics](trunk-diagnostics.md) show live registration, suggested actions and redacted events for the saved trunk. A separate manual check verifies DNS and eligible TCP or TLS connections. | Verify scoped access and PBX changes in IIS, Windows gateway status and event capture, redaction, network checks and preservation of unsaved edits. Confirm actual carrier calls and two-way audio separately. |
-
-## Debian 1.0.37 · Admin 1.0.24
-
-The [complete Debian installer](release-1.0.37-qualification.md) includes the 1.0.36 work below and the following changes. Windows Server 1.0.35 retains its separate package and signed path. Verify Windows update recovery independently of Debian feature tests.
-
-| ID | Debian scope | Windows acceptance still needed |
-| --- | --- | --- |
-| D37-01 | [Scheduled DID destinations](did-scheduled-destinations.md) add more targets, next-day copies and date-aware previews. | Verify the Windows wizard, API choices, callback priority and native boundary calls before shipping the expanded destination list. |
-| D37-02 | [User Setup Wizard](installing-1.0.37.md#add-a-user) and [API 2.7.0](tenant-admin-api.md#user-setup-wizard) create users with voicemail and optional inbound DIDs. | Verify the Windows Admin flow, scoped API, default outbound rules and phone setup. The private Porta worker remains a Debian operator component. |
+| D39-01 | [Combined minutes](user-calling-minutes.md) schema, isolated user and scope tests and Voice 500 API examples. | Signed migration, restored balances, both administration forms in a browser and actual carrier leg timers. |
+| D38-01 | [Trunk diagnostics](trunk-diagnostics.md), local FreeSWITCH subscription and isolated event storage, redaction and recovery. | Live carrier failures, external network checks, browser edits and two-way audio. |
+| D37-01 | [Scheduled DID destinations](did-scheduled-destinations.md) in the installed application and isolated routing tests. | Native calls on date boundaries, callback priority and end-to-end wizard previews. |
+| D37-02 | [User Setup Wizard](installing-windows-1.0.39.md#add-a-user), API contract and user setup checks with isolated data. | Device provisioning, real outgoing routing and supervised user onboarding. The private Porta worker stays on hosted Debian. |
 
 ## Debian 1.0.36 · Calling Minutes
 
@@ -32,9 +22,9 @@ The [complete Debian installer](release-1.0.37-qualification.md) includes the 1.
 | D36-01 | Per-user national and international limits in Users and scoped API 2.4.0, with used and remaining time. | Verify create, edit, zero, unlimited, monthly reset and role isolation in IIS. |
 | D36-02 | PostgreSQL reservations and answered-leg timers apply to direct and forwarded calls. Internal and configured emergency routes remain available. | Exercise both South African prefixes, international calls, busy release, concurrent attempts, native timers, hold, failover and exhaustion on Windows Server. |
 | D36-03 | The global mail worker handles 80%, 95% and 100% threshold receipts. | Verify the Windows mail dispatcher, six messages, duplicates and retry with an isolated SMTP server. |
-| D36-04 | Full-install schema and restore support preserve accounting independently of user templates. | Qualify fresh installation, extension identity on restore, signed upgrade from 1.0.35 and rollback on Windows before publication. |
+| D36-04 | Full-install schema and restore support preserve accounting independently of user templates. | The clean Windows installation passed. Qualify extension identity on restore, signed migration from 1.0.35 and rollback separately. |
 | D36-05 | API 2.5.0 adds a scoped extension Call Log, typed calling allowances and a tenant-local OpenAPI download. | Verify both reports on IIS, tenant aliases at /api-docs with and without the trailing slash, the configured API address and scoped denials. |
-| D36-06 | [Porta Primary](porta-primary.md) and API 2.6.0 in hosted Debian source. The privileged reserve worker belongs only on the designated operator instance. | Carry the schema, scoped APIs and inbound route checks to Windows. Keep the shared billing identity and ordering job off customer installations. Verify that a normal PBX operates without supplier configuration. |
+| D36-06 | [Porta Primary](porta-primary.md) and API 2.6.0 in hosted Debian source. The privileged reserve worker belongs only on the designated operator instance. | The schema and API ship with Windows 1.0.39. Verify the operator-controlled inbound route on an authorized test PBX. Keep the shared billing identity and ordering job off customer installations. Verify that a normal PBX operates without supplier configuration. |
 | D36-07 | [Eleven v4 narration](greetings.md) with a speech-only key for built-in Keoma and managed narration across classic forms. | Verify restricted-key voicemail, call handling and callback scripts in the Windows service. Confirm invalid keys and unverified overrides fail without changing existing audio. Keep customer keys outside the installer. |
 
 The initial Debian 1.0.36 source was `f7849b459`. The Debian 1.0.37 package uses `d5c6c1712`, including the later API and provider changes.
@@ -71,9 +61,9 @@ Update the Windows result only after checking the actual Windows package.
 
 | Component | Current status |
 |---|---|
-| Hosted Debian at call.openweb.co.za | **1.0.37** application, native Core and updater, Admin **1.0.24** and API **2.7.0**. [Rollout](release-1.0.37-qualification.md#hosted-deployment) |
-| Public Debian installer | **1.0.37** standalone for Debian 13 amd64. The signed Debian channel offers 1.0.31 from 1.0.27. [Installation](installing-1.0.37.md) · [Qualification](release-1.0.37-qualification.md) |
-| Public Windows installer | **1.0.35**, complete standalone Windows Server 2025 x64 Desktop Experience installer. The signed channel offers 1.0.35 from 1.0.29. The previous 1.0.27 → 1.0.29 step remains available. [Qualification](release-windows-1.0.35-qualification.md). |
+| Hosted Debian at call.openweb.co.za | **1.0.39** application, native Core and updater, Admin **1.0.24** and API **2.8.0**. [Rollout](release-1.0.39-local-qualification.md#hosted-verification) |
+| Public Debian installer | **1.0.39** standalone for Debian 13 amd64. The signed Debian channel offers 1.0.31 from 1.0.27. [Installation](installing-1.0.39.md) · [Qualification](release-1.0.39-qualification.md) |
+| Public Windows installer | **1.0.39**, complete standalone Windows Server 2025 x64 Desktop Experience installer. The signed channel offers 1.0.35 from 1.0.29. The previous 1.0.27 → 1.0.29 step remains available. [Qualification](release-windows-1.0.39-qualification.md). |
 | Android | **1.0.19**. Server fixes do not imply an Android release. |
 
 A hosted deployment, source commit and downloadable installer are separate

@@ -1,12 +1,13 @@
 # Windows Server updates
 
-## Windows 1.0.35
+## Windows Server installation and signed updates
 
 If the version stays the same after accepting PowerShell elevation, open **Admin → System → Updates** and check the most recent request. Use the [signed updater repair for 1.0.29 and 1.0.35](windows-updater-repair-1.0.35.md) for clearer feedback and optional daily installation. Apply it again after the original signed upgrade installs 1.0.35.
 
 | Installed version | What to do |
 | --- | --- |
-| No PBX | Use the [standalone installer](installing-windows-1.0.35.md) for Windows Server 2025 x64 with Desktop Experience. |
+| No PBX | Use the [standalone installer](installing-windows-1.0.39.md) for Windows Server 2025 x64 with Desktop Experience. |
+| 1.0.39 | The standalone installer includes the updated manager and updater. Use **Software Updates** for future signed offers. |
 | 1.0.35 | Check the installed version in **Admin → System → Updates**. No reinstall is needed. |
 | 1.0.29 | Choose **Update Now** for 1.0.35. |
 | 1.0.27 | Follow the signed 1.0.29 step first, then the 1.0.35 step. Verify each version after installation. |
@@ -14,7 +15,7 @@ If the version stays the same after accepting PowerShell elevation, open **Admin
 
 The [Windows stable feed](https://github.com/embire2/openwebpbx/releases/tag/windows-update-v1.0.35) uses sequence `1797875003`. The six steps end with 1.0.29 → 1.0.35. Keep an encrypted backup and store its password separately. Allow space for the complete download, staging area and recovery copy.
 
-The updater checks the release signature, exact package identity and installation requirements. Use its **Update Now** command on an existing PBX. The clean installation ZIP has the same name and a separate checksum. The [qualification record](release-windows-1.0.35-qualification.md#signed-update-and-recovery) lists both.
+The updater checks the release signature, exact package identity and installation requirements. Use its **Update Now** command on an existing PBX. The 1.0.35 clean ZIP and its in-place update share a filename and have different checksums. The [qualification record](release-windows-1.0.35-qualification.md#signed-update-and-recovery) lists both.
 
 <!-- WINDOWS22-CURRENT-STATUS-BEGIN -->
 ## Earlier Windows 1.0.22 evidence

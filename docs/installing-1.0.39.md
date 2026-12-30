@@ -2,16 +2,16 @@
 
 **Created by Keoma Wright (OpenWeb.Software)**
 
-**Local installer candidate.** The application and updater are 1.0.39. Admin remains 1.0.24 and the API is 2.8.0. The [public Debian 1.0.37 release](release-1.0.37-qualification.md) is still available for new servers.
+The complete installer includes OpenWeb PBX and updater 1.0.39, Admin 1.0.24 and API 2.8.0. No earlier PBX installation is required.
 
 Use a clean Debian 13 amd64 server, a root shell and a reachable public IP address.
 The complete archive includes local PostgreSQL setup, FreeSWITCH, the PBX web
 console and API, prompts, background services and Software Updates. Debian
 package installation and managed PBX registration require internet access.
 
-## Verify the local archive
+## Verify the installer
 
-Place the installer and its matching checksum file in an empty private directory. Verify the checksum before extracting. The optional preflight needs Python 3. The installer sets up Python if needed.
+Place the [installer](https://github.com/embire2/openwebpbx/releases/download/debian-v1.0.39/openwebpbx-1.0.39-debian13-amd64.tar.gz) and its [matching checksum](https://github.com/embire2/openwebpbx/releases/download/debian-v1.0.39/openwebpbx-1.0.39-debian13-amd64.tar.gz.sha256) in an empty private directory. Verify the checksum before extracting. The optional preflight needs Python 3. The installer sets up Python if needed.
 
 ```sh
 sha256sum --check openwebpbx-1.0.39-debian13-amd64.tar.gz.sha256

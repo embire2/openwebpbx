@@ -1,10 +1,12 @@
 # OpenWeb PBX feature coverage
 
-## Debian 1.0.37 · Admin 1.0.24 · API 2.7.0
+## Debian and Windows Server 1.0.39 · Admin 1.0.24 · API 2.8.0
 
-The [User Setup Wizard](installing-1.0.37.md#add-a-user) and [scoped API](tenant-admin-api.md#user-setup-wizard) create an extension with voicemail and return phone provisioning instructions. The PBX that owns [Porta Primary](porta-primary.md) can assign a verified inbound-only 087 number without changing outgoing rules. Other installations can use the wizard without a DID. Private QR retrieval requires separate permission.
+Open a saved Voice & Chat provider to follow [registration and errors](trunk-diagnostics.md) on the same page. PBX administrators and authorized API clients can set one [shared monthly balance](user-calling-minutes.md) across national and international calls or retain separate limits. [Debian installation results](release-1.0.39-qualification.md) · [Windows installation results](release-windows-1.0.39-qualification.md)
 
-[Incoming numbers](did-scheduled-destinations.md) support up to 20 non-overlapping date ranges, next-day copies and previews in the PBX time zone. The installer includes [monthly calling allowances](user-calling-minutes.md) and extension [Call Log](installing-1.0.37.md#review-a-call). [Verification and limits](release-1.0.37-qualification.md) · [Windows follow-up](debian-windows-sync.md)
+The [User Setup Wizard](installing-1.0.39.md#add-a-user) and [scoped API](tenant-admin-api.md#user-setup-wizard) create an extension with voicemail and return phone provisioning instructions. The PBX that owns [Porta Primary](porta-primary.md) can assign a verified inbound-only 087 number without changing outgoing rules. Other installations can use the wizard without a DID. Private QR retrieval requires separate permission.
+
+[Incoming numbers](did-scheduled-destinations.md) support up to 20 non-overlapping date ranges, next-day copies and previews in the PBX time zone. The installer includes [monthly calling allowances](user-calling-minutes.md) and extension [Call Log](installing-1.0.39.md#review-a-call). [Verification and limits](release-1.0.39-qualification.md) · [Windows follow-up](debian-windows-sync.md)
 
 ## Hosted and private Debian 1.0.36 · 22 December 2026
 

@@ -1,7 +1,141 @@
 {
-  "reviewed_on": "2026-12-28",
+  "reviewed_on": "2026-12-30",
   "repository": "embire2/openwebpbx",
   "releases": [
+    {
+      "version": "1.0.39",
+      "component": "Debian server",
+      "url": "https://github.com/embire2/openwebpbx/releases/tag/debian-v1.0.39",
+      "published_at": "2026-12-30T14:36:04Z",
+      "publication_status": "published",
+      "prerelease": false,
+      "build_source_commit": "92b91e3b8346484d45bb924da0e91b5e222c9bcd",
+      "build_sources": {
+        "debian": "92b91e3b8346484d45bb924da0e91b5e222c9bcd"
+      },
+      "public_source_commit": "92b91e3b8346484d45bb924da0e91b5e222c9bcd",
+      "source_tags": {
+        "debian": "debian-v1.0.39"
+      },
+      "fresh_install": {
+        "package_type": "full",
+        "previous_installation_required": false,
+        "minimum_existing_version": null,
+        "separate_pbx_patches_required": false,
+        "operating_system": "Debian 13 amd64",
+        "entrypoint": "install.sh",
+        "local_postgresql_setup_included": true
+      },
+      "update_compatibility": {
+        "minimum_installed_version": "1.0.27",
+        "actual_qualified_starting_versions": [
+          "1.0.27"
+        ],
+        "qualification": "docs/release-1.0.31-local-qualification.md#signed-upgrade",
+        "purpose": "Existing Debian servers use the signed 1.0.31 update. Use the 1.0.39 standalone installer on a clean Debian 13 server.",
+        "latest_signed_version": "1.0.31",
+        "signed_channel_release": "https://github.com/embire2/openwebpbx/releases/tag/debian-update-v1.0.31"
+      },
+      "qualification": "docs/release-1.0.39-qualification.md",
+      "canonical_tar_mirror": "https://github.com/embire2/openwebpbx/releases/download/v1.0.39/openwebpbx-1.0.39-debian13-amd64.tar.gz",
+      "scope": "Complete standalone installer for Debian 13 amd64. Includes Admin 1.0.24, API 2.8.0, the User Setup Wizard, dated DID routing, shared or separate calling minutes and live trunk diagnostics.",
+      "assets": [
+        {
+          "name": "installing-1.0.39.md",
+          "bytes": 7090,
+          "sha256": "339c7ba2a9e592b712c765d08e199bf05857dfa2c6535145448a7fa313c00ad2",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/debian-v1.0.39/installing-1.0.39.md"
+        },
+        {
+          "name": "openwebpbx-1.0.39-debian-source.tar.gz",
+          "bytes": 52889526,
+          "sha256": "4f0d007c2cb09f5f510a087168ab5a89835715fcf5cd116cf27ec981a2317cd5",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/debian-v1.0.39/openwebpbx-1.0.39-debian-source.tar.gz"
+        },
+        {
+          "name": "openwebpbx-1.0.39-debian13-amd64.tar.gz",
+          "bytes": 490932200,
+          "sha256": "14169172f9f2a9cc9a701382cd06f5c1487489d517305c6d723485540d733b80",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/debian-v1.0.39/openwebpbx-1.0.39-debian13-amd64.tar.gz"
+        },
+        {
+          "name": "openwebpbx-1.0.39-debian13-amd64.tar.gz.sha256",
+          "bytes": 106,
+          "sha256": "90c70034ee8835f73d652cb57fa398c7a888beee59ae6ca97e8aee1730f609d8",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/debian-v1.0.39/openwebpbx-1.0.39-debian13-amd64.tar.gz.sha256"
+        },
+        {
+          "name": "SHA256SUMS",
+          "bytes": 298,
+          "sha256": "42943dc3e4849e41c42be7e627473e6a5bb0727b7c945b9aefe05db94377d27f",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/debian-v1.0.39/SHA256SUMS"
+        }
+      ],
+      "project_credit": "Keoma Wright (OpenWeb.Software)"
+    },
+    {
+      "version": "1.0.39",
+      "component": "Windows server",
+      "url": "https://github.com/embire2/openwebpbx/releases/tag/windows-v1.0.39",
+      "published_at": "2026-12-30T14:35:59Z",
+      "publication_status": "published",
+      "prerelease": false,
+      "build_source_commit": "81d086c36f2d45334911fcf48dbe779d7decd196",
+      "build_sources": {
+        "windows": "81d086c36f2d45334911fcf48dbe779d7decd196"
+      },
+      "source_tags": {
+        "windows": "windows-v1.0.39"
+      },
+      "fresh_install": {
+        "package_type": "full",
+        "previous_installation_required": false,
+        "minimum_existing_version": null,
+        "separate_pbx_patches_required": false,
+        "operating_system": "Windows Server 2025 x64 Desktop Experience",
+        "entrypoint": "Start-OpenWebPBX.cmd",
+        "local_postgresql_setup_included": true,
+        "current_ordered_updater_included": true
+      },
+      "update_compatibility": {
+        "minimum_installed_version": "1.0.29",
+        "purpose": "Existing Windows 1.0.29 servers can update directly to 1.0.35. Windows 1.0.27 takes 1.0.29 first. A clean installation requires no earlier PBX.",
+        "qualification": "docs/release-windows-1.0.35-qualification.md#signed-update-and-recovery",
+        "historical_ordered_prefix_guide": "docs/windows-upgrade-path-repair.md",
+        "latest_signed_version": "1.0.35",
+        "signed_feed_sequence": 1797875003
+      },
+      "scope": "Complete standalone installer for Windows Server 2025 x64 Desktop Experience. Includes Admin 1.0.24, API 2.8.0, the User Setup Wizard, dated DID routing, shared or separate calling minutes and live trunk diagnostics.",
+      "assets": [
+        {
+          "name": "installing-windows-1.0.39.md",
+          "bytes": 9070,
+          "sha256": "24e4d0d00999879bb050a6b51f42a7aed22a33fd8b848a8c9d1f8c7481c46169",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/windows-v1.0.39/installing-windows-1.0.39.md"
+        },
+        {
+          "name": "openwebpbx-1.0.39-windows-source.tar.gz",
+          "bytes": 52898011,
+          "sha256": "7eafaa425d5b31a6b6ac50ac842463d960b4575095ea3e76afcd88bff209abe5",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/windows-v1.0.39/openwebpbx-1.0.39-windows-source.tar.gz"
+        },
+        {
+          "name": "openwebpbx-1.0.39-windows-x64.zip",
+          "bytes": 646023538,
+          "sha256": "c8794154145f6da6efca84adc1bb3dd9388cea6188c695aa32f6acb49e8fa600",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/windows-v1.0.39/openwebpbx-1.0.39-windows-x64.zip"
+        },
+        {
+          "name": "SHA256SUMS-windows-1.0.39.txt",
+          "bytes": 301,
+          "sha256": "3e3fb7d703cb14cb0f43166f69b85169542e9683df44add643c9506dba576bb6",
+          "url": "https://github.com/embire2/openwebpbx/releases/download/windows-v1.0.39/SHA256SUMS-windows-1.0.39.txt"
+        }
+      ],
+      "public_source_commit": "81d086c36f2d45334911fcf48dbe779d7decd196",
+      "qualification": "docs/release-windows-1.0.39-qualification.md",
+      "project_credit": "Keoma Wright (OpenWeb.Software)"
+    },
     {
       "version": "1.0.37",
       "component": "Debian server",
@@ -2029,8 +2163,8 @@
     {
       "name": "Debian 13",
       "architecture": "amd64",
-      "status": "published complete standalone installer; no previous PBX required",
-      "version": "1.0.37",
+      "status": "Published standalone installer for a clean server. No previous PBX required.",
+      "version": "1.0.39",
       "fresh_install": {
         "package_type": "full",
         "previous_installation_required": false,
@@ -2046,18 +2180,19 @@
           "1.0.27"
         ],
         "qualification": "docs/release-1.0.31-local-qualification.md#signed-upgrade",
-        "purpose": "Existing Debian servers use the signed 1.0.31 update. Use the 1.0.37 standalone installer on a clean Debian 13 server.",
+        "purpose": "Existing Debian servers use the signed 1.0.31 update. Use the 1.0.39 standalone installer on a clean Debian 13 server.",
         "latest_signed_version": "1.0.31",
         "signed_channel_release": "https://github.com/embire2/openwebpbx/releases/tag/debian-update-v1.0.31"
-      }
+      },
+      "minimum_installed_version": null
     },
     {
       "name": "Windows Server 2025",
       "architecture": "x64",
       "edition": "Desktop Experience",
-      "status": "published complete standalone installer for fresh servers",
-      "version": "1.0.35",
-      "minimum_installed_version": "1.0.23",
+      "status": "Published standalone installer for a clean server. No previous PBX required.",
+      "version": "1.0.39",
+      "minimum_installed_version": null,
       "fresh_install": {
         "package_type": "full",
         "previous_installation_required": false,
@@ -2116,9 +2251,9 @@
     "package": "https://github.com/embire2/openwebpbx/releases/download/v1.0.19/openwebpbx-1.0.19-admin-update.tar.gz"
   },
   "hosted_core": {
-    "version": "1.0.37",
-    "source_commit": "d5c6c1712d51ee290e2e4a3dca83915af0e5d61e",
-    "status": "Hosted Main runs OpenWeb PBX 1.0.37 with Admin 1.0.24 and API 2.7.0. The User Setup Wizard and scheduled incoming routing passed authenticated HTTPS checks.",
+    "version": "1.0.39",
+    "source_commit": "92b91e3b8346484d45bb924da0e91b5e222c9bcd",
+    "status": "Hosted Main runs OpenWeb PBX 1.0.39 with Admin 1.0.24 and API 2.8.0. The user wizard supports shared national and international calling minutes.",
     "calling_fix_commit": "06f139229881aa7ce87219583fb5c7caef859084"
   },
   "installer_policy": {
